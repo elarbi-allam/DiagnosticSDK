@@ -35,11 +35,16 @@ public final class ReplayManager: ObservableObject {
 
     /// Active trace loaded from selected history JSON.
     @Published public var activeTrace: SessionTrace? {
-        didSet { publishNetworkingState() }
+        didSet {
+            traceActivationID = UUID()
+            publishNetworkingState()
+        }
     }
 
     /// Identifier of the trace file used for the current replay session (history selection / deletion logic).
     @Published public var activeReplayTraceFileId: String?
+
+    private var traceActivationID = UUID()
 
     private init() {}
 
@@ -77,7 +82,9 @@ public final class ReplayManager: ObservableObject {
                 isReplayActive: isReplayActive,
                 activeTrace: activeTrace,
                 disabledInteractionIDs: disabledInteractionIDs,
-                queryMatchingMode: queryMatchingMode
+                queryMatchingMode: queryMatchingMode,
+                matchingConfiguration: DiagnosticConfiguration.current.replayMatching,
+                traceActivationID: traceActivationID
             )
         )
     }

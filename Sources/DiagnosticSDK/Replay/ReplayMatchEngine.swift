@@ -1,125 +1,166 @@
 import Foundation
 
 public final class ReplayMatchEngine {
-    private let cacheLock = NSLock()
-    private var cachedTraceKey: TraceCacheKey?
-    private var cachedInteractionsByRoute: [ReplayRouteKey: [PreparedInteraction]] = [:]
+    private let lock = NSLock()
+    private var preparedReplay: PreparedReplay?
 
     public init() {}
 
-    public func findMatch(
-        for liveRequest: URLRequest,
-        in trace: SessionTrace,
-        disabledInteractionIDs: Set<String>,
-        queryMatchingMode: ReplayQueryMatchingMode
-    ) -> NetworkInteraction? {
+    public func containsMatch(for liveRequest: URLRequest, in state: ReplayNetworkingState) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard let preparedReplay = preparedReplay(for: state) else { return false }
+        return !matchingInteractions(for: liveRequest, in: preparedReplay, state: state).isEmpty
+    }
+
+    public func consumeMatch(for liveRequest: URLRequest, in state: ReplayNetworkingState) -> NetworkInteraction? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard var preparedReplay = preparedReplay(for: state) else { return nil }
+
+        let matchingInteractions = matchingInteractions(for: liveRequest, in: preparedReplay, state: state)
+        let stateChangePositions = preparedReplay.stateChangingInteractions
+            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
+            .map(\.timelinePosition)
+
         guard
-            let liveURL = liveRequest.url,
-            let liveComponents = URLComponents(url: liveURL, resolvingAgainstBaseURL: false)
+            let servedPosition = preparedReplay.cursor.nextPosition(
+                amongCandidatePositions: matchingInteractions.map(\.timelinePosition),
+                stateChangePositions: stateChangePositions
+            ),
+            let servedInteraction = matchingInteractions.first(where: { $0.timelinePosition == servedPosition })
         else {
             return nil
         }
 
-        let liveRouteKey = ReplayRouteKey(
-            method: normalizedMethod(from: liveRequest.httpMethod),
-            path: normalizedPath(from: liveComponents.path)
+        preparedReplay.cursor.markServed(
+            position: servedPosition,
+            changesServerState: servedInteraction.changesServerState
         )
-        let liveQueryItems = normalizedQueryItems(from: liveComponents.queryItems)
-        let routeCandidates = interactionsByRoute(for: trace)[liveRouteKey] ?? []
-
-        for prepared in routeCandidates {
-            if disabledInteractionIDs.contains(prepared.id) {
-                continue
-            }
-
-            if matchesQueries(
-                liveQueryItems: liveQueryItems,
-                mockQueryItems: prepared.queryItems,
-                mode: queryMatchingMode
-            ) {
-                return prepared.interaction
-            }
-        }
-
-        return nil
+        self.preparedReplay = preparedReplay
+        return servedInteraction.interaction
     }
 
-    private func interactionsByRoute(for trace: SessionTrace) -> [ReplayRouteKey: [PreparedInteraction]] {
-        let cacheKey = TraceCacheKey(sessionId: trace.sessionId, screenCount: trace.screens.count, interactionCount: trace.screens.reduce(0) { $0 + $1.networkInteractions.count })
-
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-
-        if cachedTraceKey == cacheKey {
-            return cachedInteractionsByRoute
+    private func matchingInteractions(
+        for liveRequest: URLRequest,
+        in preparedReplay: PreparedReplay,
+        state: ReplayNetworkingState
+    ) -> [PreparedInteraction] {
+        guard
+            let liveURL = liveRequest.url,
+            let liveComponents = URLComponents(url: liveURL, resolvingAgainstBaseURL: false)
+        else {
+            return []
         }
 
-        let prepared = trace.screens
-            .flatMap(\.networkInteractions)
-            .compactMap { interaction -> PreparedInteraction? in
-                guard
-                    let components = URLComponents(string: interaction.request.url),
-                    storedResponseAllowsJSONMocking(interaction)
-                else {
-                    return nil
-                }
+        let liveRouteKey = ReplayRouteKey(method: liveRequest.httpMethod, path: liveComponents.path)
+        let enabledInteractions = (preparedReplay.interactionsByRoute[liveRouteKey] ?? [])
+            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
 
-                return PreparedInteraction(
+        guard !enabledInteractions.isEmpty else { return [] }
+
+        switch state.queryMatchingMode {
+        case .ignore:
+            return enabledInteractions
+        case .strict:
+            let liveFingerprint = preparedReplay.fingerprintBuilder.fingerprint(
+                ofLiveRequest: liveRequest,
+                queryItems: liveComponents.queryItems
+            )
+            return enabledInteractions.filter { $0.fingerprint.matches(liveFingerprint) }
+        }
+    }
+
+    private func preparedReplay(for state: ReplayNetworkingState) -> PreparedReplay? {
+        guard let trace = state.activeTrace else { return nil }
+
+        let preparationKey = ReplayPreparationKey(
+            traceActivationID: state.traceActivationID,
+            matchingConfiguration: state.matchingConfiguration
+        )
+        if let preparedReplay, preparedReplay.key == preparationKey {
+            return preparedReplay
+        }
+
+        let freshlyPreparedReplay = PreparedReplay(key: preparationKey, trace: trace)
+        preparedReplay = freshlyPreparedReplay
+        return freshlyPreparedReplay
+    }
+}
+
+private struct ReplayPreparationKey: Equatable {
+    let traceActivationID: UUID
+    let matchingConfiguration: ReplayMatchingConfiguration
+}
+
+private struct PreparedReplay {
+    let key: ReplayPreparationKey
+    let fingerprintBuilder: ReplayRequestFingerprintBuilder
+    let interactionsByRoute: [ReplayRouteKey: [PreparedInteraction]]
+    let stateChangingInteractions: [PreparedInteraction]
+    var cursor = ReplayTimelineCursor()
+
+    init(key: ReplayPreparationKey, trace: SessionTrace) {
+        let fingerprintBuilder = ReplayRequestFingerprintBuilder(configuration: key.matchingConfiguration)
+        let preparedInteractions = Self.chronologicalInteractions(of: trace)
+            .enumerated()
+            .compactMap { timelinePosition, interaction in
+                PreparedInteraction(
                     interaction: interaction,
-                    routeKey: ReplayRouteKey(
-                        method: normalizedMethod(from: interaction.request.method),
-                        path: normalizedPath(from: components.path)
-                    ),
-                    queryItems: normalizedQueryItems(from: components.queryItems)
+                    timelinePosition: timelinePosition,
+                    fingerprintBuilder: fingerprintBuilder
                 )
             }
 
-        let preparedByRoute = Dictionary(grouping: prepared, by: \.routeKey)
-
-        cachedTraceKey = cacheKey
-        cachedInteractionsByRoute = preparedByRoute
-        return preparedByRoute
+        self.key = key
+        self.fingerprintBuilder = fingerprintBuilder
+        self.interactionsByRoute = Dictionary(grouping: preparedInteractions, by: \.routeKey)
+        self.stateChangingInteractions = preparedInteractions.filter(\.changesServerState)
     }
 
-    private func normalizedMethod(from method: String?) -> String {
-        (method ?? "GET")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .uppercased()
+    private static func chronologicalInteractions(of trace: SessionTrace) -> [NetworkInteraction] {
+        trace.screens
+            .flatMap(\.networkInteractions)
+            .enumerated()
+            .sorted { ($0.element.startedAt, $0.offset) < ($1.element.startedAt, $1.offset) }
+            .map(\.element)
     }
+}
 
-    private func normalizedPath(from path: String) -> String {
-        let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedPath.isEmpty {
-            return "/"
+private struct PreparedInteraction {
+    let interaction: NetworkInteraction
+    let timelinePosition: Int
+    let routeKey: ReplayRouteKey
+    let changesServerState: Bool
+    let fingerprint: ReplayRequestFingerprint
+
+    init?(
+        interaction: NetworkInteraction,
+        timelinePosition: Int,
+        fingerprintBuilder: ReplayRequestFingerprintBuilder
+    ) {
+        guard
+            let components = URLComponents(string: interaction.request.url),
+            Self.storedResponseAllowsJSONMocking(interaction)
+        else {
+            return nil
         }
-        return trimmedPath
+
+        let routeKey = ReplayRouteKey(method: interaction.request.method, path: components.path)
+
+        self.interaction = interaction
+        self.timelinePosition = timelinePosition
+        self.routeKey = routeKey
+        self.changesServerState = routeKey.changesServerState
+        self.fingerprint = fingerprintBuilder.fingerprint(
+            ofRecordedRequest: interaction.request,
+            queryItems: components.queryItems
+        )
     }
 
-    private func normalizedQueryItems(from queryItems: [URLQueryItem]?) -> [QueryToken: Int] {
-        var histogram: [QueryToken: Int] = [:]
-
-        for item in queryItems ?? [] {
-            let token = QueryToken(name: item.name, value: item.value)
-            histogram[token, default: 0] += 1
-        }
-
-        return histogram
-    }
-
-    private func matchesQueries(
-        liveQueryItems: [QueryToken: Int],
-        mockQueryItems: [QueryToken: Int],
-        mode: ReplayQueryMatchingMode
-    ) -> Bool {
-        switch mode {
-        case .strict:
-            return liveQueryItems == mockQueryItems
-        case .ignore:
-            return true
-        }
-    }
-
-    private func storedResponseAllowsJSONMocking(_ interaction: NetworkInteraction) -> Bool {
+    private static func storedResponseAllowsJSONMocking(_ interaction: NetworkInteraction) -> Bool {
         guard let headers = interaction.response?.headers, !headers.isEmpty else {
             return false
         }
@@ -144,32 +185,22 @@ public final class ReplayMatchEngine {
     }
 }
 
-private struct PreparedInteraction {
-    let interaction: NetworkInteraction
-    let id: String
-    let routeKey: ReplayRouteKey
-    let queryItems: [QueryToken: Int]
-
-    init(interaction: NetworkInteraction, routeKey: ReplayRouteKey, queryItems: [QueryToken: Int]) {
-        self.interaction = interaction
-        self.id = interaction.id
-        self.routeKey = routeKey
-        self.queryItems = queryItems
-    }
-}
-
 private struct ReplayRouteKey: Hashable {
+    private static let stateSafeMethods: Set<String> = ["GET", "HEAD", "OPTIONS"]
+
     let method: String
     let path: String
-}
 
-private struct TraceCacheKey: Equatable {
-    let sessionId: String
-    let screenCount: Int
-    let interactionCount: Int
-}
+    init(method: String?, path: String) {
+        self.method = (method ?? "GET")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
 
-private struct QueryToken: Hashable {
-    let name: String
-    let value: String?
+        let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.path = trimmedPath.isEmpty ? "/" : trimmedPath
+    }
+
+    var changesServerState: Bool {
+        !Self.stateSafeMethods.contains(method)
+    }
 }

@@ -25,7 +25,7 @@ enum NetworkEventBuilder {
             if NetworkContentType.isJSON(contentType(from: responseHeaders)) {
                 bodyBase64 = responseData.base64EncodedString()
             } else {
-                bodyBase64 = unsupportedContentTypeMessage(from: responseHeaders)
+                bodyBase64 = NetworkContentType.unsupportedBodyPlaceholder(forContentType: contentType(from: responseHeaders))
             }
         } else {
             bodyBase64 = nil
@@ -57,7 +57,7 @@ enum NetworkEventBuilder {
             if NetworkContentType.isJSON(contentType(from: requestHeaders)) {
                 requestBody = String(data: bodyData, encoding: .utf8)
             } else {
-                requestBody = unsupportedContentTypeMessage(from: requestHeaders)
+                requestBody = NetworkContentType.unsupportedBodyPlaceholder(forContentType: contentType(from: requestHeaders))
             }
         } else {
             requestBody = nil
@@ -80,10 +80,5 @@ enum NetworkEventBuilder {
         let rawContentType = headers[key]?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let contentType = rawContentType, !contentType.isEmpty else { return nil }
         return contentType
-    }
-    
-    private static func unsupportedContentTypeMessage(from headers: [String: String]?) -> String {
-        let resolvedContentType = contentType(from: headers) ?? "unknown"
-        return "can't save this type of content: \(resolvedContentType)"
     }
 }

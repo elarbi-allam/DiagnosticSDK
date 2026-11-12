@@ -66,12 +66,8 @@ final class NetworkTaskObserver: NSObject, DiagnosticSDKNetworkEventObserving {
     }
 
     private func makePendingCapture(for task: URLSessionTask) -> PendingNetworkCapture? {
-        guard var request = task.originalRequest ?? task.currentRequest, request.url?.usesHTTPScheme == true else {
+        guard let request = task.requestIncludingUploadBody, request.url?.usesHTTPScheme == true else {
             return nil
-        }
-
-        if request.httpBody == nil, let uploadBody = DiagnosticSDKNetworkHooks.uploadBody(for: task) {
-            request.httpBody = uploadBody
         }
 
         let screenState = screenContext.currentScreenState

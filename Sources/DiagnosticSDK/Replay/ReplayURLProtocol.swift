@@ -10,8 +10,13 @@ final class ReplayURLProtocol: URLProtocol {
     private static let matchEngine = ReplayMatchEngine()
     private static let deliveryService = ReplayDeliveryService()
 
+    override class func canInit(with task: URLSessionTask) -> Bool {
+        guard let liveRequest = task.requestIncludingUploadBody else { return false }
+        return canReplay(liveRequest)
+    }
+
     override class func canInit(with request: URLRequest) -> Bool {
-        replayedInteraction(for: request) != nil
+        canReplay(request)
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -19,8 +24,11 @@ final class ReplayURLProtocol: URLProtocol {
     }
 
     override func startLoading() {
+        let liveRequest = task?.requestIncludingUploadBody ?? request
+
         guard
-            let replayedInteraction = Self.replayedInteraction(for: request),
+            let replayState = Self.activeReplayState(for: liveRequest),
+            let replayedInteraction = Self.matchEngine.consumeMatch(for: liveRequest, in: replayState),
             let payload = Self.deliveryService.makePayload(request: request, interaction: replayedInteraction)
         else {
             client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
@@ -35,17 +43,16 @@ final class ReplayURLProtocol: URLProtocol {
 
     override func stopLoading() {}
 
-    private static func replayedInteraction(for request: URLRequest) -> NetworkInteraction? {
-        guard DiagnosticRuntimeState.isRunning.value, request.url?.usesHTTPScheme == true else { return nil }
+    private static func canReplay(_ liveRequest: URLRequest) -> Bool {
+        guard let replayState = activeReplayState(for: liveRequest) else { return false }
+        return matchEngine.containsMatch(for: liveRequest, in: replayState)
+    }
+
+    private static func activeReplayState(for liveRequest: URLRequest) -> ReplayNetworkingState? {
+        guard DiagnosticRuntimeState.isRunning.value, liveRequest.url?.usesHTTPScheme == true else { return nil }
 
         let replayState = ReplayStateMirror.current.value
-        guard replayState.isReplayActive, let activeTrace = replayState.activeTrace else { return nil }
-
-        return matchEngine.findMatch(
-            for: request,
-            in: activeTrace,
-            disabledInteractionIDs: replayState.disabledInteractionIDs,
-            queryMatchingMode: replayState.queryMatchingMode
-        )
+        guard replayState.isReplayActive, replayState.activeTrace != nil else { return nil }
+        return replayState
     }
 }
