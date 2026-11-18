@@ -6,6 +6,7 @@ static const void *DiagnosticSDKCaptureChannelKey = &DiagnosticSDKCaptureChannel
 static const void *DiagnosticSDKUploadBodyKey = &DiagnosticSDKUploadBodyKey;
 static const void *DiagnosticSDKExcludedTaskKey = &DiagnosticSDKExcludedTaskKey;
 static const void *DiagnosticSDKReplayedTaskKey = &DiagnosticSDKReplayedTaskKey;
+static const void *DiagnosticSDKReportedReplayMismatchTaskKey = &DiagnosticSDKReportedReplayMismatchTaskKey;
 static const void *DiagnosticSDKExcludedSessionKey = &DiagnosticSDKExcludedSessionKey;
 static const void *DiagnosticSDKProxiedSessionKey = &DiagnosticSDKProxiedSessionKey;
 
@@ -86,6 +87,14 @@ static BOOL DiagnosticSDKHasFlag(id object, const void *key) {
 
 + (BOOL)isTaskReplayed:(NSURLSessionTask *)task {
     return DiagnosticSDKHasFlag(task, DiagnosticSDKReplayedTaskKey);
+}
+
++ (void)markReplayMismatchAsReportedForTask:(NSURLSessionTask *)task {
+    DiagnosticSDKSetFlag(task, DiagnosticSDKReportedReplayMismatchTaskKey);
+}
+
++ (BOOL)isReplayMismatchReportedForTask:(NSURLSessionTask *)task {
+    return DiagnosticSDKHasFlag(task, DiagnosticSDKReportedReplayMismatchTaskKey);
 }
 
 + (void)markSessionAsObservedByDelegateProxy:(NSURLSession *)session {

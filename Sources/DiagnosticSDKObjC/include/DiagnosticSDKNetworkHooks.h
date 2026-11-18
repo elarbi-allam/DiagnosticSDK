@@ -56,6 +56,12 @@ typedef NS_ENUM(NSInteger, DiagnosticSDKTaskCaptureChannel) {
 + (BOOL)isTaskReplayed:(NSURLSessionTask *)task
     NS_SWIFT_NAME(isTaskReplayed(_:));
 
++ (void)markReplayMismatchAsReportedForTask:(NSURLSessionTask *)task
+    NS_SWIFT_NAME(markReplayMismatchAsReported(for:));
+
++ (BOOL)isReplayMismatchReportedForTask:(NSURLSessionTask *)task
+    NS_SWIFT_NAME(isReplayMismatchReported(for:));
+
 - (instancetype)init NS_UNAVAILABLE;
 
 @end

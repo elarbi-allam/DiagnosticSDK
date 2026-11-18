@@ -44,6 +44,10 @@ public final class ReplayManager: ObservableObject {
     /// Identifier of the trace file used for the current replay session (history selection / deletion logic).
     @Published public var activeReplayTraceFileId: String?
 
+    public var matchingConfiguration: ReplayMatchingConfiguration {
+        DiagnosticConfiguration.current.replayMatching
+    }
+
     private var traceActivationID = UUID()
 
     private init() {}
@@ -59,6 +63,12 @@ public final class ReplayManager: ObservableObject {
 
     public func deactivate() {
         resetReplayState()
+    }
+
+    public func restartFromFirstRecordedResponses() {
+        guard activeTrace != nil else { return }
+        traceActivationID = UUID()
+        publishNetworkingState()
     }
 
     public func setInteractionEnabled(_ interactionID: String, isEnabled: Bool) {
@@ -77,13 +87,14 @@ public final class ReplayManager: ObservableObject {
     }
 
     private func publishNetworkingState() {
+        ReplayActivityJournal.shared.resetActivity(for: traceActivationID)
         ReplayStateMirror.current.update(
             ReplayNetworkingState(
                 isReplayActive: isReplayActive,
                 activeTrace: activeTrace,
                 disabledInteractionIDs: disabledInteractionIDs,
                 queryMatchingMode: queryMatchingMode,
-                matchingConfiguration: DiagnosticConfiguration.current.replayMatching,
+                matchingConfiguration: matchingConfiguration,
                 traceActivationID: traceActivationID
             )
         )

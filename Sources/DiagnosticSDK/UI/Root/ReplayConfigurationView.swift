@@ -21,47 +21,13 @@ struct ReplayConfigurationView: View {
                 )
             } else {
                 List {
-                    replayHeaderSection
-
-                    if displayMode == .timeline {
-                        Section("Requests") {
-                            ForEach(viewModel.timelineInteractions) { interaction in
-                                ReplayInteractionToggleRow(
-                                    interaction: interaction,
-                                    isStrictMode: viewModel.isStrictMatching,
-                                    isEnabled: !replayManager.disabledInteractionIDs.contains(interaction.id),
-                                    onToggle: { isEnabled in
-                                        viewModel.setInteractionEnabled(interaction.id, isEnabled: isEnabled)
-                                    },
-                                    onSelectDetails: {
-                                        viewModel.selectInteractionForDetails(interaction.originalInteraction)
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                        ForEach(viewModel.groups) { group in
-                            Section {
-                                ForEach(group.interactions) { interaction in
-                                    ReplayInteractionToggleRow(
-                                        interaction: interaction,
-                                        isStrictMode: viewModel.isStrictMatching,
-                                        isEnabled: !replayManager.disabledInteractionIDs.contains(interaction.id),
-                                        onToggle: { isEnabled in
-                                            viewModel.setInteractionEnabled(interaction.id, isEnabled: isEnabled)
-                                        },
-                                        onSelectDetails: {
-                                            viewModel.selectInteractionForDetails(interaction.originalInteraction)
-                                        }
-                                    )
-                                }
-                            } header: {
-                                ReplayGroupHeaderView(group: group)
-                            }
-                        }
-                    }
+                    matchingSection
+                    activitySection
+                    unmatchedRequestsSection
+                    recordedRequestsSections
                 }
                 .listStyle(InsetGroupedListStyle())
+                .animation(.default, value: viewModel.unmatchedRequests)
             }
         }
         .navigationBarTitle("Replay", displayMode: .inline)
@@ -80,8 +46,7 @@ struct ReplayConfigurationView: View {
         }
     }
 
-    /// Read-only replay state + current matching mode comes from ReplayManager only.
-    private var replayHeaderSection: some View {
+    private var matchingSection: some View {
         Section {
             Toggle(
                 "Replay on",
@@ -91,23 +56,125 @@ struct ReplayConfigurationView: View {
                 )
             )
 
-            HStack {
-                Text("Matching")
-                Spacer()
-                Text(viewModel.matchingModeLabel)
-                    .font(.subheadline.weight(.medium))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Matching")
+                    Spacer()
+                    Text(viewModel.matchingModeTitle)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+
+                Text("Compares: \(viewModel.matchingModeDetail)")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .combine)
 
-            Text("Chosen in History when you activate replay.")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+            ForEach(viewModel.matchingRuleSummaries) { ruleSummary in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ruleSummary.title)
+                        .font(.subheadline)
 
+                    Text(ruleSummary.fieldNames.joined(separator: ", "))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        } footer: {
+            Text("The matching mode is chosen in History when you activate replay.")
+        }
+    }
+
+    private var activitySection: some View {
+        Section {
+            HStack(spacing: 10) {
+                ReplayActivityCounter(
+                    title: "Replayed",
+                    count: viewModel.servedResponseCount,
+                    systemImage: "checkmark.circle.fill",
+                    tint: .green
+                )
+                ReplayActivityCounter(
+                    title: "Not matched",
+                    count: viewModel.unmatchedRequestCount,
+                    systemImage: "exclamationmark.triangle.fill",
+                    tint: .orange
+                )
+            }
+            .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+            .listRowSeparator(.hidden)
+
+            Button {
+                viewModel.restartFromFirstRecordedResponses()
+            } label: {
+                Label("Restart from first responses", systemImage: "arrow.counterclockwise")
+            }
+        } header: {
+            Text("Activity")
+        } footer: {
+            Text("Identical requests receive their recorded responses in order. Restart to serve the first ones again.")
+        }
+    }
+
+    @ViewBuilder
+    private var unmatchedRequestsSection: some View {
+        if !viewModel.unmatchedRequests.isEmpty {
+            Section {
+                ForEach(viewModel.unmatchedRequests) { request in
+                    ReplayUnmatchedRequestRow(request: request) {
+                        if let closestRecordedInteraction = request.closestRecordedInteraction {
+                            viewModel.selectInteractionForDetails(closestRecordedInteraction)
+                        }
+                    }
+                }
+            } header: {
+                Text("Not matched")
+            } footer: {
+                Text("These requests reached the network. Declare volatile fields in DiagnosticConfiguration.replayMatching to stop comparing them.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recordedRequestsSections: some View {
+        Section {
             Picker("Sorting", selection: $displayMode) {
                 Text("Timeline").tag(ReplayDisplayMode.timeline)
                 Text("Grouped").tag(ReplayDisplayMode.grouped)
             }
             .pickerStyle(SegmentedPickerStyle())
+
+            if displayMode == .timeline {
+                ForEach(viewModel.timelineInteractions, content: interactionRow)
+            }
+        } header: {
+            Text("Recorded requests")
         }
+
+        if displayMode == .grouped {
+            ForEach(viewModel.groups) { group in
+                Section {
+                    ForEach(group.interactions, content: interactionRow)
+                } header: {
+                    ReplayGroupHeaderView(group: group)
+                }
+            }
+        }
+    }
+
+    private func interactionRow(_ interaction: ReplayInteractionItem) -> some View {
+        ReplayInteractionToggleRow(
+            interaction: interaction,
+            servedCount: viewModel.servedCount(of: interaction),
+            isEnabled: !replayManager.disabledInteractionIDs.contains(interaction.id),
+            onToggle: { isEnabled in
+                viewModel.setInteractionEnabled(interaction.id, isEnabled: isEnabled)
+            },
+            onSelectDetails: {
+                viewModel.selectInteractionForDetails(interaction.originalInteraction)
+            }
+        )
     }
 }

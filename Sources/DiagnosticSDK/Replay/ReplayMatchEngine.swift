@@ -14,6 +14,35 @@ public final class ReplayMatchEngine {
         return !matchingInteractions(for: liveRequest, in: preparedReplay, state: state).isEmpty
     }
 
+    func closestMismatch(for liveRequest: URLRequest, in state: ReplayNetworkingState) -> ReplayMismatch? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard
+            state.queryMatchingMode == .strict,
+            let preparedReplay = preparedReplay(for: state),
+            let liveURL = liveRequest.url,
+            let liveComponents = URLComponents(url: liveURL, resolvingAgainstBaseURL: false)
+        else {
+            return nil
+        }
+
+        let liveFingerprint = preparedReplay.fingerprintBuilder.fingerprint(
+            ofLiveRequest: liveRequest,
+            queryItems: liveComponents.queryItems
+        )
+        return enabledInteractions(onRouteOf: liveRequest, liveComponents: liveComponents, in: preparedReplay, state: state)
+            .map { recordedInteraction in
+                ReplayMismatch(
+                    route: recordedInteraction.signature.route,
+                    closestInteractionID: recordedInteraction.interaction.id,
+                    differences: liveFingerprint.differences(from: recordedInteraction.signature.fingerprint)
+                )
+            }
+            .filter { !$0.differences.isEmpty }
+            .min { $0.differences.count < $1.differences.count }
+    }
+
     public func consumeMatch(for liveRequest: URLRequest, in state: ReplayNetworkingState) -> NetworkInteraction? {
         lock.lock()
         defer { lock.unlock() }
@@ -55,10 +84,12 @@ public final class ReplayMatchEngine {
             return []
         }
 
-        let liveRouteKey = ReplayRouteKey(method: liveRequest.httpMethod, path: liveComponents.path)
-        let enabledInteractions = (preparedReplay.interactionsByRoute[liveRouteKey] ?? [])
-            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
-
+        let enabledInteractions = enabledInteractions(
+            onRouteOf: liveRequest,
+            liveComponents: liveComponents,
+            in: preparedReplay,
+            state: state
+        )
         guard !enabledInteractions.isEmpty else { return [] }
 
         switch state.queryMatchingMode {
@@ -69,8 +100,19 @@ public final class ReplayMatchEngine {
                 ofLiveRequest: liveRequest,
                 queryItems: liveComponents.queryItems
             )
-            return enabledInteractions.filter { $0.fingerprint.matches(liveFingerprint) }
+            return enabledInteractions.filter { $0.signature.fingerprint.matches(liveFingerprint) }
         }
+    }
+
+    private func enabledInteractions(
+        onRouteOf liveRequest: URLRequest,
+        liveComponents: URLComponents,
+        in preparedReplay: PreparedReplay,
+        state: ReplayNetworkingState
+    ) -> [PreparedInteraction] {
+        let liveRoute = ReplayRoute(method: liveRequest.httpMethod, path: liveComponents.path)
+        return (preparedReplay.interactionsByRoute[liveRoute] ?? [])
+            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
     }
 
     private func preparedReplay(for state: ReplayNetworkingState) -> PreparedReplay? {
@@ -98,7 +140,7 @@ private struct ReplayPreparationKey: Equatable {
 private struct PreparedReplay {
     let key: ReplayPreparationKey
     let fingerprintBuilder: ReplayRequestFingerprintBuilder
-    let interactionsByRoute: [ReplayRouteKey: [PreparedInteraction]]
+    let interactionsByRoute: [ReplayRoute: [PreparedInteraction]]
     let stateChangingInteractions: [PreparedInteraction]
     var cursor = ReplayTimelineCursor()
 
@@ -116,7 +158,7 @@ private struct PreparedReplay {
 
         self.key = key
         self.fingerprintBuilder = fingerprintBuilder
-        self.interactionsByRoute = Dictionary(grouping: preparedInteractions, by: \.routeKey)
+        self.interactionsByRoute = Dictionary(grouping: preparedInteractions, by: \.signature.route)
         self.stateChangingInteractions = preparedInteractions.filter(\.changesServerState)
     }
 
@@ -132,9 +174,11 @@ private struct PreparedReplay {
 private struct PreparedInteraction {
     let interaction: NetworkInteraction
     let timelinePosition: Int
-    let routeKey: ReplayRouteKey
-    let changesServerState: Bool
-    let fingerprint: ReplayRequestFingerprint
+    let signature: ReplayRequestSignature
+
+    var changesServerState: Bool {
+        signature.route.changesServerState
+    }
 
     init?(
         interaction: NetworkInteraction,
@@ -142,22 +186,15 @@ private struct PreparedInteraction {
         fingerprintBuilder: ReplayRequestFingerprintBuilder
     ) {
         guard
-            let components = URLComponents(string: interaction.request.url),
-            Self.storedResponseAllowsJSONMocking(interaction)
+            Self.storedResponseAllowsJSONMocking(interaction),
+            let signature = fingerprintBuilder.recordedRequestSignature(of: interaction.request)
         else {
             return nil
         }
 
-        let routeKey = ReplayRouteKey(method: interaction.request.method, path: components.path)
-
         self.interaction = interaction
         self.timelinePosition = timelinePosition
-        self.routeKey = routeKey
-        self.changesServerState = routeKey.changesServerState
-        self.fingerprint = fingerprintBuilder.fingerprint(
-            ofRecordedRequest: interaction.request,
-            queryItems: components.queryItems
-        )
+        self.signature = signature
     }
 
     private static func storedResponseAllowsJSONMocking(_ interaction: NetworkInteraction) -> Bool {
@@ -182,25 +219,5 @@ private struct PreparedInteraction {
         }
 
         return primaryMediaType.contains("json")
-    }
-}
-
-private struct ReplayRouteKey: Hashable {
-    private static let stateSafeMethods: Set<String> = ["GET", "HEAD", "OPTIONS"]
-
-    let method: String
-    let path: String
-
-    init(method: String?, path: String) {
-        self.method = (method ?? "GET")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .uppercased()
-
-        let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.path = trimmedPath.isEmpty ? "/" : trimmedPath
-    }
-
-    var changesServerState: Bool {
-        !Self.stateSafeMethods.contains(method)
     }
 }

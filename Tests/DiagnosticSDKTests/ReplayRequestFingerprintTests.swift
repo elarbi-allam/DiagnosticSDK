@@ -129,6 +129,46 @@ final class ReplayRequestFingerprintTests: XCTestCase {
         ))
     }
 
+    func testDifferencesNameEveryDifferingQueryParameterHeaderAndBodyField() {
+        let builder = ReplayRequestFingerprintBuilder(
+            configuration: ReplayMatchingConfiguration(comparedHeaderNames: ["Accept-Language"])
+        )
+        let live = liveRequest(
+            url: transfersURL + "?page=3&sort=date",
+            headers: ["Accept-Language": "fr"],
+            jsonBody: #"{"amount":240,"meta":{"timestamp":1},"items":[{"id":1}],"extra":true}"#
+        )
+        let recorded = RequestDetails(
+            url: transfersURL + "?page=2&sort=date",
+            method: "POST",
+            headers: ["Accept-Language": "en"],
+            bodyBase64: #"{"amount":240,"meta":{"timestamp":2},"items":[{"id":2}]}"#,
+            bodySizeBytes: 0
+        )
+
+        let differences = builder
+            .fingerprint(ofLiveRequest: live, queryItems: URLComponents(string: transfersURL + "?page=3&sort=date")?.queryItems)
+            .differences(from: builder.fingerprint(
+                ofRecordedRequest: recorded,
+                queryItems: URLComponents(string: recorded.url)?.queryItems
+            ))
+
+        XCTAssertEqual(differences, [
+            .queryParameter("page"),
+            .header("accept-language"),
+            .bodyField("meta.timestamp"),
+            .bodyField("items.id"),
+            .bodyField("extra")
+        ])
+    }
+
+    func testMatchingFingerprintsHaveNoDifferences() {
+        let builder = ReplayRequestFingerprintBuilder(configuration: ReplayMatchingConfiguration())
+        let fingerprint = builder.fingerprint(ofLiveRequest: liveRequest(url: transfersURL, jsonBody: #"{"amount":240}"#), queryItems: nil)
+
+        XCTAssertTrue(fingerprint.differences(from: fingerprint).isEmpty)
+    }
+
     private func matches(
         live: URLRequest,
         recorded: RequestDetails,

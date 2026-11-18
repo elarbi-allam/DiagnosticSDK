@@ -75,12 +75,12 @@ struct SessionHistoryView: View {
                     replayTargetFile = nil
                 }
             } else {
-                Button("Replay (strict)") {
+                Button("Replay (strict: query and body)") {
                     guard let target = replayTargetFile else { return }
                     viewModel.activateReplay(for: target, queryMode: .strict)
                     replayTargetFile = nil
                 }
-                Button("Replay (ignore query)") {
+                Button("Replay (path only)") {
                     guard let target = replayTargetFile else { return }
                     viewModel.activateReplay(for: target, queryMode: .ignore)
                     replayTargetFile = nil

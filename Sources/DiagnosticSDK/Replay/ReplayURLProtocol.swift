@@ -12,7 +12,12 @@ final class ReplayURLProtocol: URLProtocol {
 
     override class func canInit(with task: URLSessionTask) -> Bool {
         guard let liveRequest = task.requestIncludingUploadBody else { return false }
-        return canReplay(liveRequest)
+
+        let canReplayTask = canReplay(liveRequest)
+        if !canReplayTask {
+            reportMismatchOnce(of: task, liveRequest: liveRequest)
+        }
+        return canReplayTask
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
@@ -38,6 +43,10 @@ final class ReplayURLProtocol: URLProtocol {
         if let task {
             DiagnosticSDKNetworkHooks.markTaskAsReplayed(task)
         }
+        ReplayActivityJournal.shared.recordServedInteraction(
+            withID: replayedInteraction.id,
+            traceActivationID: replayState.traceActivationID
+        )
         Self.deliveryService.deliver(payload: payload, via: self)
     }
 
@@ -46,6 +55,19 @@ final class ReplayURLProtocol: URLProtocol {
     private static func canReplay(_ liveRequest: URLRequest) -> Bool {
         guard let replayState = activeReplayState(for: liveRequest) else { return false }
         return matchEngine.containsMatch(for: liveRequest, in: replayState)
+    }
+
+    private static func reportMismatchOnce(of task: URLSessionTask, liveRequest: URLRequest) {
+        guard
+            !DiagnosticSDKNetworkHooks.isReplayMismatchReported(for: task),
+            let replayState = activeReplayState(for: liveRequest),
+            let mismatch = matchEngine.closestMismatch(for: liveRequest, in: replayState)
+        else {
+            return
+        }
+
+        DiagnosticSDKNetworkHooks.markReplayMismatchAsReported(for: task)
+        ReplayActivityJournal.shared.recordMismatch(mismatch, traceActivationID: replayState.traceActivationID)
     }
 
     private static func activeReplayState(for liveRequest: URLRequest) -> ReplayNetworkingState? {

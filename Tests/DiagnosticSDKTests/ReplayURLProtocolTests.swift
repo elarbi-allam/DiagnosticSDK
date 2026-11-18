@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import DiagnosticSDK
 
@@ -71,6 +72,27 @@ final class ReplayURLProtocolTests: XCTestCase {
         let request = ReplayTestFixtures.liveRequest(method: "POST", url: transfersURL, jsonBody: #"{"amount":1}"#)
 
         XCTAssertFalse(ReplayURLProtocol.canInit(with: session.dataTask(with: request)))
+    }
+
+    func testServedResponseAndMismatchAreReportedToTheActivityJournal() {
+        let replayedRequest = ReplayTestFixtures.liveRequest(method: "POST", url: transfersURL, jsonBody: #"{"amount":900}"#)
+        let unmatchedTask = session.dataTask(
+            with: ReplayTestFixtures.liveRequest(method: "POST", url: transfersURL, jsonBody: #"{"amount":1}"#)
+        )
+
+        _ = replayedResponseBody { completionHandler in
+            self.session.dataTask(with: replayedRequest, completionHandler: completionHandler)
+        }
+        _ = ReplayURLProtocol.canInit(with: unmatchedTask)
+        _ = ReplayURLProtocol.canInit(with: unmatchedTask)
+
+        var activity = ReplayActivity()
+        let subscription = ReplayActivityJournal.shared.activityPublisher.sink { activity = $0 }
+        subscription.cancel()
+
+        XCTAssertEqual(activity.servedCountsByInteractionID, ["large": 1])
+        XCTAssertEqual(activity.mismatchRecords.map(\.occurrenceCount), [1])
+        XCTAssertEqual(activity.mismatchRecords.first?.mismatch.differences, [.bodyField("amount")])
     }
 
     private func replayedResponseBody(

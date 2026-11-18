@@ -250,6 +250,44 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(servedID(for: .init(url: accountsURL), in: secondActivation, using: engine), "first")
     }
 
+    func testClosestMismatchNamesTheFieldsThatDiffer() {
+        let state = ReplayTestFixtures.state(replaying: [
+            ReplayTestFixtures.interaction(
+                id: "other-amount",
+                method: "POST",
+                url: transfersURL + "?page=1",
+                requestBody: #"{"amount":900,"nonce":"8f1c"}"#
+            ),
+            ReplayTestFixtures.interaction(
+                id: "same-amount",
+                method: "POST",
+                url: transfersURL + "?page=1",
+                requestBody: #"{"amount":240,"nonce":"8f1c"}"#
+            )
+        ])
+        let liveRequest = ReplayTestFixtures.liveRequest(
+            method: "POST",
+            url: transfersURL + "?page=1",
+            jsonBody: #"{"amount":240,"nonce":"d40b"}"#
+        )
+
+        let mismatch = ReplayMatchEngine().closestMismatch(for: liveRequest, in: state)
+
+        XCTAssertEqual(mismatch, ReplayMismatch(
+            route: ReplayRoute(method: "POST", path: "/v1/transfers"),
+            closestInteractionID: "same-amount",
+            differences: [.bodyField("nonce")]
+        ))
+    }
+
+    func testRequestOnUnrecordedRouteHasNoClosestMismatch() {
+        let state = ReplayTestFixtures.state(replaying: [
+            ReplayTestFixtures.interaction(id: "accounts", url: accountsURL)
+        ])
+
+        XCTAssertNil(ReplayMatchEngine().closestMismatch(for: ReplayTestFixtures.liveRequest(url: transfersURL), in: state))
+    }
+
     func testStateWithoutTraceNeverMatches() {
         XCTAssertFalse(ReplayMatchEngine().containsMatch(
             for: ReplayTestFixtures.liveRequest(url: accountsURL),
