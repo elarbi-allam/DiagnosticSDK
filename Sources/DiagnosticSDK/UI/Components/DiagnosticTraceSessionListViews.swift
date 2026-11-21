@@ -164,6 +164,11 @@ struct TraceNetworkInteractionRow: View {
     private static let unresolvedOpacity: Double = 0.45
     
     let interaction: DiagnosticSessionSnapshot.Interaction
+    var replaySource: ReplayLiveRequestSource?
+    
+    private var displayedReplaySource: ReplayLiveRequestSource? {
+        replaySource ?? (interaction.isMocked ? .replayed : nil)
+    }
     
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -206,25 +211,19 @@ struct TraceNetworkInteractionRow: View {
                     .font(.subheadline)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-
-                if interaction.isMocked {
-                    Text("REPLAY")
-                        .font(.caption2.weight(.bold))
-                        .foregroundColor(.orange)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color.orange.opacity(0.14))
-                        )
-                }
                 
                 Text(interaction.startedAt.formatted(date: .omitted, time: .standard))
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            
+            if let displayedReplaySource {
+                ReplaySourceBadge(source: displayedReplaySource)
+                    .transition(.scale.combined(with: .opacity))
+            }
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: displayedReplaySource)
         .padding(.vertical, 4)
         .opacity(interaction.responseAvailability == .received ? 1 : Self.unresolvedOpacity)
         .animation(.easeInOut(duration: 0.25), value: interaction.responseAvailability)

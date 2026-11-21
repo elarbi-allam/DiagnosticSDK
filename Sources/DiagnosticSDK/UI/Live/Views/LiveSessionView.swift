@@ -39,12 +39,8 @@ struct LiveSessionView: View {
                         ForEach(viewModel.filteredScreens) { screen in
                             Section(header: TraceScreenSectionHeader(screen: screen)) {
                                 ForEach(screen.interactions.reversed()) { interaction in
-                                    NavigationLink {
-                                        NetworkInteractionDetailView(interactionId: interaction.id)
-                                    } label: {
-                                        TraceNetworkInteractionRow(interaction: interaction)
-                                    }
-                                    .id(interaction.id)
+                                    interactionRow(for: interaction)
+                                        .id(interaction.id)
                                 }
                             }
                         }
@@ -78,6 +74,9 @@ struct LiveSessionView: View {
         }
         .sheet(item: $viewModel.shareItem) { item in
             ActivityView(activityItems: [item.url])
+        }
+        .sheet(item: $viewModel.mismatchTarget) { target in
+            ReplayMismatchView(target: target)
         }
         .background(
             DiagnosticPasswordPrompt(
@@ -128,6 +127,27 @@ struct LiveSessionView: View {
         )
     }
     
+    @ViewBuilder
+    private func interactionRow(for interaction: DiagnosticSessionSnapshot.Interaction) -> some View {
+        let replaySource = viewModel.replaySource(ofInteractionID: interaction.id)
+        if let replaySource, replaySource.opensMismatchDetails {
+            Button {
+                viewModel.showMismatch(ofInteractionID: interaction.id)
+            } label: {
+                TraceNetworkInteractionRow(interaction: interaction, replaySource: replaySource)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows what differs from the recording")
+        } else {
+            NavigationLink {
+                NetworkInteractionDetailView(interactionId: interaction.id)
+            } label: {
+                TraceNetworkInteractionRow(interaction: interaction, replaySource: replaySource)
+            }
+        }
+    }
+    
     private var liveControlsBar: some View {
         HStack(spacing: 12) {
             Label("Total Requests: \(viewModel.totalRequests)", systemImage: "network")
@@ -135,6 +155,10 @@ struct LiveSessionView: View {
                 .foregroundColor(.primary)
             
             Spacer()
+            
+            if viewModel.isReplayDiagnosisAvailable {
+                replayCounters
+            }
             
             Button("Clear", role: .destructive) {
                 viewModel.clearCurrentSession()
@@ -144,6 +168,31 @@ struct LiveSessionView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Color(.secondarySystemBackground))
+    }
+    
+    private var replayCounters: some View {
+        HStack(spacing: 6) {
+            Label("\(viewModel.replayDiagnosis.count(of: .replayed))", systemImage: ReplayLiveRequestSource.replayed.symbolName)
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(ReplayLiveRequestSource.replayed.tint)
+                .accessibilityLabel("\(viewModel.replayDiagnosis.count(of: .replayed)) served from replay")
+            
+            let missedCount = viewModel.replayDiagnosis.count(of: .missed)
+            if missedCount > 0 {
+                ReplayCounterChip(
+                    symbolName: ReplayLiveRequestSource.missed.symbolName,
+                    count: missedCount,
+                    tint: ReplayLiveRequestSource.missed.tint,
+                    isSelected: viewModel.isShowingMissedReplaysOnly,
+                    action: viewModel.toggleMissedReplaysFilter
+                )
+                .accessibilityLabel("\(missedCount) not replayed")
+                .accessibilityHint("Shows only these requests")
+                .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.replayDiagnosis)
     }
     
     private var exportButton: some View {

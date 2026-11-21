@@ -414,6 +414,15 @@ extension DiagnosticSessionStore {
         }
     }
     
+    func makeCompletedLiveRequests() -> [ReplayLiveRequest] {
+        isolationQueue.sync {
+            currentSession.screens
+                .flatMap(\.networkInteractions)
+                .filter { $0.response != nil }
+                .map { ReplayLiveRequest(interaction: $0, wasReplayed: mockedInteractionIds.contains($0.id)) }
+        }
+    }
+
     /// Produces a thread-safe snapshot for UI rendering.
     /// - Important: This executes a synchronous read on the store's isolation queue.
     public func makeSnapshot() -> DiagnosticSessionSnapshot {

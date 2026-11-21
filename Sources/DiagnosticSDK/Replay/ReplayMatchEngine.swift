@@ -1,151 +1,102 @@
 import Foundation
 
-public final class ReplayMatchEngine {
+final class ReplayMatchEngine {
+    static let shared = ReplayMatchEngine()
+
     private let cacheLock = NSLock()
     private var cachedTraceKey: TraceCacheKey?
-    private var cachedInteractionsByRoute: [ReplayRouteKey: [PreparedInteraction]] = [:]
+    private var cachedCandidates: [ReplayCandidate] = []
+    private var cachedCandidatesByEndpoint: [ReplayEndpoint: [ReplayCandidate]] = [:]
 
-    public init() {}
-
-    public func findMatch(
-        for liveRequest: URLRequest,
-        in trace: SessionTrace,
-        disabledInteractionIDs: Set<String>,
-        queryMatchingMode: ReplayQueryMatchingMode
+    func findMatch(
+        for liveDescription: ReplayRequestDescription,
+        in state: ReplayNetworkingState,
+        servedCountsByInteractionID: [String: Int]
     ) -> NetworkInteraction? {
-        guard
-            let liveURL = liveRequest.url,
-            let liveComponents = URLComponents(url: liveURL, resolvingAgainstBaseURL: false)
-        else {
-            return nil
-        }
+        guard let trace = state.activeTrace else { return nil }
 
-        let liveRouteKey = ReplayRouteKey(
-            method: normalizedMethod(from: liveRequest.httpMethod),
-            path: normalizedPath(from: liveComponents.path)
-        )
-        let liveQueryItems = normalizedQueryItems(from: liveComponents.queryItems)
-        let routeCandidates = interactionsByRoute(for: trace)[liveRouteKey] ?? []
+        let matchingInteractions = enabledCandidates(at: liveDescription.endpoint, in: trace, state: state)
+            .filter { ReplayRequestComparator.matches(live: liveDescription, recorded: $0.description, rules: state.matchingRules) }
+            .map(\.interaction)
 
-        for prepared in routeCandidates {
-            if disabledInteractionIDs.contains(prepared.id) {
-                continue
-            }
-
-            if matchesQueries(
-                liveQueryItems: liveQueryItems,
-                mockQueryItems: prepared.queryItems,
-                mode: queryMatchingMode
-            ) {
-                return prepared.interaction
-            }
-        }
-
-        return nil
+        return matchingInteractions.first { servedCountsByInteractionID[$0.id] == nil } ?? matchingInteractions.last
     }
 
-    private func interactionsByRoute(for trace: SessionTrace) -> [ReplayRouteKey: [PreparedInteraction]] {
-        let cacheKey = TraceCacheKey(sessionId: trace.sessionId, screenCount: trace.screens.count, interactionCount: trace.screens.reduce(0) { $0 + $1.networkInteractions.count })
+    func comparisons(
+        for liveDescription: ReplayRequestDescription,
+        in state: ReplayNetworkingState
+    ) -> [ReplayCandidateComparison] {
+        guard let trace = state.activeTrace else { return [] }
 
+        let comparisons = enabledCandidates(at: liveDescription.endpoint, in: trace, state: state)
+            .map { candidate in
+                ReplayCandidateComparison(
+                    recordedInteraction: candidate.interaction,
+                    sections: ReplayRequestComparator.compare(
+                        live: liveDescription,
+                        recorded: candidate.description,
+                        rules: state.matchingRules
+                    )
+                )
+            }
+        return comparisons.enumerated()
+            .sorted { ($0.element.blockingDifferenceCount, $0.offset) < ($1.element.blockingDifferenceCount, $1.offset) }
+            .map(\.element)
+    }
+
+    func replayableCandidates(in trace: SessionTrace) -> [ReplayCandidate] {
         cacheLock.lock()
         defer { cacheLock.unlock() }
+        prepareCandidatesIfNeeded(for: trace)
+        return cachedCandidates
+    }
 
-        if cachedTraceKey == cacheKey {
-            return cachedInteractionsByRoute
-        }
+    private func enabledCandidates(
+        at endpoint: ReplayEndpoint,
+        in trace: SessionTrace,
+        state: ReplayNetworkingState
+    ) -> [ReplayCandidate] {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        prepareCandidatesIfNeeded(for: trace)
+        return (cachedCandidatesByEndpoint[endpoint] ?? [])
+            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
+    }
 
-        let prepared = trace.screens
+    private func prepareCandidatesIfNeeded(for trace: SessionTrace) {
+        let traceKey = TraceCacheKey(trace: trace)
+        guard cachedTraceKey != traceKey else { return }
+
+        cachedCandidates = trace.screens
             .flatMap(\.networkInteractions)
-            .compactMap { interaction -> PreparedInteraction? in
+            .sorted { $0.startedAt < $1.startedAt }
+            .compactMap { interaction in
                 guard
-                    let components = URLComponents(string: interaction.request.url),
-                    ReplayResponseFactory.canReplay(interaction)
+                    ReplayResponseFactory.canReplay(interaction),
+                    let description = ReplayRequestDescription(recordedRequest: interaction.request)
                 else {
                     return nil
                 }
-
-                return PreparedInteraction(
-                    interaction: interaction,
-                    routeKey: ReplayRouteKey(
-                        method: normalizedMethod(from: interaction.request.method),
-                        path: normalizedPath(from: components.path)
-                    ),
-                    queryItems: normalizedQueryItems(from: components.queryItems)
-                )
+                return ReplayCandidate(interaction: interaction, description: description)
             }
-
-        let preparedByRoute = Dictionary(grouping: prepared, by: \.routeKey)
-
-        cachedTraceKey = cacheKey
-        cachedInteractionsByRoute = preparedByRoute
-        return preparedByRoute
-    }
-
-    private func normalizedMethod(from method: String?) -> String {
-        (method ?? "GET")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .uppercased()
-    }
-
-    private func normalizedPath(from path: String) -> String {
-        let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedPath.isEmpty {
-            return "/"
-        }
-        return trimmedPath
-    }
-
-    private func normalizedQueryItems(from queryItems: [URLQueryItem]?) -> [QueryToken: Int] {
-        var histogram: [QueryToken: Int] = [:]
-
-        for item in queryItems ?? [] {
-            let token = QueryToken(name: item.name, value: item.value)
-            histogram[token, default: 0] += 1
-        }
-
-        return histogram
-    }
-
-    private func matchesQueries(
-        liveQueryItems: [QueryToken: Int],
-        mockQueryItems: [QueryToken: Int],
-        mode: ReplayQueryMatchingMode
-    ) -> Bool {
-        switch mode {
-        case .strict:
-            return liveQueryItems == mockQueryItems
-        case .ignore:
-            return true
-        }
+        cachedCandidatesByEndpoint = Dictionary(grouping: cachedCandidates, by: \.description.endpoint)
+        cachedTraceKey = traceKey
     }
 }
 
-private struct PreparedInteraction {
+struct ReplayCandidate {
     let interaction: NetworkInteraction
-    let id: String
-    let routeKey: ReplayRouteKey
-    let queryItems: [QueryToken: Int]
-
-    init(interaction: NetworkInteraction, routeKey: ReplayRouteKey, queryItems: [QueryToken: Int]) {
-        self.interaction = interaction
-        self.id = interaction.id
-        self.routeKey = routeKey
-        self.queryItems = queryItems
-    }
-}
-
-private struct ReplayRouteKey: Hashable {
-    let method: String
-    let path: String
+    let description: ReplayRequestDescription
 }
 
 private struct TraceCacheKey: Equatable {
     let sessionId: String
     let screenCount: Int
     let interactionCount: Int
-}
 
-private struct QueryToken: Hashable {
-    let name: String
-    let value: String?
+    init(trace: SessionTrace) {
+        sessionId = trace.sessionId
+        screenCount = trace.screens.count
+        interactionCount = trace.screens.reduce(0) { $0 + $1.networkInteractions.count }
+    }
 }

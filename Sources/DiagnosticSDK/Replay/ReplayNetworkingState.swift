@@ -4,20 +4,20 @@ public struct ReplayNetworkingState: Sendable {
     public let isReplayActive: Bool
     public let activeTrace: SessionTrace?
     public let disabledInteractionIDs: Set<String>
-    public let queryMatchingMode: ReplayQueryMatchingMode
+    public let matchingRules: ReplayMatchingRules
 
-    public init(isReplayActive: Bool, activeTrace: SessionTrace?, disabledInteractionIDs: Set<String>, queryMatchingMode: ReplayQueryMatchingMode) {
+    public init(isReplayActive: Bool, activeTrace: SessionTrace?, disabledInteractionIDs: Set<String>, matchingRules: ReplayMatchingRules) {
         self.isReplayActive = isReplayActive
         self.activeTrace = activeTrace
         self.disabledInteractionIDs = disabledInteractionIDs
-        self.queryMatchingMode = queryMatchingMode
+        self.matchingRules = matchingRules
     }
 
     static let inactive = ReplayNetworkingState(
         isReplayActive: false,
         activeTrace: nil,
         disabledInteractionIDs: [],
-        queryMatchingMode: .strict
+        matchingRules: .default
     )
 }
 

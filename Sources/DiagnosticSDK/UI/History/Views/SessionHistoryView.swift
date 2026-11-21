@@ -18,8 +18,6 @@ struct SessionHistoryView: View {
     @State private var isExportOptionsPresented = false
     @State private var exportTargetFile: DiagnosticTraceFileInfo?
     @State private var isSafeExportDialogPresented = false
-    @State private var replayTargetFile: DiagnosticTraceFileInfo?
-    @State private var isReplayModeDialogPresented = false
     
     var body: some View {
         contentView
@@ -63,32 +61,6 @@ struct SessionHistoryView: View {
         }
         .sheet(item: $viewModel.shareItem) { item in
             ActivityView(activityItems: [item.url])
-        }
-        .confirmationDialog(
-            "Choose replay mode",
-            isPresented: $isReplayModeDialogPresented,
-            titleVisibility: .visible
-        ) {
-            if let target = replayTargetFile, viewModel.isReplaySelected(target) {
-                Button("Stop Replay", role: .destructive) {
-                    viewModel.stopReplay()
-                    replayTargetFile = nil
-                }
-            } else {
-                Button("Replay (strict)") {
-                    guard let target = replayTargetFile else { return }
-                    viewModel.activateReplay(for: target, queryMode: .strict)
-                    replayTargetFile = nil
-                }
-                Button("Replay (ignore query)") {
-                    guard let target = replayTargetFile else { return }
-                    viewModel.activateReplay(for: target, queryMode: .ignore)
-                    replayTargetFile = nil
-                }
-            }
-            Button("Cancel", role: .cancel) {
-                replayTargetFile = nil
-            }
         }
         .confirmationDialog(
             "Choose export type",
@@ -290,13 +262,7 @@ struct SessionHistoryView: View {
             }
             .tint(.accentColor)
 
-            Button {
-                replayTargetFile = file
-                isReplayModeDialogPresented = true
-            } label: {
-                Label("Replay", systemImage: "play.fill")
-            }
-            .tint(.purple)
+            replaySwipeButton(for: file)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
@@ -307,6 +273,25 @@ struct SessionHistoryView: View {
         }
     }
     
+    @ViewBuilder
+    private func replaySwipeButton(for file: DiagnosticTraceFileInfo) -> some View {
+        if viewModel.isReplaySelected(file) {
+            Button {
+                viewModel.stopReplay()
+            } label: {
+                Label("Stop", systemImage: "stop.fill")
+            }
+            .tint(.red)
+        } else {
+            Button {
+                viewModel.activateReplay(for: file)
+            } label: {
+                Label("Replay", systemImage: "play.fill")
+            }
+            .tint(.purple)
+        }
+    }
+
     private var clearAllButton: some View {
         Button("Clear All", role: .destructive) {
             isClearAllConfirmationPresented = true

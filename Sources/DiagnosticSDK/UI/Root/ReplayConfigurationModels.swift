@@ -1,58 +1,101 @@
 import SwiftUI
-import Combine
 
-enum ReplayDisplayMode {
-    case timeline
-    case grouped
+enum ReplayRecordState: Equatable {
+    case served(count: Int)
+    case missed(liveInteractionID: String)
+    case waiting
+    case unavailable
+
+    var symbolName: String {
+        switch self {
+        case .served: return ReplayLiveRequestSource.replayed.symbolName
+        case .missed: return ReplayLiveRequestSource.missed.symbolName
+        case .waiting: return "circle.dashed"
+        case .unavailable: return "nosign"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .served: return ReplayLiveRequestSource.replayed.tint
+        case .missed: return ReplayLiveRequestSource.missed.tint
+        case .waiting, .unavailable: return .secondary
+        }
+    }
+
+    var accessibilityLabel: String {
+        switch self {
+        case .served(let count): return "Served \(count) times"
+        case .missed: return "Requested but not matched"
+        case .waiting: return "Not requested yet"
+        case .unavailable: return "Cannot be replayed"
+        }
+    }
 }
 
-struct ReplayInteractionGroup: Identifiable, Equatable {
-    let id: String
-    let path: String
-    let interactions: [ReplayInteractionItem]
+enum ReplayRecordFilter: CaseIterable {
+    case all
+    case served
+    case missed
+    case waiting
+
+    var symbolName: String {
+        switch self {
+        case .all: return "square.stack"
+        case .served: return ReplayLiveRequestSource.replayed.symbolName
+        case .missed: return ReplayLiveRequestSource.missed.symbolName
+        case .waiting: return ReplayRecordState.waiting.symbolName
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .all: return .accentColor
+        case .served: return ReplayLiveRequestSource.replayed.tint
+        case .missed: return ReplayLiveRequestSource.missed.tint
+        case .waiting: return .gray
+        }
+    }
+
+    var accessibilityName: String {
+        switch self {
+        case .all: return "All recordings"
+        case .served: return "Served"
+        case .missed: return "Not matched"
+        case .waiting: return "Not requested yet"
+        }
+    }
+
+    func includes(_ state: ReplayRecordState) -> Bool {
+        switch (self, state) {
+        case (.all, _), (.served, .served), (.missed, .missed), (.waiting, .waiting), (.waiting, .unavailable):
+            return true
+        default:
+            return false
+        }
+    }
 }
 
-struct ReplayInteractionItem: Identifiable, Equatable {
+struct ReplayRecordItem: Identifiable, Equatable {
     let id: String
-    let startedAt: Date
     let method: String
     let hostAndPath: String
-    let path: String
-    let strictGroupingKey: String
-    let ignoreGroupingKey: String
+    let queryLine: String?
+    let state: ReplayRecordState
+    let isEnabled: Bool
     let originalInteraction: NetworkInteraction
-    /// Only used when ReplayManager uses `.strict`; otherwise nil to avoid noisy UI.
-    var queryDisplayLine: String? {
-        normalizedQuerySorted.isEmpty ? nil : normalizedQuerySorted
-    }
 
-    private let normalizedQuerySorted: String
-
-    init(
-        id: String,
-        startedAt: Date,
-        method: String,
-        hostAndPath: String,
-        path: String,
-        strictGroupingKey: String,
-        ignoreGroupingKey: String,
-        normalizedQuerySorted: String,
-        originalInteraction: NetworkInteraction
-    ) {
-        self.id = id
-        self.startedAt = startedAt
-        self.method = method
-        self.hostAndPath = hostAndPath
-        self.path = path
-        self.strictGroupingKey = strictGroupingKey
-        self.ignoreGroupingKey = ignoreGroupingKey
-        self.normalizedQuerySorted = normalizedQuerySorted
-        self.originalInteraction = originalInteraction
+    static func == (leftItem: ReplayRecordItem, rightItem: ReplayRecordItem) -> Bool {
+        leftItem.id == rightItem.id && leftItem.state == rightItem.state && leftItem.isEnabled == rightItem.isEnabled
     }
+}
 
-    static func == (leftItem: ReplayInteractionItem, rightItem: ReplayInteractionItem) -> Bool {
-        leftItem.id == rightItem.id
-    }
+struct ReplaySectionRule: Identifiable, Equatable {
+    let section: ReplayMatchingSection
+    let isCompared: Bool
+    let ignoredFields: [ReplayIgnoredField]
+
+    var id: ReplayMatchingSection { section }
 }
 
 extension NetworkInteraction: Identifiable {}

@@ -2,66 +2,27 @@ import SwiftUI
 
 struct ReplayConfigurationView: View {
     @StateObject private var viewModel = ReplayConfigurationViewModel()
-    @ObservedObject private var replayManager = ReplayManager.shared
-    @State private var displayMode: ReplayDisplayMode = .timeline
 
     var body: some View {
         Group {
-            if !viewModel.isReplayActive {
+            if viewModel.isReplayActive {
+                List {
+                    ReplaySessionStatusSection(
+                        traceTitle: viewModel.traceTitle,
+                        servedRecordCount: viewModel.recordCount(for: .served),
+                        replayableRecordCount: viewModel.replayableRecordCount,
+                        onStop: viewModel.stopReplay
+                    )
+                    matchingRulesSection
+                    recordsSection
+                }
+                .listStyle(InsetGroupedListStyle())
+            } else {
                 DiagnosticEmptyStateView(
                     title: "Replay inactive",
                     systemImage: "play.slash",
-                    message: "Choose a session in History → Replay."
+                    message: "Swipe a session in History, then tap Replay."
                 )
-            } else if viewModel.groups.isEmpty {
-                DiagnosticEmptyStateView(
-                    title: "No requests",
-                    systemImage: "tray",
-                    message: "This trace has no network requests."
-                )
-            } else {
-                List {
-                    replayHeaderSection
-
-                    if displayMode == .timeline {
-                        Section("Requests") {
-                            ForEach(viewModel.timelineInteractions) { interaction in
-                                ReplayInteractionToggleRow(
-                                    interaction: interaction,
-                                    isStrictMode: viewModel.isStrictMatching,
-                                    isEnabled: !replayManager.disabledInteractionIDs.contains(interaction.id),
-                                    onToggle: { isEnabled in
-                                        viewModel.setInteractionEnabled(interaction.id, isEnabled: isEnabled)
-                                    },
-                                    onSelectDetails: {
-                                        viewModel.selectInteractionForDetails(interaction.originalInteraction)
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                        ForEach(viewModel.groups) { group in
-                            Section {
-                                ForEach(group.interactions) { interaction in
-                                    ReplayInteractionToggleRow(
-                                        interaction: interaction,
-                                        isStrictMode: viewModel.isStrictMatching,
-                                        isEnabled: !replayManager.disabledInteractionIDs.contains(interaction.id),
-                                        onToggle: { isEnabled in
-                                            viewModel.setInteractionEnabled(interaction.id, isEnabled: isEnabled)
-                                        },
-                                        onSelectDetails: {
-                                            viewModel.selectInteractionForDetails(interaction.originalInteraction)
-                                        }
-                                    )
-                                }
-                            } header: {
-                                ReplayGroupHeaderView(group: group)
-                            }
-                        }
-                    }
-                }
-                .listStyle(InsetGroupedListStyle())
             }
         }
         .navigationBarTitle("Replay", displayMode: .inline)
@@ -78,36 +39,78 @@ struct ReplayConfigurationView: View {
             }
             .navigationViewStyle(StackNavigationViewStyle())
         }
+        .sheet(item: $viewModel.mismatchTarget) { target in
+            ReplayMismatchView(target: target)
+        }
+        .sheet(item: $viewModel.fieldPickerSection) { section in
+            ReplayFieldPickerView(section: section, viewModel: viewModel)
+        }
     }
 
-    /// Read-only replay state + current matching mode comes from ReplayManager only.
-    private var replayHeaderSection: some View {
+    private var matchingRulesSection: some View {
         Section {
-            Toggle(
-                "Replay on",
-                isOn: Binding(
-                    get: { viewModel.isReplayActive },
-                    set: { viewModel.toggleReplayState(isOn: $0) }
+            ReplayLockedRuleRow()
+            ForEach(viewModel.sectionRules) { sectionRule in
+                ReplaySectionRuleRow(
+                    sectionRule: sectionRule,
+                    onToggle: { isCompared in
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            viewModel.setSection(sectionRule.section, isCompared: isCompared)
+                        }
+                    },
+                    onAddIgnoredField: {
+                        viewModel.fieldPickerSection = sectionRule.section
+                    },
+                    onRemoveIgnoredField: { ignoredField in
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            viewModel.stopIgnoring(ignoredField)
+                        }
+                    }
                 )
-            )
-
-            HStack {
-                Text("Matching")
-                Spacer()
-                Text(viewModel.matchingModeLabel)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
             }
+        } header: {
+            Label("Match on", systemImage: "slider.horizontal.3")
+                .textCase(nil)
+        }
+    }
 
-            Text("Chosen in History when you activate replay.")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-
-            Picker("Sorting", selection: $displayMode) {
-                Text("Timeline").tag(ReplayDisplayMode.timeline)
-                Text("Grouped").tag(ReplayDisplayMode.grouped)
+    private var recordsSection: some View {
+        Section {
+            if viewModel.visibleRecords.isEmpty {
+                Image(systemName: viewModel.recordFilter.symbolName)
+                    .font(.title2)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .accessibilityLabel("No recordings in this filter")
+            } else {
+                ForEach(viewModel.visibleRecords) { record in
+                    ReplayRecordRow(
+                        record: record,
+                        onOpen: { viewModel.open(record) },
+                        onToggle: { isEnabled in
+                            viewModel.setInteractionEnabled(record.id, isEnabled: isEnabled)
+                        }
+                    )
+                }
             }
-            .pickerStyle(SegmentedPickerStyle())
+        } header: {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ReplayRecordFilter.allCases, id: \.self) { filter in
+                        ReplayCounterChip(
+                            symbolName: filter.symbolName,
+                            count: viewModel.recordCount(for: filter),
+                            tint: filter.tint,
+                            isSelected: viewModel.recordFilter == filter,
+                            action: { viewModel.recordFilter = filter }
+                        )
+                        .accessibilityLabel("\(filter.accessibilityName), \(viewModel.recordCount(for: filter))")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .textCase(nil)
         }
     }
 }

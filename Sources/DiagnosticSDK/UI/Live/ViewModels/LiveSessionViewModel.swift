@@ -15,11 +15,17 @@ final class LiveSessionViewModel: ObservableObject {
     @Published var shareItem: LiveSessionShareItem?
     @Published var exportErrorMessage: String?
     @Published var historySaveResultMessage: String?
+    @Published private(set) var replayDiagnosis: ReplayLiveSessionDiagnosis = .empty
+    @Published var isShowingMissedReplaysOnly = false
+    @Published var mismatchTarget: ReplayMismatchTarget?
     
     private var lastSignature: Signature?
     private var updateCancellable: AnyCancellable?
+    private var replayStateCancellable: AnyCancellable?
+    private var replayState: ReplayNetworkingState = .inactive
+    private let replayDiagnoser = ReplayLiveSessionDiagnoser()
     
-    init(store: DiagnosticSessionStore = .shared) {
+    init(store: DiagnosticSessionStore = .shared, replayManager: ReplayManager = .shared) {
         self.store = store
         self.snapshot = store.makeSnapshot()
         self.lastSignature = Signature(snapshot: self.snapshot)
@@ -29,6 +35,12 @@ final class LiveSessionViewModel: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 self?.refresh()
+            }
+        
+        replayStateCancellable = replayManager.replayNetworkingStatePublisher
+            .sink { [weak self] replayState in
+                self?.replayState = replayState
+                self?.refreshReplayDiagnosis()
             }
     }
     
@@ -41,15 +53,51 @@ final class LiveSessionViewModel: ObservableObject {
         
         snapshot = newSnapshot
         lastSignature = newSignature
+        refreshReplayDiagnosis()
+    }
+    
+    private func refreshReplayDiagnosis() {
+        replayDiagnosis = replayDiagnoser.diagnose(store.makeCompletedLiveRequests(), in: replayState)
+        if replayDiagnosis.count(of: .missed) == 0 {
+            isShowingMissedReplaysOnly = false
+        }
+    }
+    
+    var isReplayDiagnosisAvailable: Bool {
+        replayState.isReplayActive && replayState.activeTrace != nil
+    }
+    
+    func replaySource(ofInteractionID interactionID: String) -> ReplayLiveRequestSource? {
+        replayDiagnosis.sourcesByLiveInteractionID[interactionID]
+    }
+    
+    func toggleMissedReplaysFilter() {
+        isShowingMissedReplaysOnly.toggle()
+    }
+    
+    func showMismatch(ofInteractionID interactionID: String) {
+        mismatchTarget = ReplayMismatchTarget(liveInteractionID: interactionID)
     }
     
     var filteredScreens: [DiagnosticSessionSnapshot.Screen] {
-        TraceSessionListFiltering.filteredScreens(
+        let screens = TraceSessionListFiltering.filteredScreens(
             snapshot: snapshot,
             searchText: searchText,
             statusFilter: statusFilter,
             methodFilter: methodFilter
         )
+        guard isShowingMissedReplaysOnly else { return screens }
+        return screens.compactMap { screen in
+            let missedInteractions = screen.interactions.filter { replaySource(ofInteractionID: $0.id) == .missed }
+            guard !missedInteractions.isEmpty else { return nil }
+            return DiagnosticSessionSnapshot.Screen(
+                id: screen.id,
+                name: screen.name,
+                enteredAt: screen.enteredAt,
+                exitedAt: screen.exitedAt,
+                interactions: missedInteractions
+            )
+        }
     }
     
     var totalRequests: Int {

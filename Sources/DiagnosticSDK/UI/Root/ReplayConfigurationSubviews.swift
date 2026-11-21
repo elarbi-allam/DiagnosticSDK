@@ -1,111 +1,222 @@
 import SwiftUI
-import Combine
 
-struct ReplayGroupHeaderView: View {
-    let group: ReplayInteractionGroup
+struct ReplaySessionStatusSection: View {
+    let traceTitle: String?
+    let servedRecordCount: Int
+    let replayableRecordCount: Int
+    let onStop: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(group.path)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
+        Section {
+            HStack(spacing: 14) {
+                Image(systemName: "play.fill")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.purple)
+                    .frame(width: 44, height: 44)
+                    .background(Color.purple.opacity(0.15), in: Circle())
 
-            Spacer(minLength: 12)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(traceTitle ?? "Replay")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    ProgressView(value: Double(servedRecordCount), total: Double(max(replayableRecordCount, 1)))
+                        .tint(.purple)
+                        .accessibilityLabel("\(servedRecordCount) of \(replayableRecordCount) recordings served")
+                }
 
-            if group.interactions.count > 1 {
-                Text("×\(group.interactions.count)")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(.orange.opacity(0.16), in: Capsule())
+                Toggle("", isOn: Binding(get: { true }, set: { isOn in if !isOn { onStop() } }))
+                    .labelsHidden()
+                    .tint(.purple)
+                    .accessibilityLabel("Replay")
             }
+            .padding(.vertical, 6)
         }
-        .textCase(nil)
     }
 }
 
-struct ReplayInteractionToggleRow: View {
-    let interaction: ReplayInteractionItem
-    let isStrictMode: Bool
-    let isEnabled: Bool
-    let onToggle: (Bool) -> Void
-    let onSelectDetails: () -> Void
-
-    private var methodColor: Color {
-        ReplayHTTPMethodStyle.accentColor(for: interaction.method)
+struct ReplayLockedRuleRow: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            ReplayRuleIcon(symbolName: "signpost.right", tint: .gray)
+            Text("Method + path")
+                .font(.body.weight(.semibold))
+            Spacer()
+            Image(systemName: "lock.fill")
+                .foregroundStyle(.tertiary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Method and path are always compared")
     }
+}
+
+struct ReplaySectionRuleRow: View {
+    let sectionRule: ReplaySectionRule
+    let onToggle: (Bool) -> Void
+    let onAddIgnoredField: () -> Void
+    let onRemoveIgnoredField: (ReplayIgnoredField) -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Button(action: onSelectDetails) {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 10) {
-                            Text(interaction.method)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(methodColor)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(methodColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                ReplayRuleIcon(symbolName: sectionRule.section.symbolName, tint: sectionRule.isCompared ? sectionRule.section.tint : .gray)
+                Text(sectionRule.section.title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(sectionRule.isCompared ? .primary : .secondary)
+                Spacer()
+                Toggle("", isOn: Binding(get: { sectionRule.isCompared }, set: onToggle))
+                    .labelsHidden()
+                    .accessibilityLabel("Compare \(sectionRule.section.title)")
+            }
 
-                            Text(interaction.startedAt.formatted(date: .omitted, time: .standard))
-                                .font(.caption.weight(.medium))
+            if sectionRule.isCompared {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        Button(action: onAddIgnoredField) {
+                            HStack(spacing: 3) {
+                                Image(systemName: "plus")
+                                Image(systemName: "eye.slash")
+                            }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(sectionRule.section.tint)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(sectionRule.section.tint.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Choose \(sectionRule.section.title) fields to ignore")
+
+                        ForEach(sectionRule.ignoredFields, id: \.self) { ignoredField in
+                            ReplayIgnoredFieldChip(ignoredField: ignoredField) {
+                                onRemoveIgnoredField(ignoredField)
+                            }
+                            .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                    .padding(.vertical, 1)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct ReplayRuleIcon: View {
+    let symbolName: String
+    let tint: Color
+
+    var body: some View {
+        Image(systemName: symbolName)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 30)
+            .background(tint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+private struct ReplayIgnoredFieldChip: View {
+    let ignoredField: ReplayIgnoredField
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if case .endpoint = ignoredField.scope {
+                Image(systemName: ignoredField.scope.symbolName)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+            Text(ignoredField.fieldPattern)
+                .font(.caption.monospaced().weight(.medium))
+                .lineLimit(1)
+            Button(action: onRemove) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Compare \(ignoredField.fieldPattern) again")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .background(Color(.tertiarySystemFill), in: Capsule())
+        .contextMenu {
+            if case .endpoint(let endpoint) = ignoredField.scope {
+                Label("\(endpoint.method) \(endpoint.path)", systemImage: ignoredField.scope.symbolName)
+            }
+            Button(action: onRemove) {
+                Label("Compare again", systemImage: "eye")
+            }
+        }
+    }
+}
+
+struct ReplayRecordRow: View {
+    let record: ReplayRecordItem
+    let onOpen: () -> Void
+    let onToggle: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onOpen) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 8) {
+                            ReplayMethodBadge(method: record.method)
+                            Text(record.originalInteraction.startedAt, style: .time)
+                                .font(.caption2.weight(.medium))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
-
-                        Text(interaction.hostAndPath)
+                        Text(record.hostAndPath)
                             .font(.callout.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(3)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if isStrictMode, let query = interaction.queryDisplayLine {
-                            Text(query)
-                                .font(.caption.weight(.medium))
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                        if let queryLine = record.queryLine {
+                            Text(queryLine)
+                                .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
-                                .lineLimit(3)
-                                .multilineTextAlignment(.leading)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
                         }
                     }
-
-                    Image(systemName: "chevron.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.accentColor.opacity(0.85))
-                        .accessibilityHidden(true)
+                    Spacer(minLength: 6)
+                    ReplayRecordStateBadge(state: record.state)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(isEnabled ? 1 : 0.6)
-            .accessibilityLabel("View request details")
-            .accessibilityHint("Opens headers, body, and response for this request")
 
-            Toggle("", isOn: Binding(
-                get: { isEnabled },
-                set: { onToggle($0) }
-            ))
-            .labelsHidden()
-            .accessibilityLabel("Include request in replay")
+            Toggle("", isOn: Binding(get: { record.isEnabled }, set: onToggle))
+                .labelsHidden()
+                .accessibilityLabel("Include in replay")
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
+        .opacity(record.isEnabled ? 1 : 0.5)
+        .animation(.easeInOut(duration: 0.2), value: record.isEnabled)
     }
 }
 
-private enum ReplayHTTPMethodStyle {
-    static func accentColor(for method: String) -> Color {
-        switch method.uppercased() {
-        case "GET": return .blue
-        case "POST": return .green
-        case "PUT": return .orange
-        case "PATCH": return .purple
-        case "DELETE": return .red
-        case "HEAD", "OPTIONS", "CONNECT", "TRACE": return .gray
-        default: return .indigo
+private struct ReplayRecordStateBadge: View {
+    let state: ReplayRecordState
+
+    var body: some View {
+        Group {
+            if case .served(let count) = state {
+                Label("\(count)", systemImage: state.symbolName)
+                    .font(.caption.weight(.bold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(state.tint.opacity(0.14), in: Capsule())
+            } else {
+                Image(systemName: state.symbolName)
+                    .font(.subheadline.weight(.semibold))
+            }
         }
+        .foregroundStyle(state.tint)
+        .accessibilityLabel(state.accessibilityLabel)
     }
 }

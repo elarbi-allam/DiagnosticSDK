@@ -34,7 +34,6 @@ final class SessionHistoryViewModel: ObservableObject {
     @Published private(set) var isActivatingReplay = false
 
     private var pendingReplayFile: DiagnosticTraceFileInfo?
-    private var pendingReplayMode: ReplayQueryMatchingMode?
     private var replayActivationTask: Task<Void, Never>?
     private var replayActivationGeneration: UInt64 = 0
     private let fileManager: SessionHistoryFileManaging
@@ -120,7 +119,6 @@ final class SessionHistoryViewModel: ObservableObject {
 
     func activateReplay(
         for file: DiagnosticTraceFileInfo,
-        queryMode: ReplayQueryMatchingMode,
         password: String? = nil
     ) {
         replayActivationTask?.cancel()
@@ -146,7 +144,6 @@ final class SessionHistoryViewModel: ObservableObject {
                 try Task.checkCancellation()
                 try await self.replayCoordinator.activateReplay(
                     for: file,
-                    queryMode: queryMode,
                     password: password
                 )
                 self.replayErrorMessage = nil
@@ -155,7 +152,6 @@ final class SessionHistoryViewModel: ObservableObject {
                 if let loaderError = error as? TraceSessionFileLoaderError,
                    case .passwordRequired = loaderError {
                     self.pendingReplayFile = file
-                    self.pendingReplayMode = queryMode
                     self.replayErrorMessage = nil
                     self.isReplayPasswordPromptPresented = true
                     return
@@ -166,11 +162,11 @@ final class SessionHistoryViewModel: ObservableObject {
     }
 
     func resumeReplayActivation(with password: String) {
-        guard let file = pendingReplayFile, let queryMode = pendingReplayMode else { return }
+        guard let file = pendingReplayFile else { return }
         let normalized = password.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return }
         clearPendingReplay()
-        activateReplay(for: file, queryMode: queryMode, password: normalized)
+        activateReplay(for: file, password: normalized)
     }
 
     func cancelReplayPasswordPrompt() {
@@ -180,7 +176,6 @@ final class SessionHistoryViewModel: ObservableObject {
 
     private func clearPendingReplay() {
         pendingReplayFile = nil
-        pendingReplayMode = nil
     }
 
     func stopReplay() {
