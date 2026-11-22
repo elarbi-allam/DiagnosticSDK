@@ -10,12 +10,20 @@ final class ReplayURLProtocol: URLProtocol {
     private static let deliveryService = ReplayDeliveryService()
 
     override class func canInit(with request: URLRequest) -> Bool {
-        replayedInteraction(for: request) != nil
+        replayedInteraction(for: request, servedCountsByInteractionID: ReplayServeJournal.shared.servedCountsByInteractionID) != nil
     }
 
     override class func canInit(with task: URLSessionTask) -> Bool {
-        guard let request = task.currentRequest else { return false }
-        return canInit(with: requestIncludingUploadBody(request, of: task))
+        guard isReplayRunning, let request = task.currentRequest else { return false }
+        let liveRequest = requestIncludingUploadBody(request, of: task)
+        guard let matchedInteraction = replayedInteraction(
+            for: liveRequest,
+            servedCountsByInteractionID: ReplayServeJournal.shared.servedCountsByInteractionID
+        ) else {
+            return false
+        }
+        ReplayTaskMatchStore.setMatchedInteraction(matchedInteraction, of: task)
+        return true
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -24,15 +32,18 @@ final class ReplayURLProtocol: URLProtocol {
 
     override func startLoading() {
         let liveRequest = task.map { Self.requestIncludingUploadBody(request, of: $0) } ?? request
+        let servedInteraction = ReplayServeJournal.shared.recordServing { servedCounts in
+            Self.replayedInteraction(for: liveRequest, servedCountsByInteractionID: servedCounts)
+        } ?? matchedInteractionKeptForTask()
+
         guard
-            let replayedInteraction = Self.replayedInteraction(for: liveRequest),
-            let payload = Self.deliveryService.makePayload(request: request, interaction: replayedInteraction)
+            let servedInteraction,
+            let payload = Self.deliveryService.makePayload(request: request, interaction: servedInteraction)
         else {
             client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
             return
         }
 
-        ReplayServeJournal.shared.recordServing(ofInteractionID: replayedInteraction.id)
         if let task {
             DiagnosticSDKNetworkHooks.markTaskAsReplayed(task)
         }
@@ -41,30 +52,62 @@ final class ReplayURLProtocol: URLProtocol {
 
     override func stopLoading() {}
 
-    private static func replayedInteraction(for request: URLRequest) -> NetworkInteraction? {
+    private func matchedInteractionKeptForTask() -> NetworkInteraction? {
+        guard let task, let matchedInteraction = ReplayTaskMatchStore.matchedInteraction(of: task) else { return nil }
+        ReplayServeJournal.shared.recordServing(ofInteractionID: matchedInteraction.id)
+        return matchedInteraction
+    }
+
+    private static var isReplayRunning: Bool {
+        DiagnosticRuntimeState.isRunning.value && ReplayStateMirror.current.value.isReplayActive
+    }
+
+    private static func replayedInteraction(
+        for request: URLRequest,
+        servedCountsByInteractionID: [String: Int]
+    ) -> NetworkInteraction? {
         guard DiagnosticRuntimeState.isRunning.value, request.url?.usesHTTPScheme == true else { return nil }
 
         let replayState = ReplayStateMirror.current.value
-        guard
-            replayState.isReplayActive,
-            let liveDescription = ReplayRequestDescription(liveRequest: request)
-        else {
+        guard replayState.isReplayActive, let liveDescription = ReplayRequestDescription(liveRequest: request) else {
             return nil
         }
 
         return ReplayMatchEngine.shared.findMatch(
             for: liveDescription,
             in: replayState,
-            servedCountsByInteractionID: ReplayServeJournal.shared.servedCountsByInteractionID
+            servedCountsByInteractionID: servedCountsByInteractionID
         )
     }
 
     private static func requestIncludingUploadBody(_ request: URLRequest, of task: URLSessionTask) -> URLRequest {
-        guard request.httpBody == nil, let uploadBody = DiagnosticSDKNetworkHooks.uploadBody(for: task) else {
-            return request
-        }
+        guard request.httpBody == nil else { return request }
+        let taskBody = task.originalRequest?.httpBody
+            ?? task.currentRequest?.httpBody
+            ?? DiagnosticSDKNetworkHooks.uploadBody(for: task)
+        guard let taskBody else { return request }
         var requestWithUploadBody = request
-        requestWithUploadBody.httpBody = uploadBody
+        requestWithUploadBody.httpBody = taskBody
         return requestWithUploadBody
+    }
+}
+
+private enum ReplayTaskMatchStore {
+    private final class MatchedInteractionBox {
+        let interaction: NetworkInteraction
+
+        init(interaction: NetworkInteraction) {
+            self.interaction = interaction
+        }
+    }
+
+    private static var matchedInteractionKey: UInt8 = 0
+
+    static func setMatchedInteraction(_ interaction: NetworkInteraction, of task: URLSessionTask) {
+        objc_setAssociatedObject(task, &matchedInteractionKey, MatchedInteractionBox(interaction: interaction), .OBJC_ASSOCIATION_RETAIN)
+    }
+
+    static func matchedInteraction(of task: URLSessionTask) -> NetworkInteraction? {
+        (objc_getAssociatedObject(task, &matchedInteractionKey) as? MatchedInteractionBox)?.interaction
     }
 }

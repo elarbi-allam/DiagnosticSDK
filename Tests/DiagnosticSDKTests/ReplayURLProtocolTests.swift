@@ -64,6 +64,26 @@ final class ReplayURLProtocolTests: XCTestCase {
         XCTAssertFalse(ReplayURLProtocol.canInit(with: differingTask))
     }
 
+    func testDataTaskBodyTakesPartInTheMatching() throws {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/cart", method: "POST", requestBody: #"{"sku":"A1"}"#)
+        activateReplay(of: [recorded], rules: ReplayMatchingRules(comparedSections: [.body], ignoredFields: []))
+
+        let (matchingData, _) = try load(makeJSONPostRequest(url: "https://api.example.com/cart", body: #"{"sku":"A1"}"#))
+        XCTAssertEqual(matchingData, Data(Self.recordedResponseBody.utf8))
+
+        let differingResult = loadResult(makeJSONPostRequest(url: "https://api.example.com/cart", body: #"{"sku":"B2"}"#))
+        XCTAssertNotEqual(try? differingResult.get().0, Data(Self.recordedResponseBody.utf8))
+        XCTAssertEqual(ReplayServeJournal.shared.servedCountsByInteractionID, [recorded.id: 1])
+    }
+
+    private func makeJSONPostRequest(url: String, body: String) -> URLRequest {
+        var request = URLRequest(url: URL(string: url)!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(body.utf8)
+        return request
+    }
+
     private func activateReplay(of recordings: [NetworkInteraction], rules: ReplayMatchingRules) {
         var trace = SessionTrace()
         let screen = ScreenNode(name: "Home")
@@ -84,6 +104,10 @@ final class ReplayURLProtocolTests: XCTestCase {
     }
 
     private func load(_ request: URLRequest) throws -> (Data, URLResponse) {
+        try loadResult(request).get()
+    }
+
+    private func loadResult(_ request: URLRequest) -> Result<(Data, URLResponse), Error> {
         let session = makeSession()
         defer { session.invalidateAndCancel() }
         let completion = expectation(description: "Replayed response delivered")
@@ -97,7 +121,7 @@ final class ReplayURLProtocolTests: XCTestCase {
             completion.fulfill()
         }.resume()
         wait(for: [completion], timeout: 5)
-        return try XCTUnwrap(result).get()
+        return result ?? .failure(URLError(.timedOut))
     }
 
     private func makeRecordedInteraction(url: String, method: String = "GET", requestBody: String? = nil) -> NetworkInteraction {

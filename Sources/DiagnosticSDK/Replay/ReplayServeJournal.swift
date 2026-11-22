@@ -28,6 +28,19 @@ final class ReplayServeJournal {
         servedCountsSubject.send(servedCounts)
     }
 
+    func recordServing(ofInteractionSelectedBy selectInteraction: ([String: Int]) -> NetworkInteraction?) -> NetworkInteraction? {
+        lock.lock()
+        guard let selectedInteraction = selectInteraction(storedServedCounts) else {
+            lock.unlock()
+            return nil
+        }
+        storedServedCounts[selectedInteraction.id, default: 0] += 1
+        let servedCounts = storedServedCounts
+        lock.unlock()
+        servedCountsSubject.send(servedCounts)
+        return selectedInteraction
+    }
+
     func reset() {
         lock.lock()
         storedServedCounts = [:]
