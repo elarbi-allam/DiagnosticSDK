@@ -28,7 +28,12 @@ public final class ReplayManager: ObservableObject {
         }
     }
     @Published public var disabledInteractionIDs: Set<String> = [] {
-        didSet { publishNetworkingState() }
+        didSet {
+            if let activeTraceFileName {
+                persistenceStore.setDisabledInteractionIDs(disabledInteractionIDs, forTraceFileName: activeTraceFileName)
+            }
+            publishNetworkingState()
+        }
     }
 
     /// Active trace loaded from selected history JSON.
@@ -39,8 +44,12 @@ public final class ReplayManager: ObservableObject {
     /// Identifier of the trace file used for the current replay session (history selection / deletion logic).
     @Published public var activeReplayTraceFileId: String? {
         didSet {
-            persistenceStore.activeTraceFileName = activeReplayTraceFileId.map { URL(fileURLWithPath: $0).lastPathComponent }
+            persistenceStore.activeTraceFileName = activeTraceFileName
         }
+    }
+
+    private var activeTraceFileName: String? {
+        activeReplayTraceFileId.map { URL(fileURLWithPath: $0).lastPathComponent }
     }
 
     private let persistenceStore: ReplayPersistenceStore
@@ -60,9 +69,9 @@ public final class ReplayManager: ObservableObject {
         guard !trace.screens.isEmpty else { throw ReplayError.emptyTrace }
 
         serveJournal.reset()
-        disabledInteractionIDs.removeAll()
-        activeTrace = trace
         activeReplayTraceFileId = traceFileId
+        disabledInteractionIDs = activeTraceFileName.map { persistenceStore.disabledInteractionIDs(forTraceFileName: $0) } ?? []
+        activeTrace = trace
         isReplayActive = true
     }
 
@@ -90,11 +99,15 @@ public final class ReplayManager: ObservableObject {
         matchingRules.ignoredFields.remove(ignoredField)
     }
 
+    public func setBasePath(_ basePath: String, of endpoint: ReplayEndpoint) {
+        matchingRules.setBasePath(basePath, of: endpoint)
+    }
+
     private func resetReplayState() {
         serveJournal.reset()
         activeTrace = nil
         activeReplayTraceFileId = nil
-        disabledInteractionIDs.removeAll()
+        disabledInteractionIDs = []
         isReplayActive = false
     }
 

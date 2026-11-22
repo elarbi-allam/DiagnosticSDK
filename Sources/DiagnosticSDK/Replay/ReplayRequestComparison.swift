@@ -56,8 +56,39 @@ enum ReplayRequestComparator {
         rules: ReplayMatchingRules
     ) -> Bool {
         rules.comparedSections.allSatisfy { section in
-            compare(section, live: liveDescription, recorded: recordedDescription, rules: rules).isMatching
+            guard
+                let liveFields = liveDescription.fields(in: section),
+                let recordedFields = recordedDescription.fields(in: section)
+            else {
+                return true
+            }
+            return Set(liveFields.keys).union(recordedFields.keys).allSatisfy { fieldKey in
+                liveFields[fieldKey] == recordedFields[fieldKey]
+                    || rules.ignoredField(
+                        matching: ReplayRequestDescription.fieldPattern(of: fieldKey),
+                        in: section,
+                        at: recordedDescription.endpoint
+                    ) != nil
+            }
         }
+    }
+
+    static func matchingSignature(of description: ReplayRequestDescription, rules: ReplayMatchingRules) -> [String] {
+        rules.comparedSections
+            .sorted { $0.rawValue < $1.rawValue }
+            .flatMap { section -> [String] in
+                guard let fields = description.fields(in: section) else { return ["\(section.rawValue)|?"] }
+                return fields
+                    .filter { fieldKey, _ in
+                        rules.ignoredField(
+                            matching: ReplayRequestDescription.fieldPattern(of: fieldKey),
+                            in: section,
+                            at: description.endpoint
+                        ) == nil
+                    }
+                    .map { "\(section.rawValue)|\($0.key)=\($0.value)" }
+                    .sorted()
+            }
     }
 
     private static func compare(

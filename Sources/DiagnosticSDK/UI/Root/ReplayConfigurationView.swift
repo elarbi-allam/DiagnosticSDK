@@ -26,18 +26,8 @@ struct ReplayConfigurationView: View {
             }
         }
         .navigationBarTitle("Replay", displayMode: .inline)
-        .sheet(item: $viewModel.selectedInteractionDetails) { interaction in
-            NavigationView {
-                NetworkInteractionDetailView(archivedInteraction: interaction)
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("Done") {
-                                viewModel.selectedInteractionDetails = nil
-                            }
-                        }
-                    }
-            }
-            .navigationViewStyle(StackNavigationViewStyle())
+        .sheet(item: $viewModel.endpointRulesTarget) { target in
+            ReplayEndpointRulesView(target: target)
         }
         .sheet(item: $viewModel.mismatchTarget) { target in
             ReplayMismatchView(target: target)
@@ -66,6 +56,12 @@ struct ReplayConfigurationView: View {
                             viewModel.stopIgnoring(ignoredField)
                         }
                     }
+                )
+            }
+            if !viewModel.endpointRuleGroups.isEmpty {
+                ReplayEndpointRuleGroupsRow(
+                    endpointRuleGroups: viewModel.endpointRuleGroups,
+                    onOpen: viewModel.openRules(of:)
                 )
             }
         } header: {

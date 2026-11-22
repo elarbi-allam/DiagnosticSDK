@@ -5,7 +5,8 @@ extension ReplayLiveRequestSource {
         switch self {
         case .replayed: return "play.circle.fill"
         case .missed: return "exclamationmark.triangle.fill"
-        case .resolved: return "checkmark.circle.fill"
+        case .resolved: return "arrow.clockwise.circle.fill"
+        case .unavailableRecording: return "nosign"
         case .network: return "globe"
         }
     }
@@ -15,21 +16,44 @@ extension ReplayLiveRequestSource {
         case .replayed: return .purple
         case .missed: return .orange
         case .resolved: return .green
-        case .network: return .secondary
+        case .unavailableRecording, .network: return .secondary
         }
     }
 
     var accessibilityLabel: String {
         switch self {
         case .replayed: return "Served from replay"
-        case .missed: return "Not replayed, a recording almost matched"
-        case .resolved: return "Will be replayed next time"
+        case .missed: return "Served by the network, a recording almost matched"
+        case .resolved: return "Served by the network, will be replayed on the next call"
+        case .unavailableRecording: return "Not replayed, the recording of this request cannot be replayed"
         case .network: return "Served by the network"
         }
     }
 
     var opensMismatchDetails: Bool {
-        self == .missed || self == .resolved
+        self == .missed || self == .resolved || self == .unavailableRecording
+    }
+}
+
+extension ReplayRecordingAvailability {
+    var title: String {
+        switch self {
+        case .replayable: return "Ready to replay"
+        case .noResponse: return "No response was recorded"
+        case .missingResponseHeaders: return "Response headers are missing"
+        case .incompleteResponseBody: return "Response body is incomplete"
+        case .unsupportedResponseBody: return "Response body format is not supported"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .replayable: return "checkmark.circle"
+        case .noResponse: return "wifi.slash"
+        case .missingResponseHeaders: return "list.bullet.rectangle"
+        case .incompleteResponseBody: return "scissors"
+        case .unsupportedResponseBody: return "doc.badge.ellipsis"
+        }
     }
 }
 
@@ -67,6 +91,42 @@ extension ReplayRuleScope {
         case .everywhere: return "globe"
         case .endpoint: return "pin.fill"
         }
+    }
+}
+
+extension ReplayFieldRuleState {
+    var symbolName: String {
+        switch self {
+        case .compared: return "eye.circle"
+        case .ignoredEverywhere: return ReplayRuleScope.everywhere.symbolName
+        case .ignoredAtEndpoint: return "pin.circle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .compared: return .green
+        case .ignoredEverywhere: return .secondary
+        case .ignoredAtEndpoint: return .orange
+        }
+    }
+
+    var legendTitle: String {
+        switch self {
+        case .compared: return "Compared"
+        case .ignoredEverywhere: return "Everywhere"
+        case .ignoredAtEndpoint: return "Here"
+        }
+    }
+}
+
+enum ReplayRecordGroupStyle {
+    private static let groupTints: [Color] = [.blue, .teal, .indigo, .pink, .orange, .mint]
+    private static let backgroundOpacity = 0.07
+
+    static func background(forGroupIndex groupIndex: Int) -> some View {
+        Color(.secondarySystemGroupedBackground)
+            .overlay(groupTints[groupIndex % groupTints.count].opacity(backgroundOpacity))
     }
 }
 
@@ -133,12 +193,26 @@ struct ReplayCounterChip: View {
 
 extension View {
     @ViewBuilder
-    func replayResizableSheetDetents() -> some View {
+    func replayResizableSheetDetents(opensExpanded: Bool = false) -> some View {
         if #available(iOS 16.0, *) {
-            presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+            modifier(ReplayResizableSheetDetents(opensExpanded: opensExpanded))
         } else {
             self
         }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct ReplayResizableSheetDetents: ViewModifier {
+    @State private var selectedDetent: PresentationDetent
+
+    init(opensExpanded: Bool) {
+        _selectedDetent = State(initialValue: opensExpanded ? .large : .medium)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .presentationDetents([.medium, .large], selection: $selectedDetent)
+            .presentationDragIndicator(.visible)
     }
 }

@@ -25,6 +25,21 @@ final class ReplayRequestDescriptionTests: XCTestCase {
         XCTAssertEqual(description.bodyFields, ["grant_type": "password", "scope": "read"])
     }
 
+    func testFormBodyWithUnescapedCharactersIsDecodedWithoutTrapping() {
+        let description = liveDescription(
+            body: #"user=ada lovelace&note={"a":1}&rate=100%&city=Saint+Denis&code=%C3%A9"#,
+            contentType: "application/x-www-form-urlencoded"
+        )
+
+        XCTAssertEqual(description.bodyFields, [
+            "user": "ada lovelace",
+            "note": #"{"a":1}"#,
+            "rate": "100%",
+            "city": "Saint Denis",
+            "code": "é"
+        ])
+    }
+
     func testTextualBodyIsComparedAsAWhole() {
         let description = liveDescription(body: "<order id=\"1\"/>", contentType: "application/xml")
 
@@ -88,6 +103,20 @@ final class ReplayRequestDescriptionTests: XCTestCase {
 
         XCTAssertEqual(ReplayPersistenceStore(userDefaults: userDefaults).matchingRules, rules)
         XCTAssertEqual(ReplayPersistenceStore(userDefaults: userDefaults).activeTraceFileName, "Dx_session.json")
+    }
+
+    func testDisabledRecordingsAreRememberedPerTraceFile() throws {
+        let suiteName = "ReplayRequestDescriptionTests.\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let persistenceStore = ReplayPersistenceStore(userDefaults: userDefaults)
+
+        persistenceStore.setDisabledInteractionIDs(["save-2"], forTraceFileName: "Dx_checkout.json")
+        persistenceStore.setDisabledInteractionIDs(["feed-1"], forTraceFileName: "Dx_home.json")
+        persistenceStore.setDisabledInteractionIDs([], forTraceFileName: "Dx_home.json")
+
+        XCTAssertEqual(ReplayPersistenceStore(userDefaults: userDefaults).disabledInteractionIDs(forTraceFileName: "Dx_checkout.json"), ["save-2"])
+        XCTAssertEqual(ReplayPersistenceStore(userDefaults: userDefaults).disabledInteractionIDs(forTraceFileName: "Dx_home.json"), [])
     }
 
     private func liveDescription(body: String, contentType: String) -> ReplayRequestDescription {

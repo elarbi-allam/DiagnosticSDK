@@ -163,25 +163,35 @@ struct ReplayRecordRow: View {
             Button(action: onOpen) {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 8) {
-                            ReplayMethodBadge(method: record.method)
-                            Text(record.originalInteraction.startedAt, style: .time)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
+                        HStack(spacing: 6) {
+                            if record.isEquivalentToPreviousRecord {
+                                Image(systemName: "equal.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("Matches like the previous recording")
+                            }
+                            Text(record.displayName)
+                                .font(.body.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .truncationMode(.middle)
                         }
-                        Text(record.hostAndPath)
-                            .font(.callout.weight(.semibold))
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                        if let queryLine = record.queryLine {
-                            Text(queryLine)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            ReplayMethodBadge(method: record.endpoint.method)
+                            Text(record.displayPath)
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                        }
+                        if let unavailability = record.state.unavailability {
+                            Label(unavailability.title, systemImage: unavailability.symbolName)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Spacer(minLength: 6)
                     ReplayRecordStateBadge(state: record.state)
                 }
@@ -189,13 +199,16 @@ struct ReplayRecordRow: View {
             }
             .buttonStyle(.plain)
 
-            Toggle("", isOn: Binding(get: { record.isEnabled }, set: onToggle))
-                .labelsHidden()
-                .accessibilityLabel("Include in replay")
+            if record.state.unavailability == nil {
+                Toggle("", isOn: Binding(get: { record.isEnabled }, set: onToggle))
+                    .labelsHidden()
+                    .accessibilityLabel("Include in replay")
+            }
         }
         .padding(.vertical, 4)
         .opacity(record.isEnabled ? 1 : 0.5)
         .animation(.easeInOut(duration: 0.2), value: record.isEnabled)
+        .listRowBackground(ReplayRecordGroupStyle.background(forGroupIndex: record.groupIndex))
     }
 }
 
@@ -204,19 +217,87 @@ private struct ReplayRecordStateBadge: View {
 
     var body: some View {
         Group {
-            if case .served(let count) = state {
-                Label("\(count)", systemImage: state.symbolName)
+            if case .served(let count, let latestMissedLiveInteractionID) = state {
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Image(systemName: state.symbolName)
+                        Text("\(count)")
+                    }
                     .font(.caption.weight(.bold))
                     .monospacedDigit()
+                    .foregroundStyle(state.tint)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(state.tint.opacity(0.14), in: Capsule())
+                    if latestMissedLiveInteractionID != nil {
+                        Image(systemName: ReplayLiveRequestSource.missed.symbolName)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ReplayLiveRequestSource.missed.tint)
+                    }
+                }
             } else {
                 Image(systemName: state.symbolName)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(state.tint)
             }
         }
-        .foregroundStyle(state.tint)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(state.accessibilityLabel)
+    }
+}
+
+struct ReplayEndpointRuleGroupsRow: View {
+    let endpointRuleGroups: [ReplayEndpointRuleGroup]
+    let onOpen: (ReplayEndpointRuleGroup) -> Void
+
+    @State private var isExpanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            ForEach(endpointRuleGroups) { endpointRuleGroup in
+                Button { onOpen(endpointRuleGroup) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        ReplayMethodBadge(method: endpointRuleGroup.endpoint.method)
+                        Text(endpointRuleGroup.endpoint.path)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 6)
+                        HStack(spacing: 6) {
+                            if endpointRuleGroup.hasCustomBase {
+                                Image(systemName: "link.circle")
+                                    .accessibilityLabel("Custom base URL")
+                            }
+                            if endpointRuleGroup.ignoredFieldCount > 0 {
+                                HStack(spacing: 3) {
+                                    Image(systemName: ReplayFieldRuleState.ignoredAtEndpoint.symbolName)
+                                    Text("\(endpointRuleGroup.ignoredFieldCount)")
+                                }
+                            }
+                        }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.orange)
+                            .fixedSize()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(endpointRuleGroup.endpoint.method) \(endpointRuleGroup.endpoint.path), \(endpointRuleGroup.ignoredFieldCount) fields ignored")
+            }
+        } label: {
+            HStack(spacing: 12) {
+                ReplayRuleIcon(symbolName: ReplayFieldRuleState.ignoredAtEndpoint.symbolName, tint: .orange)
+                Text("Endpoint rules")
+                    .font(.body.weight(.semibold))
+                Spacer()
+                Text("\(endpointRuleGroups.count)")
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }

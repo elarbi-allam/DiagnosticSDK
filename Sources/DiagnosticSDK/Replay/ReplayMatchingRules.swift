@@ -47,25 +47,82 @@ public struct ReplayIgnoredField: Hashable, Codable, Sendable {
     }
 }
 
+public struct ReplayEndpointBase: Hashable, Codable, Sendable {
+    public let endpoint: ReplayEndpoint
+    public let basePath: String
+
+    public init(endpoint: ReplayEndpoint, basePath: String) {
+        self.endpoint = endpoint
+        self.basePath = basePath
+    }
+
+    var isValid: Bool {
+        !basePath.isEmpty && endpoint.path.hasPrefix(basePath + "/") && endpoint.path.count > basePath.count + 1
+    }
+
+    var route: String {
+        String(endpoint.path.dropFirst(basePath.count))
+    }
+
+    func accepts(_ liveEndpoint: ReplayEndpoint) -> Bool {
+        isValid && liveEndpoint.method == endpoint.method && liveEndpoint.path.hasSuffix(route)
+    }
+}
+
 public struct ReplayMatchingRules: Equatable, Codable, Sendable {
-    private static let defaultIgnoredHeaderNames = [
-        "authorization", "cookie", "user-agent", "date", "content-length",
-        "x-request-id", "accept-language", "if-none-match", "if-modified-since"
+    private static let defaultIgnoredFieldPatternsBySection: [ReplayMatchingSection: [String]] = [
+        .query: ["_csrf", "_dc", "cb"],
+        .headers: [
+            "authorization", "cookie", "user-agent", "date", "content-length", "x-request-id",
+            "x-csrf-token", "accept-language", "if-none-match", "if-modified-since"
+        ],
+        .body: ["_csrf"]
     ]
 
     public static let `default` = ReplayMatchingRules(
         comparedSections: [.query, .body],
-        ignoredFields: Set(defaultIgnoredHeaderNames.map {
-            ReplayIgnoredField(section: .headers, fieldPattern: $0, scope: .everywhere)
+        ignoredFields: Set(defaultIgnoredFieldPatternsBySection.flatMap { section, fieldPatterns in
+            fieldPatterns.map { ReplayIgnoredField(section: section, fieldPattern: $0, scope: .everywhere) }
         })
     )
 
     public var comparedSections: Set<ReplayMatchingSection>
     public var ignoredFields: Set<ReplayIgnoredField>
+    public private(set) var endpointBases: Set<ReplayEndpointBase>
 
-    public init(comparedSections: Set<ReplayMatchingSection>, ignoredFields: Set<ReplayIgnoredField>) {
+    public init(
+        comparedSections: Set<ReplayMatchingSection>,
+        ignoredFields: Set<ReplayIgnoredField>,
+        endpointBases: Set<ReplayEndpointBase> = []
+    ) {
         self.comparedSections = comparedSections
         self.ignoredFields = ignoredFields
+        self.endpointBases = endpointBases
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comparedSections
+        case ignoredFields
+        case endpointBases
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        comparedSections = try container.decode(Set<ReplayMatchingSection>.self, forKey: .comparedSections)
+        ignoredFields = try container.decode(Set<ReplayIgnoredField>.self, forKey: .ignoredFields)
+        endpointBases = (try container.decodeIfPresent(Set<ReplayEndpointBase>.self, forKey: .endpointBases) ?? []).filter(\.isValid)
+    }
+
+    func endpointBase(of endpoint: ReplayEndpoint) -> ReplayEndpointBase? {
+        endpointBases.first { $0.endpoint == endpoint }
+    }
+
+    mutating func setBasePath(_ basePath: String, of endpoint: ReplayEndpoint) {
+        endpointBases = endpointBases.filter { $0.endpoint != endpoint }
+        let endpointBase = ReplayEndpointBase(endpoint: endpoint, basePath: basePath)
+        if endpointBase.isValid {
+            endpointBases.insert(endpointBase)
+        }
     }
 
     func isCompared(_ section: ReplayMatchingSection) -> Bool {

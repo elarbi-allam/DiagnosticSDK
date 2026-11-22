@@ -4,9 +4,10 @@ final class ReplayMatchEngine {
     static let shared = ReplayMatchEngine()
 
     private let cacheLock = NSLock()
-    private var cachedTraceKey: TraceCacheKey?
+    private var cachedTraceIdentity: ReplayTraceIdentity?
     private var cachedCandidates: [ReplayCandidate] = []
     private var cachedCandidatesByEndpoint: [ReplayEndpoint: [ReplayCandidate]] = [:]
+    private var cachedUnavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]] = [:]
 
     func findMatch(
         for liveDescription: ReplayRequestDescription,
@@ -51,52 +52,83 @@ final class ReplayMatchEngine {
         return cachedCandidates
     }
 
+    func unavailableRecordings(at liveEndpoint: ReplayEndpoint, in state: ReplayNetworkingState) -> [ReplayUnavailableRecording] {
+        guard let trace = state.activeTrace else { return [] }
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        prepareCandidatesIfNeeded(for: trace)
+        return recordedEndpoints(accepting: liveEndpoint, rules: state.matchingRules)
+            .flatMap { cachedUnavailableRecordingsByEndpoint[$0] ?? [] }
+            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
+    }
+
     private func enabledCandidates(
-        at endpoint: ReplayEndpoint,
+        at liveEndpoint: ReplayEndpoint,
         in trace: SessionTrace,
         state: ReplayNetworkingState
     ) -> [ReplayCandidate] {
         cacheLock.lock()
         defer { cacheLock.unlock() }
         prepareCandidatesIfNeeded(for: trace)
-        return (cachedCandidatesByEndpoint[endpoint] ?? [])
-            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
+        let acceptingEndpoints = recordedEndpoints(accepting: liveEndpoint, rules: state.matchingRules)
+        let candidates = acceptingEndpoints.count == 1
+            ? cachedCandidatesByEndpoint[acceptingEndpoints[0]] ?? []
+            : acceptingEndpoints.flatMap { cachedCandidatesByEndpoint[$0] ?? [] }.sorted { $0.recordingOrder < $1.recordingOrder }
+        return candidates.filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
+    }
+
+    private func recordedEndpoints(accepting liveEndpoint: ReplayEndpoint, rules: ReplayMatchingRules) -> [ReplayEndpoint] {
+        var acceptingEndpoints = rules.endpointBase(of: liveEndpoint) == nil ? [liveEndpoint] : []
+        for endpointBase in rules.endpointBases where endpointBase.accepts(liveEndpoint) {
+            acceptingEndpoints.append(endpointBase.endpoint)
+        }
+        return acceptingEndpoints
     }
 
     private func prepareCandidatesIfNeeded(for trace: SessionTrace) {
-        let traceKey = TraceCacheKey(trace: trace)
-        guard cachedTraceKey != traceKey else { return }
+        let traceIdentity = ReplayTraceIdentity(trace: trace)
+        guard cachedTraceIdentity != traceIdentity else { return }
 
-        cachedCandidates = trace.screens
-            .flatMap(\.networkInteractions)
-            .sorted { $0.startedAt < $1.startedAt }
-            .compactMap { interaction in
-                guard
-                    ReplayResponseFactory.canReplay(interaction),
-                    let description = ReplayRequestDescription(recordedRequest: interaction.request)
-                else {
-                    return nil
-                }
-                return ReplayCandidate(interaction: interaction, description: description)
+        var candidates: [ReplayCandidate] = []
+        var unavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]] = [:]
+        let interactions = trace.screens.flatMap(\.networkInteractions).sorted { $0.startedAt < $1.startedAt }
+        for (recordingOrder, interaction) in interactions.enumerated() {
+            guard let description = ReplayRequestDescription(recordedRequest: interaction.request) else { continue }
+            let availability = ReplayRecordingAvailability(of: interaction)
+            if availability.isReplayable {
+                candidates.append(ReplayCandidate(interaction: interaction, description: description, recordingOrder: recordingOrder))
+            } else {
+                unavailableRecordingsByEndpoint[description.endpoint, default: []]
+                    .append(ReplayUnavailableRecording(interaction: interaction, availability: availability))
             }
-        cachedCandidatesByEndpoint = Dictionary(grouping: cachedCandidates, by: \.description.endpoint)
-        cachedTraceKey = traceKey
+        }
+
+        cachedCandidates = candidates
+        cachedCandidatesByEndpoint = Dictionary(grouping: candidates, by: \.description.endpoint)
+        cachedUnavailableRecordingsByEndpoint = unavailableRecordingsByEndpoint
+        cachedTraceIdentity = traceIdentity
     }
+}
+
+struct ReplayUnavailableRecording {
+    let interaction: NetworkInteraction
+    let availability: ReplayRecordingAvailability
 }
 
 struct ReplayCandidate {
     let interaction: NetworkInteraction
     let description: ReplayRequestDescription
+    let recordingOrder: Int
 }
 
-private struct TraceCacheKey: Equatable {
+struct ReplayTraceIdentity: Equatable {
     let sessionId: String
-    let screenCount: Int
+    let screenIdentities: [ObjectIdentifier]
     let interactionCount: Int
 
     init(trace: SessionTrace) {
         sessionId = trace.sessionId
-        screenCount = trace.screens.count
+        screenIdentities = trace.screens.map(ObjectIdentifier.init)
         interactionCount = trace.screens.reduce(0) { $0 + $1.networkInteractions.count }
     }
 }

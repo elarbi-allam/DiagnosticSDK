@@ -3,6 +3,7 @@ import Foundation
 struct ReplayPersistenceStore {
     private static let matchingRulesDefaultsKey = "com.diagnosticsdk.replay.matchingRules"
     private static let activeTraceFileNameDefaultsKey = "com.diagnosticsdk.replay.activeTraceFileName"
+    private static let disabledInteractionIDsByTraceFileNameDefaultsKey = "com.diagnosticsdk.replay.disabledInteractionIDsByTraceFileName"
 
     private let userDefaults: UserDefaults
 
@@ -24,5 +25,19 @@ struct ReplayPersistenceStore {
     var activeTraceFileName: String? {
         get { userDefaults.string(forKey: Self.activeTraceFileNameDefaultsKey) }
         nonmutating set { userDefaults.set(newValue, forKey: Self.activeTraceFileNameDefaultsKey) }
+    }
+
+    func disabledInteractionIDs(forTraceFileName traceFileName: String) -> Set<String> {
+        Set(disabledInteractionIDsByTraceFileName[traceFileName] ?? [])
+    }
+
+    func setDisabledInteractionIDs(_ disabledInteractionIDs: Set<String>, forTraceFileName traceFileName: String) {
+        var storedIDsByTraceFileName = disabledInteractionIDsByTraceFileName
+        storedIDsByTraceFileName[traceFileName] = disabledInteractionIDs.isEmpty ? nil : disabledInteractionIDs.sorted()
+        userDefaults.set(storedIDsByTraceFileName, forKey: Self.disabledInteractionIDsByTraceFileNameDefaultsKey)
+    }
+
+    private var disabledInteractionIDsByTraceFileName: [String: [String]] {
+        userDefaults.dictionary(forKey: Self.disabledInteractionIDsByTraceFileNameDefaultsKey) as? [String: [String]] ?? [:]
     }
 }

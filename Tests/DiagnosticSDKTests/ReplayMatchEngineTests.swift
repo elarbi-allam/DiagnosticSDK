@@ -153,6 +153,256 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(resolvedDiagnosis.sourcesByLiveInteractionID[missed.id], .resolved)
     }
 
+    func testCatalogNamesRecordingsAfterTheirPathAndGroupsThemByEndpoint() {
+        let firstSave = makeRecordedInteraction(url: "https://api.example.com/profile/save?v=1", method: "POST", startedAt: Date(timeIntervalSince1970: 1))
+        let profile = makeRecordedInteraction(url: "https://api.example.com/users/42", startedAt: Date(timeIntervalSince1970: 2))
+        let secondSave = makeRecordedInteraction(url: "https://api.example.com/profile/save?v=2", method: "POST", startedAt: Date(timeIntervalSince1970: 3))
+
+        let entries = ReplayRecordingCatalog.entries(of: [secondSave, profile, firstSave], rules: pathOnlyRules)
+
+        XCTAssertEqual(entries.map(\.displayName), ["save 1", "save 2", "users"])
+        XCTAssertEqual(entries.map(\.groupIndex), [0, 0, 1])
+        XCTAssertEqual(entries.map(\.interaction.id), [firstSave.id, secondSave.id, profile.id])
+    }
+
+    func testCatalogQualifiesNamesSharedByDifferentEndpoints() {
+        let transferSave = makeRecordedInteraction(url: "https://api.example.com/transfer/save", method: "POST", startedAt: Date(timeIntervalSince1970: 1))
+        let beneficiarySave = makeRecordedInteraction(url: "https://api.example.com/beneficiary/save", method: "POST", startedAt: Date(timeIntervalSince1970: 2))
+        let secondBeneficiarySave = makeRecordedInteraction(url: "https://api.example.com/beneficiary/save", method: "POST", startedAt: Date(timeIntervalSince1970: 3))
+        let profile = makeRecordedInteraction(url: "https://api.example.com/profile", startedAt: Date(timeIntervalSince1970: 4))
+
+        let entries = ReplayRecordingCatalog.entries(of: [transferSave, beneficiarySave, secondBeneficiarySave, profile], rules: pathOnlyRules)
+
+        XCTAssertEqual(entries.map(\.displayName), ["transfer › save", "beneficiary › save 1", "beneficiary › save 2", "profile"])
+    }
+
+    func testCatalogShowsTheParentPathBecauseTheNameAlreadyCarriesTheLastSegment() {
+        XCTAssertEqual(ReplayRecordingCatalog.displayPath(of: ReplayEndpoint(method: "POST", path: "/app/contrats/save")), "/app/contrats/")
+        XCTAssertEqual(ReplayRecordingCatalog.displayPath(of: ReplayEndpoint(method: "POST", path: "/app/showParams/177330132")), "/app/showParams/177330132")
+        XCTAssertEqual(ReplayRecordingCatalog.displayPath(of: ReplayEndpoint(method: "GET", path: "/profile")), "/")
+    }
+
+    func testManualFieldPatternIsNormalizedLikeRecordedFields() {
+        XCTAssertEqual(ReplayFieldCatalog.manualFieldPattern(from: "  nonce ", in: .query), "nonce")
+        XCTAssertEqual(ReplayFieldCatalog.manualFieldPattern(from: "X-Debug", in: .headers), "x-debug")
+        XCTAssertEqual(ReplayFieldCatalog.manualFieldPattern(from: "items[2].sku", in: .body), "items[].sku")
+        XCTAssertNil(ReplayFieldCatalog.manualFieldPattern(from: "   ", in: .query))
+        XCTAssertNil(ReplayFieldCatalog.manualFieldPattern(from: "two words", in: .query))
+    }
+
+    func testManuallyIgnoredFieldStopsBlockingTheMatch() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/feed?page=1")
+        var rules = ReplayMatchingRules(comparedSections: [.query], ignoredFields: [])
+        let live = ReplayRequestDescription(liveRequest: URLRequest(url: URL(string: "https://api.example.com/feed?page=1&nonce=42")!))!
+        let recordedDescription = ReplayRequestDescription(recordedRequest: recorded.request)!
+        XCTAssertFalse(ReplayRequestComparator.matches(live: live, recorded: recordedDescription, rules: rules))
+
+        let manualFieldPattern = ReplayFieldCatalog.manualFieldPattern(from: "nonce", in: .query)!
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: manualFieldPattern, scope: .everywhere))
+
+        XCTAssertTrue(ReplayRequestComparator.matches(live: live, recorded: recordedDescription, rules: rules))
+    }
+
+    func testEndpointRuleSummaryShowsGeneralThenSpecificState() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/feed?page=1&ts=9&_dc=1")
+        let endpoint = ReplayEndpoint(method: "GET", path: "/feed")
+        var rules = ReplayMatchingRules(comparedSections: [.query], ignoredFields: [])
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "_dc", scope: .everywhere))
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "ts", scope: .endpoint(endpoint)))
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "nonce", scope: .endpoint(endpoint)))
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "page", scope: .endpoint(ReplayEndpoint(method: "GET", path: "/other"))))
+
+        let sections = ReplayEndpointRuleSummary.sections(
+            at: endpoint,
+            recordedDescription: ReplayRequestDescription(recordedRequest: recorded.request),
+            rules: rules
+        )
+        let querySection = sections.first { $0.section == .query }
+
+        XCTAssertEqual(querySection?.availability, .compared)
+        XCTAssertEqual(querySection?.fieldRules.map(\.fieldPattern), ["_dc", "nonce", "page", "ts"])
+        XCTAssertEqual(querySection?.fieldRules.map(\.state), [.ignoredEverywhere, .ignoredAtEndpoint, .compared, .ignoredAtEndpoint])
+        XCTAssertNil(querySection?.fieldRules.first { $0.fieldPattern == "nonce" }?.sampleValue)
+        XCTAssertEqual(sections.first { $0.section == .headers }?.availability, .notCompared)
+    }
+
+    func testEndpointRuleGroupsCountOnlyEndpointScopedRules() {
+        let feed = ReplayEndpoint(method: "GET", path: "/feed")
+        var rules = ReplayMatchingRules(comparedSections: [.query], ignoredFields: [])
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "_dc", scope: .everywhere))
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "ts", scope: .endpoint(feed)))
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .body, fieldPattern: "nonce", scope: .endpoint(feed)))
+
+        XCTAssertEqual(ReplayEndpointRuleSummary.groups(of: rules), [ReplayEndpointRuleGroup(endpoint: feed, ignoredFieldCount: 2, hasCustomBase: false)])
+    }
+
+    func testTypedBaseURLBecomesABasePathOfTheRecordedPath() {
+        let recordedURL = "https://httpbin.org/anything/profile?x=1"
+
+        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "https://httpbin.org", recordedURL: recordedURL), .success(""))
+        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: " https://HTTPBIN.org/anything/ ", recordedURL: recordedURL), .success("/anything"))
+        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "https://other.org/anything", recordedURL: recordedURL), .failure(.otherServer))
+        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "https://httpbin.org/any", recordedURL: recordedURL), .failure(.notAPrefixOfThePath))
+        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "https://httpbin.org/anything/profile", recordedURL: recordedURL), .failure(.leavesNoRoute))
+        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "not a url", recordedURL: recordedURL), .failure(.notAURL))
+        XCTAssertEqual(ReplayBaseURL(recordedURL: "http://localhost:8080/a/b")?.displayText, "http://localhost:8080")
+    }
+
+    func testCustomBaseLetsTheRecordingAnswerRequestsEndingWithItsRoute() {
+        let recorded = makeRecordedInteraction(url: "https://httpbin.org/anything/profile")
+        let recordedEndpoint = ReplayEndpoint(method: "GET", path: "/anything/profile")
+        var rules = ReplayMatchingRules(comparedSections: [.query], ignoredFields: [])
+        func match(_ url: String) -> NetworkInteraction? {
+            ReplayMatchEngine().findMatch(
+                for: ReplayRequestDescription(liveRequest: URLRequest(url: URL(string: url)!))!,
+                in: self.makeState(recordings: [recorded], rules: rules),
+                servedCountsByInteractionID: [:]
+            )
+        }
+
+        XCTAssertNil(match("https://staging.example.com/v2/profile"))
+        XCTAssertNotNil(match("https://staging.example.com/anything/profile"))
+
+        rules.setBasePath("/anything", of: recordedEndpoint)
+
+        XCTAssertNotNil(match("https://staging.example.com/v2/profile"))
+        XCTAssertNotNil(match("https://httpbin.org/anything/profile"))
+        XCTAssertNil(match("https://httpbin.org/v2/myprofile"))
+        XCTAssertEqual(ReplayEndpointRuleSummary.groups(of: rules), [ReplayEndpointRuleGroup(endpoint: recordedEndpoint, ignoredFieldCount: 0, hasCustomBase: true)])
+
+        rules.setBasePath("", of: recordedEndpoint)
+
+        XCTAssertNil(match("https://staging.example.com/v2/profile"))
+        XCTAssertTrue(rules.endpointBases.isEmpty)
+    }
+
+    func testParallelIdenticalRequestsAreServedDistinctRecordings() {
+        let first = makeRecordedInteraction(url: "https://api.example.com/feed?page=1", startedAt: Date(timeIntervalSince1970: 1))
+        let second = makeRecordedInteraction(url: "https://api.example.com/feed?page=1", startedAt: Date(timeIntervalSince1970: 2))
+        let state = makeState(recordings: [first, second], rules: queryRules)
+        let engine = ReplayMatchEngine()
+        let journal = ReplayServeJournal()
+        let liveDescription = ReplayRequestDescription(liveRequest: URLRequest(url: URL(string: "https://api.example.com/feed?page=1")!))!
+
+        DispatchQueue.concurrentPerform(iterations: 2) { _ in
+            _ = journal.recordServing { servedCounts in
+                engine.findMatch(for: liveDescription, in: state, servedCountsByInteractionID: servedCounts)
+            }
+        }
+
+        XCTAssertEqual(Set(journal.servedCountsByInteractionID.keys), [first.id, second.id])
+    }
+
+    func testDiagnosisIsRecomputedWhenRulesChange() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/feed?page=1")
+        let live = makeRecordedInteraction(url: "https://api.example.com/feed?page=2")
+        let diagnoser = ReplayLiveSessionDiagnoser(matchEngine: ReplayMatchEngine())
+        let liveRequests = [ReplayLiveRequest(interaction: live, wasReplayed: false)]
+        var rules = queryRules
+
+        XCTAssertEqual(diagnoser.diagnose(liveRequests, in: makeState(recordings: [recorded], rules: rules)).sourcesByLiveInteractionID[live.id], .missed)
+        XCTAssertEqual(diagnoser.diagnose(liveRequests, in: makeState(recordings: [recorded], rules: rules)).sourcesByLiveInteractionID[live.id], .missed)
+
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "page", scope: .everywhere))
+
+        XCTAssertEqual(diagnoser.diagnose(liveRequests, in: makeState(recordings: [recorded], rules: rules)).sourcesByLiveInteractionID[live.id], .resolved)
+    }
+
+    func testInvalidEndpointBaseNeverAcceptsRequests() throws {
+        let endpoint = ReplayEndpoint(method: "GET", path: "/anything/profile")
+        var rules = ReplayMatchingRules(comparedSections: [], ignoredFields: [])
+
+        rules.setBasePath("/anything/profile", of: endpoint)
+        rules.setBasePath("/any", of: endpoint)
+        XCTAssertTrue(rules.endpointBases.isEmpty)
+
+        let tamperedRules = #"{"comparedSections":[],"ignoredFields":[],"endpointBases":[{"endpoint":{"method":"GET","path":"/anything/profile"},"basePath":"/anything/profile"}]}"#
+        XCTAssertTrue(try JSONDecoder().decode(ReplayMatchingRules.self, from: Data(tamperedRules.utf8)).endpointBases.isEmpty)
+        XCTAssertFalse(ReplayEndpointBase(endpoint: endpoint, basePath: "/anything/profile").accepts(ReplayEndpoint(method: "GET", path: "/x")))
+    }
+
+    func testRulesSavedBeforeBaseURLsStillDecode() throws {
+        let legacyRules = #"{"comparedSections":["query"],"ignoredFields":[{"section":"query","fieldPattern":"ts","scope":{"everywhere":{}}}]}"#
+
+        let rules = try JSONDecoder().decode(ReplayMatchingRules.self, from: Data(legacyRules.utf8))
+
+        XCTAssertEqual(rules.comparedSections, [.query])
+        XCTAssertEqual(rules.ignoredFields.count, 1)
+        XCTAssertTrue(rules.endpointBases.isEmpty)
+    }
+
+    func testMissedFilterIncludesServedRecordingsThatWereLaterMissed() {
+        let servedThenMissed = ReplayRecordState.served(count: 1, latestMissedLiveInteractionID: "live")
+        let servedOnly = ReplayRecordState.served(count: 1, latestMissedLiveInteractionID: nil)
+
+        XCTAssertTrue(ReplayRecordFilter.missed.includes(servedThenMissed))
+        XCTAssertTrue(ReplayRecordFilter.served.includes(servedThenMissed))
+        XCTAssertFalse(ReplayRecordFilter.missed.includes(servedOnly))
+        XCTAssertEqual(servedThenMissed.latestMissedLiveInteractionID, "live")
+    }
+
+    func testCatalogKeepsRecordingsThatMatchAlikeNextToEachOtherWithStableNames() {
+        let pageOne = makeRecordedInteraction(url: "https://api.example.com/feed?page=1&ts=1", startedAt: Date(timeIntervalSince1970: 1))
+        let pageTwo = makeRecordedInteraction(url: "https://api.example.com/feed?page=2&ts=2", startedAt: Date(timeIntervalSince1970: 2))
+        let pageOneAgain = makeRecordedInteraction(url: "https://api.example.com/feed?page=1&ts=3", startedAt: Date(timeIntervalSince1970: 3))
+        var rules = queryRules
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "ts", scope: .everywhere))
+
+        let entries = ReplayRecordingCatalog.entries(of: [pageOne, pageTwo, pageOneAgain], rules: rules)
+
+        XCTAssertEqual(entries.map(\.displayName), ["feed 1", "feed 3", "feed 2"])
+        XCTAssertEqual(entries.map(\.isEquivalentToPreviousEntry), [false, true, false])
+    }
+
+    func testCatalogSkipsIdentifierSegmentsWhenNamingRecordings() {
+        XCTAssertEqual(ReplayRecordingCatalog.displayBaseName(of: ReplayEndpoint(method: "GET", path: "/orders/9F2C1B7E-3A41-4C6E-9D61-2B0A8E3C7D55"), host: nil), "orders")
+        XCTAssertEqual(ReplayRecordingCatalog.displayBaseName(of: ReplayEndpoint(method: "GET", path: "/"), host: "api.example.com"), "api.example.com")
+    }
+
+    func testRecordingAvailabilityExplainsWhyARecordingCannotBeReplayed() {
+        var failed = makeRecordedInteraction(url: "https://api.example.com/token", method: "POST")
+        failed.response = ResponseDetails(status: 0, headers: nil, bodyBase64: nil, bodySizeBytes: 0, errorDescription: "The request timed out.")
+        var headerless = makeRecordedInteraction(url: "https://api.example.com/accounts", method: "POST")
+        headerless.response = ResponseDetails(status: 200, headers: [:], bodyBase64: "{}", bodySizeBytes: 2, errorDescription: nil)
+        var pending = makeRecordedInteraction(url: "https://api.example.com/accounts")
+        pending.response = nil
+
+        XCTAssertEqual(ReplayRecordingAvailability(of: makeRecordedInteraction(url: "https://api.example.com/feed")), .replayable)
+        XCTAssertEqual(ReplayRecordingAvailability(of: failed), .noResponse)
+        XCTAssertEqual(ReplayRecordingAvailability(of: headerless), .missingResponseHeaders)
+        XCTAssertEqual(ReplayRecordingAvailability(of: pending), .noResponse)
+    }
+
+    func testDiagnosisPointsToRecordingsThatExistButCannotBeReplayed() {
+        var failedToken = makeRecordedInteraction(url: "https://api.example.com/token", method: "POST")
+        failedToken.response = ResponseDetails(status: 0, headers: nil, bodyBase64: nil, bodySizeBytes: 0, errorDescription: "Offline")
+        let liveToken = makeRecordedInteraction(url: "https://api.example.com/token", method: "POST")
+        let state = makeState(recordings: [failedToken], rules: pathOnlyRules)
+        let diagnoser = ReplayLiveSessionDiagnoser(matchEngine: ReplayMatchEngine())
+
+        let diagnosis = diagnoser.diagnose([ReplayLiveRequest(interaction: liveToken, wasReplayed: false)], in: state)
+
+        XCTAssertEqual(diagnosis.sourcesByLiveInteractionID[liveToken.id], .unavailableRecording)
+        XCTAssertEqual(diagnoser.unavailableRecordings(for: liveToken, in: state).map(\.availability), [.noResponse])
+    }
+
+    func testCatalogToleratesRecordingsSharingTheSameIdentifier() {
+        let first = makeRecordedInteraction(url: "https://api.example.com/feed", startedAt: Date(timeIntervalSince1970: 1))
+        var duplicate = NetworkInteraction(id: first.id, request: first.request, startedAt: Date(timeIntervalSince1970: 2))
+        duplicate.response = first.response
+
+        let entries = ReplayRecordingCatalog.entries(of: [first, duplicate], rules: pathOnlyRules)
+
+        XCTAssertEqual(entries.map(\.displayName), ["feed 1", "feed 1"])
+    }
+
+    func testDefaultRulesIgnoreSessionTokensAndCacheBusters() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/accounts?page=1&_csrf=a1&_dc=100")
+        let live = liveRequest("https://api.example.com/accounts?page=1&_csrf=b2&_dc=200")
+
+        XCTAssertEqual(findMatch(for: live, recordings: [recorded], rules: .default)?.id, recorded.id)
+    }
+
     func testDiagnosisIsEmptyWhileReplayIsInactive() {
         let interaction = makeRecordedInteraction(url: "https://api.example.com/feed")
 

@@ -1,18 +1,33 @@
 import SwiftUI
 
 enum ReplayRecordState: Equatable {
-    case served(count: Int)
+    case served(count: Int, latestMissedLiveInteractionID: String?)
     case missed(liveInteractionID: String)
     case waiting
-    case unavailable
+    case unavailable(ReplayRecordingAvailability)
 
     var symbolName: String {
         switch self {
         case .served: return ReplayLiveRequestSource.replayed.symbolName
         case .missed: return ReplayLiveRequestSource.missed.symbolName
         case .waiting: return "circle.dashed"
-        case .unavailable: return "nosign"
+        case .unavailable: return ReplayLiveRequestSource.unavailableRecording.symbolName
         }
+    }
+
+    var latestMissedLiveInteractionID: String? {
+        switch self {
+        case .served(_, let latestMissedLiveInteractionID): return latestMissedLiveInteractionID
+        case .missed(let liveInteractionID): return liveInteractionID
+        case .waiting, .unavailable: return nil
+        }
+    }
+
+    var unavailability: ReplayRecordingAvailability? {
+        if case .unavailable(let availability) = self {
+            return availability
+        }
+        return nil
     }
 
     var tint: Color {
@@ -25,10 +40,12 @@ enum ReplayRecordState: Equatable {
 
     var accessibilityLabel: String {
         switch self {
-        case .served(let count): return "Served \(count) times"
+        case .served(let count, let latestMissedLiveInteractionID):
+            let servedDescription = "Served \(count) times"
+            return latestMissedLiveInteractionID == nil ? servedDescription : servedDescription + ", then requested without matching"
         case .missed: return "Requested but not matched"
         case .waiting: return "Not requested yet"
-        case .unavailable: return "Cannot be replayed"
+        case .unavailable(let availability): return "Cannot be replayed. \(availability.title)"
         }
     }
 }
@@ -38,6 +55,7 @@ enum ReplayRecordFilter: CaseIterable {
     case served
     case missed
     case waiting
+    case unavailable
 
     var symbolName: String {
         switch self {
@@ -45,6 +63,7 @@ enum ReplayRecordFilter: CaseIterable {
         case .served: return ReplayLiveRequestSource.replayed.symbolName
         case .missed: return ReplayLiveRequestSource.missed.symbolName
         case .waiting: return ReplayRecordState.waiting.symbolName
+        case .unavailable: return ReplayLiveRequestSource.unavailableRecording.symbolName
         }
     }
 
@@ -53,7 +72,7 @@ enum ReplayRecordFilter: CaseIterable {
         case .all: return .accentColor
         case .served: return ReplayLiveRequestSource.replayed.tint
         case .missed: return ReplayLiveRequestSource.missed.tint
-        case .waiting: return .gray
+        case .waiting, .unavailable: return .gray
         }
     }
 
@@ -63,13 +82,16 @@ enum ReplayRecordFilter: CaseIterable {
         case .served: return "Served"
         case .missed: return "Not matched"
         case .waiting: return "Not requested yet"
+        case .unavailable: return "Cannot be replayed"
         }
     }
 
     func includes(_ state: ReplayRecordState) -> Bool {
         switch (self, state) {
-        case (.all, _), (.served, .served), (.missed, .missed), (.waiting, .waiting), (.waiting, .unavailable):
+        case (.all, _), (.served, .served), (.waiting, .waiting), (.unavailable, .unavailable):
             return true
+        case (.missed, _):
+            return state.latestMissedLiveInteractionID != nil
         default:
             return false
         }
@@ -78,15 +100,21 @@ enum ReplayRecordFilter: CaseIterable {
 
 struct ReplayRecordItem: Identifiable, Equatable {
     let id: String
-    let method: String
-    let hostAndPath: String
-    let queryLine: String?
+    let displayName: String
+    let endpoint: ReplayEndpoint
+    let displayPath: String
+    let groupIndex: Int
+    let isEquivalentToPreviousRecord: Bool
     let state: ReplayRecordState
     let isEnabled: Bool
     let originalInteraction: NetworkInteraction
 
     static func == (leftItem: ReplayRecordItem, rightItem: ReplayRecordItem) -> Bool {
-        leftItem.id == rightItem.id && leftItem.state == rightItem.state && leftItem.isEnabled == rightItem.isEnabled
+        leftItem.id == rightItem.id
+            && leftItem.displayName == rightItem.displayName
+            && leftItem.isEquivalentToPreviousRecord == rightItem.isEquivalentToPreviousRecord
+            && leftItem.state == rightItem.state
+            && leftItem.isEnabled == rightItem.isEnabled
     }
 }
 

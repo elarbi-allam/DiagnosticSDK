@@ -85,14 +85,21 @@
 		EBE895D9B495D86529408AFA /* ReplayServeJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91834909141C033A49A685FC /* ReplayServeJournal.swift */; };
 		305D54C10AB406CF994D9AD4 /* ReplayPersistenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D21D1B6204CC88F7CFB1029 /* ReplayPersistenceStore.swift */; };
 		EDC81CEE0ACC0D909E2CE20D /* ReplaySessionRestorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84BC4DB4AB71B09EF885644B /* ReplaySessionRestorer.swift */; };
+		5C0FFEE0000000000000A002 /* ReplaySessionRestoreScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0FFEE0000000000000A001 /* ReplaySessionRestoreScheduler.swift */; };
 		0C7A4D558F58DC2270700B73 /* ReplayLiveSessionDiagnoser.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE3FDED78666387787EF4144 /* ReplayLiveSessionDiagnoser.swift */; };
 		587C002577A2C90D60EE15AE /* ReplayFieldCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 643DE830FE834249B700042D /* ReplayFieldCatalog.swift */; };
+		5C0FFEE0000000000000A00C /* ReplayBaseURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0FFEE0000000000000A00B /* ReplayBaseURL.swift */; };
+		5C0FFEE0000000000000A006 /* ReplayEndpointRuleSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0FFEE0000000000000A005 /* ReplayEndpointRuleSummary.swift */; };
+		D03E8AC747C5209320A9F71D /* ReplayRecordingCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 414BEC44F7B26A47A7A0330D /* ReplayRecordingCatalog.swift */; };
+		04D7DD78CA39177999313E5D /* ReplayRecordingAvailability.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF3893C3D6B6986EA96717B7 /* ReplayRecordingAvailability.swift */; };
 		20BEDA102FA0EF0700001725 /* ReplayDeliveryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BEDA0F2FA0EF0700001725 /* ReplayDeliveryService.swift */; };
 		20BEDA122FA0EF1800001725 /* ReplayResponseFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BEDA112FA0EF1800001725 /* ReplayResponseFactory.swift */; };
 		20BEDA142FA15A8900001725 /* TraceSearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BEDA132FA15A8900001725 /* TraceSearchField.swift */; };
 		20BEDA162FA1604100001725 /* ReplayConfigurationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BEDA152FA1604100001725 /* ReplayConfigurationView.swift */; };
 		A068992A6916B1F534B49C75 /* ReplayMismatchViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35F0CB52E9C60AE2157D1C1 /* ReplayMismatchViewModel.swift */; };
+		5C0FFEE0000000000000A008 /* ReplayEndpointRulesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0FFEE0000000000000A007 /* ReplayEndpointRulesViewModel.swift */; };
 		0851322B3A04C7699573D018 /* ReplayMismatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEBD3E4C95C0E03B127A016E /* ReplayMismatchView.swift */; };
+		5C0FFEE0000000000000A00A /* ReplayEndpointRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0FFEE0000000000000A009 /* ReplayEndpointRulesView.swift */; };
 		C285C28379E8C2BF112EF68B /* ReplayFieldPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79560FA4E10F0A61D9CF1306 /* ReplayFieldPickerView.swift */; };
 		20BEDA182FA163C100001725 /* ReplayGlobalIndicatorCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BEDA172FA163C100001725 /* ReplayGlobalIndicatorCoordinator.swift */; };
 		20BEDA332FA39A7600001725 /* ReplayConfigurationViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BEDA322FA39A7600001725 /* ReplayConfigurationViewModel.swift */; };
@@ -116,6 +123,7 @@
 		9AE0EBFA2DE13BA3D2DE13C3 /* SessionStoreBodyBudgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 388AF5F56CBCC8FE3BB6601C /* SessionStoreBodyBudgetTests.swift */; };
 		5E422C37FB03604F08FB88ED /* CapturedBodyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45E9A51700BCF9C4690D19EB /* CapturedBodyTests.swift */; };
 		2BF2CC9F3871B93760D59B28 /* ReplayURLProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 766C1CB283CCE7E085266F90 /* ReplayURLProtocolTests.swift */; };
+		5C0FFEE0000000000000A004 /* ReplayTraceRestorationResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0FFEE0000000000000A003 /* ReplayTraceRestorationResolverTests.swift */; };
 		3243E8A85A07C488EDFB9293 /* NetworkInteractionStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = C322A27D1A7B0247A3B4F088 /* NetworkInteractionStart.swift */; };
 		3B428E51C98D41AE849ACF33 /* NetworkTimingBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 929EBFA8E4848562BE1D5FD2 /* NetworkTimingBuilder.swift */; };
 		3D4A45DBD9008D8144F032AC /* NetworkInteractionDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 321F2EA95E12C05E47194EC2 /* NetworkInteractionDetailViewModel.swift */; };
@@ -248,14 +256,21 @@
 		91834909141C033A49A685FC /* ReplayServeJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayServeJournal.swift; sourceTree = "<group>"; };
 		4D21D1B6204CC88F7CFB1029 /* ReplayPersistenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayPersistenceStore.swift; sourceTree = "<group>"; };
 		84BC4DB4AB71B09EF885644B /* ReplaySessionRestorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplaySessionRestorer.swift; sourceTree = "<group>"; };
+		5C0FFEE0000000000000A001 /* ReplaySessionRestoreScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplaySessionRestoreScheduler.swift; sourceTree = "<group>"; };
 		FE3FDED78666387787EF4144 /* ReplayLiveSessionDiagnoser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayLiveSessionDiagnoser.swift; sourceTree = "<group>"; };
 		643DE830FE834249B700042D /* ReplayFieldCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayFieldCatalog.swift; sourceTree = "<group>"; };
+		5C0FFEE0000000000000A00B /* ReplayBaseURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayBaseURL.swift; sourceTree = "<group>"; };
+		5C0FFEE0000000000000A005 /* ReplayEndpointRuleSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayEndpointRuleSummary.swift; sourceTree = "<group>"; };
+		414BEC44F7B26A47A7A0330D /* ReplayRecordingCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayRecordingCatalog.swift; sourceTree = "<group>"; };
+		DF3893C3D6B6986EA96717B7 /* ReplayRecordingAvailability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayRecordingAvailability.swift; sourceTree = "<group>"; };
 		20BEDA0F2FA0EF0700001725 /* ReplayDeliveryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayDeliveryService.swift; sourceTree = "<group>"; };
 		20BEDA112FA0EF1800001725 /* ReplayResponseFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayResponseFactory.swift; sourceTree = "<group>"; };
 		20BEDA132FA15A8900001725 /* TraceSearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSearchField.swift; sourceTree = "<group>"; };
 		20BEDA152FA1604100001725 /* ReplayConfigurationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayConfigurationView.swift; sourceTree = "<group>"; };
 		E35F0CB52E9C60AE2157D1C1 /* ReplayMismatchViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayMismatchViewModel.swift; sourceTree = "<group>"; };
+		5C0FFEE0000000000000A007 /* ReplayEndpointRulesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayEndpointRulesViewModel.swift; sourceTree = "<group>"; };
 		CEBD3E4C95C0E03B127A016E /* ReplayMismatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayMismatchView.swift; sourceTree = "<group>"; };
+		5C0FFEE0000000000000A009 /* ReplayEndpointRulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayEndpointRulesView.swift; sourceTree = "<group>"; };
 		79560FA4E10F0A61D9CF1306 /* ReplayFieldPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayFieldPickerView.swift; sourceTree = "<group>"; };
 		20BEDA172FA163C100001725 /* ReplayGlobalIndicatorCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayGlobalIndicatorCoordinator.swift; sourceTree = "<group>"; };
 		20BEDA322FA39A7600001725 /* ReplayConfigurationViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayConfigurationViewModel.swift; sourceTree = "<group>"; };
@@ -289,6 +304,7 @@
 		2C5AC1371EA0B56106A8C445 /* PlainTextSessionReportRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlainTextSessionReportRenderer.swift; sourceTree = "<group>"; };
 		E600CEB9F66201E409E6D7D4 /* SessionReportContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReportContent.swift; sourceTree = "<group>"; };
 		766C1CB283CCE7E085266F90 /* ReplayURLProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayURLProtocolTests.swift; sourceTree = "<group>"; };
+		5C0FFEE0000000000000A003 /* ReplayTraceRestorationResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayTraceRestorationResolverTests.swift; sourceTree = "<group>"; };
 		7ABE61BF68A6110F72CAADC6 /* NSURLSession+DiagnosticSDK.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "NSURLSession+DiagnosticSDK.m"; sourceTree = "<group>"; };
 		7C793381C965EB87BA5F3680 /* NetworkTaskObserverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkTaskObserverTests.swift; sourceTree = "<group>"; };
 		7E4ABD2AAB8976808CF7EE57 /* TraceValuePlaceholder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceValuePlaceholder.swift; sourceTree = "<group>"; };
@@ -434,8 +450,13 @@
 				91834909141C033A49A685FC /* ReplayServeJournal.swift */,
 				4D21D1B6204CC88F7CFB1029 /* ReplayPersistenceStore.swift */,
 				84BC4DB4AB71B09EF885644B /* ReplaySessionRestorer.swift */,
+				5C0FFEE0000000000000A001 /* ReplaySessionRestoreScheduler.swift */,
 				FE3FDED78666387787EF4144 /* ReplayLiveSessionDiagnoser.swift */,
 				643DE830FE834249B700042D /* ReplayFieldCatalog.swift */,
+				5C0FFEE0000000000000A00B /* ReplayBaseURL.swift */,
+				5C0FFEE0000000000000A005 /* ReplayEndpointRuleSummary.swift */,
+				414BEC44F7B26A47A7A0330D /* ReplayRecordingCatalog.swift */,
+				DF3893C3D6B6986EA96717B7 /* ReplayRecordingAvailability.swift */,
 				20BEDB002FA4C1000001725 /* ReplayNetworkingState.swift */,
 				20BEDA0F2FA0EF0700001725 /* ReplayDeliveryService.swift */,
 				20BEDA112FA0EF1800001725 /* ReplayResponseFactory.swift */,
@@ -541,6 +562,7 @@
 				206E62A82F8AD2340011E974 /* DiagnosticSDKTests.swift */,
 				70FF7F1F9938CA99E72C452E /* ReplayMatchEngineTests.swift */,
 				766C1CB283CCE7E085266F90 /* ReplayURLProtocolTests.swift */,
+				5C0FFEE0000000000000A003 /* ReplayTraceRestorationResolverTests.swift */,
 				7C793381C965EB87BA5F3680 /* NetworkTaskObserverTests.swift */,
 				0283A943A8ABC7931BE697CF /* SessionDelegateProxyTests.swift */,
 				941977984F73FF2F1826B9FF /* OverlayWindowLevelPolicyTests.swift */,
@@ -620,7 +642,9 @@
 				206E63E62F90F9B40011E974 /* DiagnosticRootTabView.swift */,
 				20BEDA152FA1604100001725 /* ReplayConfigurationView.swift */,
 				E35F0CB52E9C60AE2157D1C1 /* ReplayMismatchViewModel.swift */,
+				5C0FFEE0000000000000A007 /* ReplayEndpointRulesViewModel.swift */,
 				CEBD3E4C95C0E03B127A016E /* ReplayMismatchView.swift */,
+				5C0FFEE0000000000000A009 /* ReplayEndpointRulesView.swift */,
 				79560FA4E10F0A61D9CF1306 /* ReplayFieldPickerView.swift */,
 			);
 			path = Root;
@@ -913,8 +937,13 @@
 				EBE895D9B495D86529408AFA /* ReplayServeJournal.swift in Sources */,
 				305D54C10AB406CF994D9AD4 /* ReplayPersistenceStore.swift in Sources */,
 				EDC81CEE0ACC0D909E2CE20D /* ReplaySessionRestorer.swift in Sources */,
+				5C0FFEE0000000000000A002 /* ReplaySessionRestoreScheduler.swift in Sources */,
 				0C7A4D558F58DC2270700B73 /* ReplayLiveSessionDiagnoser.swift in Sources */,
 				587C002577A2C90D60EE15AE /* ReplayFieldCatalog.swift in Sources */,
+				5C0FFEE0000000000000A00C /* ReplayBaseURL.swift in Sources */,
+				5C0FFEE0000000000000A006 /* ReplayEndpointRuleSummary.swift in Sources */,
+				D03E8AC747C5209320A9F71D /* ReplayRecordingCatalog.swift in Sources */,
+				04D7DD78CA39177999313E5D /* ReplayRecordingAvailability.swift in Sources */,
 				20BEDB012FA4C1000001725 /* ReplayNetworkingState.swift in Sources */,
 				206E62952F8AD1A10011E974 /* TracerModels.swift in Sources */,
 				206E62962F8AD1A10011E974 /* TaskCaptureRegistry.swift in Sources */,
@@ -958,7 +987,9 @@
 				20BEDA142FA15A8900001725 /* TraceSearchField.swift in Sources */,
 				20BEDA162FA1604100001725 /* ReplayConfigurationView.swift in Sources */,
 				A068992A6916B1F534B49C75 /* ReplayMismatchViewModel.swift in Sources */,
+				5C0FFEE0000000000000A008 /* ReplayEndpointRulesViewModel.swift in Sources */,
 				0851322B3A04C7699573D018 /* ReplayMismatchView.swift in Sources */,
+				5C0FFEE0000000000000A00A /* ReplayEndpointRulesView.swift in Sources */,
 				C285C28379E8C2BF112EF68B /* ReplayFieldPickerView.swift in Sources */,
 				20BEDA182FA163C100001725 /* ReplayGlobalIndicatorCoordinator.swift in Sources */,
 				08C913DBB95D82B93B6245B5 /* DiagnosticFloatingButtonCoordinator.swift in Sources */,
@@ -1009,6 +1040,7 @@
 				206E62AB2F8AD2340011E974 /* DiagnosticSDKTests.swift in Sources */,
 				8049DD1372E517A0B5BDB8CA /* ReplayMatchEngineTests.swift in Sources */,
 				2BF2CC9F3871B93760D59B28 /* ReplayURLProtocolTests.swift in Sources */,
+				5C0FFEE0000000000000A004 /* ReplayTraceRestorationResolverTests.swift in Sources */,
 				1359FDDA96FBE6E44BC75BE4 /* NetworkTaskObserverTests.swift in Sources */,
 				D547AC919B1F176DC5B86B94 /* SessionDelegateProxyTests.swift in Sources */,
 				547541314F91BFD42A5E050E /* OverlayWindowLevelPolicyTests.swift in Sources */,

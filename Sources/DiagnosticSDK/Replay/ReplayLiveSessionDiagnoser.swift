@@ -9,6 +9,7 @@ enum ReplayLiveRequestSource: Equatable {
     case replayed
     case missed
     case resolved
+    case unavailableRecording
     case network
 }
 
@@ -24,8 +25,19 @@ struct ReplayLiveSessionDiagnosis: Equatable {
 }
 
 final class ReplayLiveSessionDiagnoser {
+    private struct LiveRequestVerdict {
+        let source: ReplayLiveRequestSource
+        let closestRecordedInteractionID: String?
+    }
+
+    private struct DescribedLiveRequest {
+        let description: ReplayRequestDescription?
+    }
+
     private let matchEngine: ReplayMatchEngine
-    private var liveDescriptionsByInteractionID: [String: ReplayRequestDescription] = [:]
+    private var describedLiveRequestsByInteractionID: [String: DescribedLiveRequest] = [:]
+    private var verdictsByLiveInteractionID: [String: LiveRequestVerdict] = [:]
+    private var verdictStateSignature: ReplayDiagnosisStateSignature?
 
     init(matchEngine: ReplayMatchEngine = .shared) {
         self.matchEngine = matchEngine
@@ -34,24 +46,24 @@ final class ReplayLiveSessionDiagnoser {
     func diagnose(_ liveRequests: [ReplayLiveRequest], in state: ReplayNetworkingState) -> ReplayLiveSessionDiagnosis {
         guard state.isReplayActive, state.activeTrace != nil else { return .empty }
 
+        let stateSignature = ReplayDiagnosisStateSignature(state: state)
+        if stateSignature != verdictStateSignature {
+            verdictsByLiveInteractionID = [:]
+            verdictStateSignature = stateSignature
+        }
+        let liveInteractionIDs = Set(liveRequests.map(\.interaction.id))
+        verdictsByLiveInteractionID = verdictsByLiveInteractionID.filter { liveInteractionIDs.contains($0.key) }
+        describedLiveRequestsByInteractionID = describedLiveRequestsByInteractionID.filter { liveInteractionIDs.contains($0.key) }
+
         var sourcesByLiveInteractionID: [String: ReplayLiveRequestSource] = [:]
         var latestMissedLiveInteractionIDByRecordedID: [String: String] = [:]
 
         for liveRequest in liveRequests.sorted(by: { $0.interaction.startedAt < $1.interaction.startedAt }) {
             let liveInteractionID = liveRequest.interaction.id
-            guard !liveRequest.wasReplayed else {
-                sourcesByLiveInteractionID[liveInteractionID] = .replayed
-                continue
-            }
-
-            let comparisons = comparisons(for: liveRequest.interaction, in: state)
-            if comparisons.isEmpty {
-                sourcesByLiveInteractionID[liveInteractionID] = .network
-            } else if comparisons.contains(where: \.isMatching) {
-                sourcesByLiveInteractionID[liveInteractionID] = .resolved
-            } else {
-                sourcesByLiveInteractionID[liveInteractionID] = .missed
-                latestMissedLiveInteractionIDByRecordedID[comparisons[0].recordedInteraction.id] = liveInteractionID
+            let verdict = cachedVerdict(of: liveRequest, in: state)
+            sourcesByLiveInteractionID[liveInteractionID] = verdict.source
+            if let closestRecordedInteractionID = verdict.closestRecordedInteractionID {
+                latestMissedLiveInteractionIDByRecordedID[closestRecordedInteractionID] = liveInteractionID
             }
         }
 
@@ -66,12 +78,54 @@ final class ReplayLiveSessionDiagnoser {
         return matchEngine.comparisons(for: liveDescription, in: state)
     }
 
+    func unavailableRecordings(for liveInteraction: NetworkInteraction, in state: ReplayNetworkingState) -> [ReplayUnavailableRecording] {
+        guard let liveDescription = liveDescription(of: liveInteraction) else { return [] }
+        return matchEngine.unavailableRecordings(at: liveDescription.endpoint, in: state)
+    }
+
+    private func cachedVerdict(of liveRequest: ReplayLiveRequest, in state: ReplayNetworkingState) -> LiveRequestVerdict {
+        let liveInteractionID = liveRequest.interaction.id
+        if let cachedVerdict = verdictsByLiveInteractionID[liveInteractionID], (cachedVerdict.source == .replayed) == liveRequest.wasReplayed {
+            return cachedVerdict
+        }
+        let verdict = verdict(of: liveRequest, in: state)
+        verdictsByLiveInteractionID[liveInteractionID] = verdict
+        return verdict
+    }
+
+    private func verdict(of liveRequest: ReplayLiveRequest, in state: ReplayNetworkingState) -> LiveRequestVerdict {
+        guard !liveRequest.wasReplayed else {
+            return LiveRequestVerdict(source: .replayed, closestRecordedInteractionID: nil)
+        }
+        let comparisons = comparisons(for: liveRequest.interaction, in: state)
+        guard let closestComparison = comparisons.first else {
+            let hasUnavailableRecording = !unavailableRecordings(for: liveRequest.interaction, in: state).isEmpty
+            return LiveRequestVerdict(source: hasUnavailableRecording ? .unavailableRecording : .network, closestRecordedInteractionID: nil)
+        }
+        if comparisons.contains(where: \.isMatching) {
+            return LiveRequestVerdict(source: .resolved, closestRecordedInteractionID: nil)
+        }
+        return LiveRequestVerdict(source: .missed, closestRecordedInteractionID: closestComparison.recordedInteraction.id)
+    }
+
     private func liveDescription(of liveInteraction: NetworkInteraction) -> ReplayRequestDescription? {
-        if let cachedDescription = liveDescriptionsByInteractionID[liveInteraction.id] {
-            return cachedDescription
+        if let describedLiveRequest = describedLiveRequestsByInteractionID[liveInteraction.id] {
+            return describedLiveRequest.description
         }
         let description = ReplayRequestDescription(recordedRequest: liveInteraction.request)
-        liveDescriptionsByInteractionID[liveInteraction.id] = description
+        describedLiveRequestsByInteractionID[liveInteraction.id] = DescribedLiveRequest(description: description)
         return description
+    }
+}
+
+struct ReplayDiagnosisStateSignature: Equatable {
+    let traceIdentity: ReplayTraceIdentity?
+    let disabledInteractionIDs: Set<String>
+    let matchingRules: ReplayMatchingRules
+
+    init(state: ReplayNetworkingState) {
+        traceIdentity = state.activeTrace.map(ReplayTraceIdentity.init(trace:))
+        disabledInteractionIDs = state.disabledInteractionIDs
+        matchingRules = state.matchingRules
     }
 }

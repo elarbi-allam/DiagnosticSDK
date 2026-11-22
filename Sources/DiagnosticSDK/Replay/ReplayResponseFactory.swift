@@ -18,13 +18,7 @@ public final class ReplayResponseFactory {
     public init() {}
 
     public static func canReplay(_ interaction: NetworkInteraction) -> Bool {
-        guard let response = interaction.response, let headers = response.headers, !headers.isEmpty else {
-            return false
-        }
-        guard response.bodyEncoding != nil || response.bodyBase64 == nil else {
-            return NetworkContentType.isJSON(NetworkContentType.contentTypeHeader(in: headers))
-        }
-        return response.isBodyTruncated != true && response.bodyOmission == nil
+        ReplayRecordingAvailability(of: interaction).isReplayable
     }
 
     public func makePayload(for request: URLRequest, from interaction: NetworkInteraction) -> ReplayMockPayload? {

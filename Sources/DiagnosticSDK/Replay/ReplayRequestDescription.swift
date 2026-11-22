@@ -17,7 +17,8 @@ struct ReplayRequestDescription: Equatable {
     }
 
     static func fieldPattern(of fieldKey: String) -> String {
-        fieldKey.replacingOccurrences(of: #"\[\d+\]"#, with: "[]", options: .regularExpression)
+        guard fieldKey.contains("[") else { return fieldKey }
+        return fieldKey.replacingOccurrences(of: #"\[\d+\]"#, with: "[]", options: .regularExpression)
     }
 }
 
@@ -111,14 +112,29 @@ enum ReplayBodyFieldExtractor {
             flatten(jsonValue, atPath: "", into: &fields)
             return fields
         case .formURLEncoded:
-            var components = URLComponents()
-            components.percentEncodedQuery = String(data: data, encoding: .utf8)
-            return ReplayRequestDescription.fields(from: components.queryItems)
+            return formFields(of: data)
         case .jsonLines, .xml, .html, .plainText:
             return wholeBodyFields(of: data)
         case .multipart, .image, .binary:
             return nil
         }
+    }
+
+    private static func formFields(of data: Data) -> [String: String]? {
+        guard let body = String(data: data, encoding: .utf8) else { return nil }
+        let queryItems = body.split(separator: "&").map { pair -> URLQueryItem in
+            let nameAndValue = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            return URLQueryItem(
+                name: decodedFormComponent(nameAndValue[0]),
+                value: nameAndValue.count > 1 ? decodedFormComponent(nameAndValue[1]) : nil
+            )
+        }
+        return ReplayRequestDescription.fields(from: queryItems)
+    }
+
+    private static func decodedFormComponent(_ component: Substring) -> String {
+        let componentWithSpaces = component.replacingOccurrences(of: "+", with: " ")
+        return componentWithSpaces.removingPercentEncoding ?? componentWithSpaces
     }
 
     private static func wholeBodyFields(of data: Data) -> [String: String]? {

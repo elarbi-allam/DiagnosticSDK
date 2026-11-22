@@ -29,6 +29,7 @@ enum ReplayRuleScopeChoice: CaseIterable {
 @MainActor
 final class ReplayMismatchViewModel: ObservableObject {
     @Published private(set) var comparisons: [ReplayCandidateComparison] = []
+    @Published private(set) var unavailableRecordings: [ReplayUnavailableRecording] = []
     @Published private(set) var selectedRecordedInteractionID: String?
     @Published var ruleScopeChoice: ReplayRuleScopeChoice = .thisEndpoint
     @Published private(set) var matchResolutionCount = 0
@@ -38,6 +39,7 @@ final class ReplayMismatchViewModel: ObservableObject {
 
     private let replayManager: ReplayManager
     private let diagnoser: ReplayLiveSessionDiagnoser
+    private let serveJournal: ReplayServeJournal
     private let liveInteraction: NetworkInteraction?
     private var stateCancellable: AnyCancellable?
 
@@ -45,14 +47,17 @@ final class ReplayMismatchViewModel: ObservableObject {
         target: ReplayMismatchTarget,
         store: DiagnosticSessionStore = .shared,
         replayManager: ReplayManager = .shared,
-        diagnoser: ReplayLiveSessionDiagnoser = ReplayLiveSessionDiagnoser()
+        diagnoser: ReplayLiveSessionDiagnoser = ReplayLiveSessionDiagnoser(),
+        serveJournal: ReplayServeJournal = .shared
     ) {
         self.liveInteractionID = target.liveInteractionID
         self.replayManager = replayManager
         self.diagnoser = diagnoser
+        self.serveJournal = serveJournal
         self.liveInteraction = store.getInteraction(byId: target.liveInteractionID)
         self.liveEndpoint = liveInteraction.flatMap { ReplayRequestDescription(recordedRequest: $0.request)?.endpoint }
 
+        reloadComparisons(in: replayManager.networkingState)
         stateCancellable = replayManager.replayNetworkingStatePublisher
             .sink { [weak self] state in
                 self?.reloadComparisons(in: state)
@@ -67,6 +72,10 @@ final class ReplayMismatchViewModel: ObservableObject {
         selectedComparison.flatMap { selected in comparisons.firstIndex { $0.id == selected.id } }.map { $0 + 1 } ?? 0
     }
 
+    func servedCount(of comparison: ReplayCandidateComparison) -> Int {
+        serveJournal.servedCountsByInteractionID[comparison.recordedInteraction.id] ?? 0
+    }
+
     var hasSeveralComparisons: Bool {
         comparisons.count > 1
     }
@@ -78,8 +87,8 @@ final class ReplayMismatchViewModel: ObservableObject {
     }
 
     func ignore(_ difference: ReplayFieldDifference) {
-        guard let liveEndpoint else { return }
-        let scope: ReplayRuleScope = ruleScopeChoice == .everywhere ? .everywhere : .endpoint(liveEndpoint)
+        guard let recordedEndpoint = selectedComparison.flatMap({ ReplayRequestDescription(recordedRequest: $0.recordedInteraction.request)?.endpoint }) else { return }
+        let scope: ReplayRuleScope = ruleScopeChoice == .everywhere ? .everywhere : .endpoint(recordedEndpoint)
         replayManager.ignore(ReplayIgnoredField(section: difference.section, fieldPattern: difference.fieldPattern, scope: scope))
     }
 
@@ -91,11 +100,13 @@ final class ReplayMismatchViewModel: ObservableObject {
     private func reloadComparisons(in state: ReplayNetworkingState) {
         guard let liveInteraction else {
             comparisons = []
+            unavailableRecordings = []
             return
         }
         let wasSelectedComparisonMatching = selectedComparison?.isMatching
         let previouslySelectedRecordedInteractionID = selectedComparison?.id
         comparisons = diagnoser.comparisons(for: liveInteraction, in: state)
+        unavailableRecordings = comparisons.isEmpty ? diagnoser.unavailableRecordings(for: liveInteraction, in: state) : []
         if wasSelectedComparisonMatching == false, selectedComparison?.id == previouslySelectedRecordedInteractionID, selectedComparison?.isMatching == true {
             matchResolutionCount += 1
         }

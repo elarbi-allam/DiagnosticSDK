@@ -9,6 +9,21 @@ struct ReplayFieldOccurrence: Identifiable, Equatable {
 }
 
 enum ReplayFieldCatalog {
+    static func manualFieldPattern(from typedText: String, in section: ReplayMatchingSection) -> String? {
+        let trimmedText = typedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty, !trimmedText.contains(where: \.isWhitespace) else { return nil }
+        let fieldPattern = ReplayRequestDescription.fieldPattern(of: trimmedText)
+        return section == .headers ? fieldPattern.lowercased() : fieldPattern
+    }
+
+    static func manualFieldPattern(
+        from typedText: String,
+        in section: ReplayMatchingSection,
+        excluding listedOccurrences: [ReplayFieldOccurrence]
+    ) -> String? {
+        guard let fieldPattern = manualFieldPattern(from: typedText, in: section) else { return nil }
+        return listedOccurrences.contains { $0.fieldPattern == fieldPattern } ? nil : fieldPattern
+    }
 
     static func occurrences(
         in section: ReplayMatchingSection,

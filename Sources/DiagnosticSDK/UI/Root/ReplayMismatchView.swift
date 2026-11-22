@@ -19,6 +19,11 @@ struct ReplayMismatchView: View {
                         .safeAreaInset(edge: .bottom) {
                             ReplayRuleScopeSelector(selection: $viewModel.ruleScopeChoice)
                         }
+                } else if !viewModel.unavailableRecordings.isEmpty {
+                    ReplayUnavailableRecordingsList(
+                        endpoint: viewModel.liveEndpoint,
+                        unavailableRecordings: viewModel.unavailableRecordings
+                    )
                 } else {
                     DiagnosticEmptyStateView(
                         title: "Nothing to compare",
@@ -43,7 +48,7 @@ struct ReplayMismatchView: View {
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .replayResizableSheetDetents()
+        .replayResizableSheetDetents(opensExpanded: true)
         .onChange(of: viewModel.matchResolutionCount) { _ in
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
@@ -55,6 +60,7 @@ struct ReplayMismatchView: View {
                 ReplayMismatchSummary(
                     endpoint: viewModel.liveEndpoint,
                     comparison: comparison,
+                    recordingServedCount: viewModel.servedCount(of: comparison),
                     position: viewModel.selectedComparisonPosition,
                     totalCount: viewModel.hasSeveralComparisons ? viewModel.comparisons.count : nil,
                     onShowComparison: { offset in
@@ -107,6 +113,75 @@ struct ReplayMismatchView: View {
     }
 }
 
+private struct ReplayUnavailableRecordingsList: View {
+    let endpoint: ReplayEndpoint?
+    let unavailableRecordings: [ReplayUnavailableRecording]
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let endpoint {
+                        ReplayEndpointHeader(endpoint: endpoint)
+                    }
+                    HStack(spacing: 12) {
+                        Image(systemName: ReplayLiveRequestSource.unavailableRecording.symbolName)
+                            .font(.system(size: 30, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text("Recording can't be replayed")
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ReplayEndpointStatusPills()
+                }
+                .padding(.vertical, 6)
+            }
+
+            Section {
+                ForEach(unavailableRecordings, id: \.interaction.id) { unavailableRecording in
+                    HStack(spacing: 12) {
+                        Image(systemName: unavailableRecording.availability.symbolName)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(unavailableRecording.availability.title)
+                                .font(.subheadline.weight(.semibold))
+                                .fixedSize(horizontal: false, vertical: true)
+                            (Text(Image(systemName: "archivebox")) + Text(" ") + Text(unavailableRecording.interaction.startedAt, style: .time))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Label("Recorded", systemImage: "archivebox")
+                    .textCase(nil)
+            } footer: {
+                Text("Record this flow again to replay it.")
+            }
+        }
+        .listStyle(InsetGroupedListStyle())
+    }
+}
+
+private struct ReplayEndpointHeader: View {
+    let endpoint: ReplayEndpoint
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            ReplayMethodBadge(method: endpoint.method)
+            Text(endpoint.path)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(3)
+                .truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 private extension ReplaySectionComparison {
     var hasInspectableDifferences: Bool {
         isCompared && isComparable && !differences.isEmpty
@@ -116,6 +191,7 @@ private extension ReplaySectionComparison {
 private struct ReplayMismatchSummary: View {
     let endpoint: ReplayEndpoint?
     let comparison: ReplayCandidateComparison
+    let recordingServedCount: Int
     let position: Int
     let totalCount: Int?
     let onShowComparison: (Int) -> Void
@@ -123,28 +199,24 @@ private struct ReplayMismatchSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let endpoint {
-                HStack(spacing: 8) {
-                    ReplayMethodBadge(method: endpoint.method)
-                    Text(endpoint.path)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                }
+                ReplayEndpointHeader(endpoint: endpoint)
             }
 
             HStack(spacing: 12) {
-                Image(systemName: comparison.isMatching ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                Image(systemName: liveRequestSource.symbolName)
                     .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(comparison.isMatching ? Color.green : Color.orange)
+                    .foregroundStyle(liveRequestSource.tint)
                     .transition(.scale.combined(with: .opacity))
                     .id(comparison.isMatching)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(comparison.isMatching ? "Replays next time" : "\(comparison.blockingDifferenceCount) to resolve")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(comparison.isMatching ? "Replays on next call" : "\(comparison.blockingDifferenceCount) to resolve")
                         .font(.headline)
-                    (Text(Image(systemName: "archivebox")) + Text(" ") + Text(comparison.recordedInteraction.startedAt, style: .time))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ReplayCallJourney(
+                        recordedAt: comparison.recordedInteraction.startedAt,
+                        recordingServedCount: recordingServedCount
+                    )
                 }
 
                 Spacer(minLength: 8)
@@ -154,9 +226,9 @@ private struct ReplayMismatchSummary: View {
                 }
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 6) {
+                ReplayEndpointStatusPills()
                 HStack(spacing: 6) {
-                    ReplaySectionStatusPill(title: "Path", symbolName: "lock.fill", status: .matching)
                     ForEach(comparison.sections) { sectionComparison in
                         ReplaySectionStatusPill(
                             title: sectionComparison.section.title,
@@ -168,6 +240,54 @@ private struct ReplayMismatchSummary: View {
             }
         }
         .padding(.vertical, 6)
+    }
+
+    private var liveRequestSource: ReplayLiveRequestSource {
+        comparison.isMatching ? .resolved : .missed
+    }
+}
+
+private struct ReplayCallJourney: View {
+    let recordedAt: Date
+    let recordingServedCount: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Label("Network", systemImage: ReplayLiveRequestSource.network.symbolName)
+                .accessibilityLabel("This call was served by the network")
+            Label {
+                Text(recordedAt, style: .time)
+            } icon: {
+                Image(systemName: "archivebox")
+            }
+            .accessibilityLabel("Closest recording")
+            if recordingServedCount > 0 {
+                Label("\(recordingServedCount)", systemImage: ReplayLiveRequestSource.replayed.symbolName)
+                    .foregroundStyle(ReplayLiveRequestSource.replayed.tint)
+                    .accessibilityLabel("This recording was already served \(recordingServedCount) times to other calls")
+            }
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(.secondary)
+        .labelStyle(ReplayCompactLabelStyle())
+    }
+}
+
+private struct ReplayCompactLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+private struct ReplayEndpointStatusPills: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ReplaySectionStatusPill(title: "Method", symbolName: "arrow.up.arrow.down.circle", status: .matching)
+            ReplaySectionStatusPill(title: "Path", symbolName: "signpost.right", status: .matching)
+        }
     }
 }
 
@@ -296,12 +416,16 @@ private struct ReplayFieldDifferenceRow: View {
                 .accessibilityLabel("Compare \(fieldTitle) again")
             } else {
                 Button(action: onIgnore) {
-                    Label("Ignore", systemImage: "eye.slash")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Color.orange, in: Capsule())
+                    HStack(spacing: 4) {
+                        Image(systemName: "eye.slash")
+                        Text("Ignore")
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Color.orange, in: Capsule())
+                    .fixedSize()
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Ignore \(fieldTitle)")

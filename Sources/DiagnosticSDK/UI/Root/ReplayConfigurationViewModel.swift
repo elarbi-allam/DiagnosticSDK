@@ -8,7 +8,8 @@ final class ReplayConfigurationViewModel: ObservableObject {
     @Published private(set) var sectionRules: [ReplaySectionRule] = []
     @Published private(set) var records: [ReplayRecordItem] = []
     @Published var recordFilter: ReplayRecordFilter = .all
-    @Published var selectedInteractionDetails: NetworkInteraction?
+    @Published private(set) var endpointRuleGroups: [ReplayEndpointRuleGroup] = []
+    @Published var endpointRulesTarget: ReplayEndpointRulesTarget?
     @Published var mismatchTarget: ReplayMismatchTarget?
     @Published var fieldPickerSection: ReplayMatchingSection?
 
@@ -19,6 +20,12 @@ final class ReplayConfigurationViewModel: ObservableObject {
     private let liveSessionDiagnoser: ReplayLiveSessionDiagnoser
     private var replayState: ReplayNetworkingState = .inactive
     private var servedCountsByInteractionID: [String: Int] = [:]
+    private var recordingEntries: [ReplayRecordingEntry] = []
+    private static let recordsReloadCoalescingInterval: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(150)
+
+    private let recordsReloadRequests = PassthroughSubject<Void, Never>()
+    private var cataloguedTraceIdentity: ReplayTraceIdentity?
+    private var cataloguedMatchingRules: ReplayMatchingRules?
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -32,6 +39,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
         self.serveJournal = serveJournal
         self.matchEngine = matchEngine
         self.liveSessionDiagnoser = ReplayLiveSessionDiagnoser(matchEngine: matchEngine)
+        loadCurrentState()
         bindState()
     }
 
@@ -44,7 +52,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
     }
 
     var replayableRecordCount: Int {
-        records.filter { $0.state != .unavailable }.count
+        records.filter { $0.state.unavailability == nil }.count
     }
 
     func stopReplay() {
@@ -64,11 +72,18 @@ final class ReplayConfigurationViewModel: ObservableObject {
     }
 
     func open(_ record: ReplayRecordItem) {
-        if case .missed(let liveInteractionID) = record.state {
-            mismatchTarget = ReplayMismatchTarget(liveInteractionID: liveInteractionID)
+        if let latestMissedLiveInteractionID = record.state.latestMissedLiveInteractionID {
+            mismatchTarget = ReplayMismatchTarget(liveInteractionID: latestMissedLiveInteractionID)
         } else {
-            selectedInteractionDetails = record.originalInteraction
+            endpointRulesTarget = ReplayEndpointRulesTarget(endpoint: record.endpoint, recordedInteraction: record.originalInteraction)
         }
+    }
+
+    func openRules(of endpointRuleGroup: ReplayEndpointRuleGroup) {
+        endpointRulesTarget = ReplayEndpointRulesTarget(
+            endpoint: endpointRuleGroup.endpoint,
+            recordedInteraction: recordingEntries.first { $0.endpoint == endpointRuleGroup.endpoint }?.interaction
+        )
     }
 
     func fieldOccurrences(in section: ReplayMatchingSection) -> [ReplayFieldOccurrence] {
@@ -83,6 +98,10 @@ final class ReplayConfigurationViewModel: ObservableObject {
             of: matchEngine.replayableCandidates(in: trace),
             including: ignoredEverywherePatterns
         )
+    }
+
+    func ignoreEverywhere(_ fieldPattern: String, in section: ReplayMatchingSection) {
+        replayManager.ignore(everywhereRule(for: fieldPattern, in: section))
     }
 
     func isIgnoredEverywhere(_ fieldPattern: String, in section: ReplayMatchingSection) -> Bool {
@@ -102,6 +121,17 @@ final class ReplayConfigurationViewModel: ObservableObject {
         ReplayIgnoredField(section: section, fieldPattern: fieldPattern, scope: .everywhere)
     }
 
+    private func loadCurrentState() {
+        replayState = replayManager.networkingState
+        servedCountsByInteractionID = serveJournal.servedCountsByInteractionID
+        traceTitle = Self.traceTitle(ofTraceFileID: replayManager.activeReplayTraceFileId)
+        reloadReplayState()
+    }
+
+    private static func traceTitle(ofTraceFileID traceFileID: String?) -> String? {
+        traceFileID.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+    }
+
     private func bindState() {
         replayManager.replayNetworkingStatePublisher
             .sink { [weak self] replayState in
@@ -111,9 +141,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
             .store(in: &cancellables)
 
         replayManager.$activeReplayTraceFileId
-            .map { traceFileID in
-                traceFileID.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
-            }
+            .map(Self.traceTitle(ofTraceFileID:))
             .receive(on: RunLoop.main)
             .sink { [weak self] traceTitle in
                 self?.traceTitle = traceTitle
@@ -123,14 +151,20 @@ final class ReplayConfigurationViewModel: ObservableObject {
         serveJournal.servedCountsPublisher
             .sink { [weak self] servedCounts in
                 self?.servedCountsByInteractionID = servedCounts
-                self?.reloadRecords()
+                self?.recordsReloadRequests.send()
             }
             .store(in: &cancellables)
 
         NotificationCenter.default
             .publisher(for: .diagnosticSessionStoreDidUpdate)
-            .receive(on: RunLoop.main)
             .sink { [weak self] _ in
+                self?.recordsReloadRequests.send()
+            }
+            .store(in: &cancellables)
+
+        recordsReloadRequests
+            .debounce(for: Self.recordsReloadCoalescingInterval, scheduler: DispatchQueue.main)
+            .sink { [weak self] in
                 self?.reloadRecords()
             }
             .store(in: &cancellables)
@@ -142,65 +176,66 @@ final class ReplayConfigurationViewModel: ObservableObject {
             ReplaySectionRule(
                 section: section,
                 isCompared: replayState.matchingRules.isCompared(section),
-                ignoredFields: replayState.matchingRules.ignoredFields(in: section)
+                ignoredFields: replayState.matchingRules.ignoredFields(in: section).filter { $0.scope == .everywhere }
             )
         }
+        endpointRuleGroups = ReplayEndpointRuleSummary.groups(of: replayState.matchingRules)
+        reloadRecordingEntriesIfNeeded()
         reloadRecords()
     }
 
+    private func reloadRecordingEntriesIfNeeded() {
+        let traceIdentity = replayState.activeTrace.map(ReplayTraceIdentity.init(trace:))
+        guard traceIdentity != cataloguedTraceIdentity || replayState.matchingRules != cataloguedMatchingRules else { return }
+
+        cataloguedTraceIdentity = traceIdentity
+        cataloguedMatchingRules = replayState.matchingRules
+        recordingEntries = ReplayRecordingCatalog.entries(
+            of: replayState.activeTrace?.screens.flatMap(\.networkInteractions).filter { $0.response != nil } ?? [],
+            rules: replayState.matchingRules
+        )
+    }
+
     private func reloadRecords() {
-        guard let trace = replayState.activeTrace else {
+        guard replayState.activeTrace != nil else {
             records = []
             return
         }
 
         let liveSessionDiagnosis = liveSessionDiagnoser.diagnose(store.makeCompletedLiveRequests(), in: replayState)
-        let replayableInteractionIDs = Set(matchEngine.replayableCandidates(in: trace).map(\.interaction.id))
-
-        records = trace.screens
-            .flatMap(\.networkInteractions)
-            .filter { $0.response != nil }
-            .sorted { $0.startedAt < $1.startedAt }
-            .map { interaction in
-                makeRecordItem(
-                    from: interaction,
-                    state: recordState(
-                        of: interaction.id,
-                        isReplayable: replayableInteractionIDs.contains(interaction.id),
-                        liveSessionDiagnosis: liveSessionDiagnosis
-                    )
-                )
-            }
+        records = recordingEntries.map { entry in
+            makeRecordItem(from: entry, state: recordState(of: entry.interaction, liveSessionDiagnosis: liveSessionDiagnosis))
+        }
     }
 
     private func recordState(
-        of interactionID: String,
-        isReplayable: Bool,
+        of interaction: NetworkInteraction,
         liveSessionDiagnosis: ReplayLiveSessionDiagnosis
     ) -> ReplayRecordState {
-        guard isReplayable else { return .unavailable }
+        let interactionID = interaction.id
+        let availability = ReplayRecordingAvailability(of: interaction)
+        guard availability.isReplayable else { return .unavailable(availability) }
+        let latestMissedLiveInteractionID = liveSessionDiagnosis.latestMissedLiveInteractionIDByRecordedID[interactionID]
         if let servedCount = servedCountsByInteractionID[interactionID] {
-            return .served(count: servedCount)
+            return .served(count: servedCount, latestMissedLiveInteractionID: latestMissedLiveInteractionID)
         }
-        if let liveInteractionID = liveSessionDiagnosis.latestMissedLiveInteractionIDByRecordedID[interactionID] {
-            return .missed(liveInteractionID: liveInteractionID)
+        if let latestMissedLiveInteractionID {
+            return .missed(liveInteractionID: latestMissedLiveInteractionID)
         }
         return .waiting
     }
 
-    private func makeRecordItem(from interaction: NetworkInteraction, state: ReplayRecordState) -> ReplayRecordItem {
-        let requestURL = URL(string: interaction.request.url)
-        let urlComponents = requestURL.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
-        let endpoint = ReplayEndpoint(method: interaction.request.method, path: urlComponents?.path ?? "")
-
-        return ReplayRecordItem(
-            id: interaction.id,
-            method: endpoint.method,
-            hostAndPath: (requestURL?.host ?? "") + endpoint.path,
-            queryLine: urlComponents?.percentEncodedQuery.flatMap { $0.isEmpty ? nil : $0 },
+    private func makeRecordItem(from entry: ReplayRecordingEntry, state: ReplayRecordState) -> ReplayRecordItem {
+        ReplayRecordItem(
+            id: entry.interaction.id,
+            displayName: entry.displayName,
+            endpoint: entry.endpoint,
+            displayPath: entry.displayPath,
+            groupIndex: entry.groupIndex,
+            isEquivalentToPreviousRecord: entry.isEquivalentToPreviousEntry,
             state: state,
-            isEnabled: !replayState.disabledInteractionIDs.contains(interaction.id),
-            originalInteraction: interaction
+            isEnabled: !replayState.disabledInteractionIDs.contains(entry.interaction.id),
+            originalInteraction: entry.interaction
         )
     }
 }
