@@ -14,8 +14,7 @@ final class ReplayURLProtocol: URLProtocol {
     }
 
     override class func canInit(with task: URLSessionTask) -> Bool {
-        guard isReplayRunning, let request = task.currentRequest else { return false }
-        let liveRequest = requestIncludingUploadBody(request, of: task)
+        guard isReplayRunning, let liveRequest = appRequest(of: task) else { return false }
         guard let matchedInteraction = replayedInteraction(
             for: liveRequest,
             servedCountsByInteractionID: ReplayServeJournal.shared.servedCountsByInteractionID
@@ -31,7 +30,7 @@ final class ReplayURLProtocol: URLProtocol {
     }
 
     override func startLoading() {
-        let liveRequest = task.map { Self.requestIncludingUploadBody(request, of: $0) } ?? request
+        let liveRequest = task.flatMap(Self.appRequest(of:)) ?? request
         let servedInteraction = ReplayServeJournal.shared.recordServing { servedCounts in
             Self.replayedInteraction(for: liveRequest, servedCountsByInteractionID: servedCounts)
         } ?? matchedInteractionKeptForTask()
@@ -78,6 +77,11 @@ final class ReplayURLProtocol: URLProtocol {
             in: replayState,
             servedCountsByInteractionID: servedCountsByInteractionID
         )
+    }
+
+    private static func appRequest(of task: URLSessionTask) -> URLRequest? {
+        guard let request = task.originalRequest ?? task.currentRequest else { return nil }
+        return requestIncludingUploadBody(request, of: task)
     }
 
     private static func requestIncludingUploadBody(_ request: URLRequest, of task: URLSessionTask) -> URLRequest {

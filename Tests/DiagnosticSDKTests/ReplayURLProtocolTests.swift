@@ -76,6 +76,20 @@ final class ReplayURLProtocolTests: XCTestCase {
         XCTAssertEqual(ReplayServeJournal.shared.servedCountsByInteractionID, [recorded.id: 1])
     }
 
+    func testSessionLevelHeadersDoNotBlockTheMatch() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/login/mobile")
+        activateReplay(of: [recorded], rules: ReplayMatchingRules(comparedSections: [.headers], ignoredFields: []))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpAdditionalHeaders = ["Accept-Language": "fr", "User-Agent": "HostApp"]
+        configuration.protocolClasses = [ReplayURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+
+        let task = session.dataTask(with: URLRequest(url: URL(string: "https://api.example.com/login/mobile")!))
+
+        XCTAssertTrue(ReplayURLProtocol.canInit(with: task))
+    }
+
     private func makeJSONPostRequest(url: String, body: String) -> URLRequest {
         var request = URLRequest(url: URL(string: url)!)
         request.httpMethod = "POST"
