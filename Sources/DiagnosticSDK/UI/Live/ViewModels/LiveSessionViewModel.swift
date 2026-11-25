@@ -19,16 +19,15 @@ final class LiveSessionViewModel: ObservableObject {
     @Published var isShowingMissedReplaysOnly = false
     @Published var mismatchTarget: ReplayMismatchTarget?
     
-    private var lastSignature: Signature?
     private var updateCancellable: AnyCancellable?
     private var replayStateCancellable: AnyCancellable?
     private var replayState: ReplayNetworkingState = .inactive
     private let replayDiagnoser = ReplayLiveSessionDiagnoser()
+    private let refreshQueue = DispatchQueue(label: "com.diagnosticsdk.livesession.refresh", qos: .userInitiated)
     
     init(store: DiagnosticSessionStore = .shared, replayManager: ReplayManager = .shared) {
         self.store = store
         self.snapshot = store.makeSnapshot()
-        self.lastSignature = Signature(snapshot: self.snapshot)
         
         updateCancellable = NotificationCenter.default
             .publisher(for: .diagnosticSessionStoreDidUpdate)
@@ -40,25 +39,33 @@ final class LiveSessionViewModel: ObservableObject {
         replayStateCancellable = replayManager.replayNetworkingStatePublisher
             .sink { [weak self] replayState in
                 self?.replayState = replayState
-                self?.refreshReplayDiagnosis()
+                self?.refresh()
             }
     }
     
     private let store: DiagnosticSessionStore
     
     private func refresh() {
-        let newSnapshot = store.makeSnapshot()
-        let newSignature = Signature(snapshot: newSnapshot)
-        guard newSignature != lastSignature else { return }
-        
-        snapshot = newSnapshot
-        lastSignature = newSignature
-        refreshReplayDiagnosis()
+        let store = store
+        let isReplayActive = replayState.isReplayActive
+        refreshQueue.async { [weak self] in
+            let refreshedSnapshot = store.makeSnapshot()
+            let completedLiveRequests = isReplayActive ? store.makeCompletedLiveRequests() : []
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.apply(refreshedSnapshot, self.replayDiagnoser.diagnose(completedLiveRequests, in: self.replayState))
+            }
+        }
     }
     
-    private func refreshReplayDiagnosis() {
-        replayDiagnosis = replayDiagnoser.diagnose(store.makeCompletedLiveRequests(), in: replayState)
-        if replayDiagnosis.count(of: .missed) == 0 {
+    private func apply(_ refreshedSnapshot: DiagnosticSessionSnapshot, _ refreshedReplayDiagnosis: ReplayLiveSessionDiagnosis) {
+        if refreshedSnapshot != snapshot {
+            snapshot = refreshedSnapshot
+        }
+        if refreshedReplayDiagnosis != replayDiagnosis {
+            replayDiagnosis = refreshedReplayDiagnosis
+        }
+        if replayDiagnosis.count(of: .missed) == 0, isShowingMissedReplaysOnly {
             isShowingMissedReplaysOnly = false
         }
     }
@@ -142,23 +149,5 @@ final class LiveSessionViewModel: ObservableObject {
     
     func clearCurrentSession() {
         store.clearCurrentSessionContent()
-    }
-}
-
-private struct Signature: Equatable {
-    let screensCount: Int
-    let totalInteractions: Int
-    let completedInteractions: Int
-    let lastScreenId: String?
-    let lastScreenInteractions: Int
-    
-    init(snapshot: DiagnosticSessionSnapshot) {
-        self.screensCount = snapshot.screens.count
-        self.totalInteractions = snapshot.screens.reduce(into: 0) { $0 += $1.interactions.count }
-        self.completedInteractions = snapshot.screens.reduce(into: 0) { total, screen in
-            total += screen.interactions.filter { !$0.isPending }.count
-        }
-        self.lastScreenId = snapshot.screens.last?.id
-        self.lastScreenInteractions = snapshot.screens.last?.interactions.count ?? 0
     }
 }

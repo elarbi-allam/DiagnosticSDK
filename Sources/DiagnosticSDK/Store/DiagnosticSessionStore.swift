@@ -1,7 +1,7 @@
 import Foundation
 
 /// A high-performance, thread-safe store that manages the diagnostic session in memory.
-public final class DiagnosticSessionStore: NetworkStoreProtocol {
+public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Sendable {
     
     /// The shared singleton instance accessed by the interception engine.
     public static let shared = DiagnosticSessionStore()
