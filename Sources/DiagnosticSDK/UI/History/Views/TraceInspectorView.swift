@@ -14,8 +14,15 @@ struct TraceInspectorView: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            if viewModel.snapshot != nil {
+            if let snapshot = viewModel.snapshot {
                 historySummaryBar
+                if !snapshot.screens.isEmpty {
+                    TraceListSearchBar(
+                        searchText: $viewModel.searchText,
+                        filters: $viewModel.filters,
+                        availableHosts: viewModel.availableHosts
+                    )
+                }
             }
             
             Group {
@@ -102,10 +109,6 @@ struct TraceInspectorView: View {
     private var traceList: some View {
         if let snapshot = viewModel.snapshot {
             List {
-                Section {
-                    TraceSearchField(text: $viewModel.searchText)
-                }
-
                 TraceSessionHeaderSection(
                     sessionTitle: "Recorded trace",
                     sessionId: snapshot.sessionId,
@@ -113,19 +116,11 @@ struct TraceInspectorView: View {
                     metadata: snapshot.metadata
                 )
                 
-                TraceSessionFilterBarSection(
-                    statusFilter: $viewModel.statusFilter,
-                    methodFilter: $viewModel.methodFilter
-                )
-                
-                if viewModel.filteredScreens.isEmpty {
-                    Section {
-                        Text("No requests match the current filters or search.")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
+                let filteredScreens = viewModel.filteredScreens
+                if filteredScreens.isEmpty {
+                    TraceNoMatchingRequestsSection(onReset: viewModel.resetSearchAndFilters)
                 } else {
-                    ForEach(viewModel.filteredScreens) { screen in
+                    ForEach(filteredScreens) { screen in
                         Section(header: TraceScreenSectionHeader(screen: screen)) {
                             ForEach(screen.interactions.reversed()) { interaction in
                                 NavigationLink {

@@ -21,9 +21,17 @@ struct SessionHistoryView: View {
     
     var body: some View {
         contentView
+        .overlay(alignment: .bottom) {
+            if viewModel.pendingDeletionFile != nil {
+                DiagnosticUndoToast(message: "Session deleted", onUndo: viewModel.undoDeletion)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.pendingDeletionFile?.id)
         .onAppear {
             viewModel.refresh()
         }
+        .onDisappear(perform: viewModel.commitPendingDeletion)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             viewModel.refresh()
         }

@@ -1,68 +1,5 @@
 import SwiftUI
 
-// MARK: - Filter bar
-
-struct TraceSessionFilterBarSection: View {
-    @Binding var statusFilter: TraceHTTPStatusFilter
-    @Binding var methodFilter: TraceHTTPMethodFilter
-    
-    var body: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Status")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.secondary)
-                    
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(TraceHTTPStatusFilter.allCases) { filter in
-                                Button {
-                                    statusFilter = filter
-                                } label: {
-                                    Text(filter.rawValue)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundColor(statusFilter == filter ? .white : filter.filterColor)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(statusFilter == filter ? filter.filterColor : filter.filterColor.opacity(0.14))
-                                        )
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                            }
-                        }
-                    }
-                }
-                
-                Picker("Method", selection: $methodFilter) {
-                    ForEach(TraceHTTPMethodFilter.allCases) { filter in
-                        Text(filter.rawValue).tag(filter)
-                    }
-                }
-                .pickerStyle(SegmentedPickerStyle())
-            }
-            .padding(.vertical, 4)
-        } header: {
-            Text("Filters")
-        }
-    }
-}
-
-private extension TraceHTTPStatusFilter {
-    var filterColor: Color {
-        switch self {
-        case .all: return .gray
-        case .pending: return .gray
-        case .success2xx: return .green
-        case .redirect3xx: return .blue
-        case .client4xx: return .orange
-        case .server5xx: return .red
-        }
-    }
-}
-
 // MARK: - Session header
 
 struct TraceSessionHeaderSection: View {
@@ -184,20 +121,15 @@ struct TraceNetworkInteractionRow: View {
                     EmptyView()
                 }
                 
-                Text(interaction.method.uppercased())
-                    .font(.caption2.weight(.bold))
-                    .foregroundColor(methodAccentColor(for: interaction.method))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(
-                        methodAccentColor(for: interaction.method).opacity(0.14),
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
+                ReplayMethodBadge(method: interaction.method)
                 
                 if let durationMs = interaction.durationMs {
-                    Text("\(durationMs) ms")
-                        .font(.caption2.weight(.medium))
-                        .foregroundColor(.secondary)
+                    let durationSeverity = TraceDurationSeverity(durationMs: durationMs)
+                    let formattedDuration = TraceDurationFormatting.formattedDuration(durationMs)
+                    Text(formattedDuration)
+                        .font(.caption2.weight(durationSeverity == .regular ? .medium : .bold))
+                        .foregroundColor(durationSeverity.tint)
+                        .accessibilityLabel(durationSeverity.accessibilityLabel(forFormattedDuration: formattedDuration))
                 } else {
                     Text("…")
                         .font(.caption2.weight(.medium))
@@ -212,7 +144,7 @@ struct TraceNetworkInteractionRow: View {
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 
-                Text(interaction.startedAt.formatted(date: .omitted, time: .standard))
+                Text(timeAndResponseSize)
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -229,6 +161,12 @@ struct TraceNetworkInteractionRow: View {
         .animation(.easeInOut(duration: 0.25), value: interaction.responseAvailability)
     }
     
+    private var timeAndResponseSize: String {
+        let startTime = interaction.startedAt.formatted(date: .omitted, time: .standard)
+        guard let responseBodySizeBytes = interaction.responseBodySizeBytes, responseBodySizeBytes > 0 else { return startTime }
+        return "\(startTime) · \(CapturedBodyPresentation.formattedByteCount(responseBodySizeBytes))"
+    }
+    
     private func hostAndPath(from urlString: String) -> String {
         guard let url = URL(string: urlString) else { return urlString }
         let host = url.host ?? urlString
@@ -236,15 +174,22 @@ struct TraceNetworkInteractionRow: View {
         return host + path
     }
     
-    private func methodAccentColor(for method: String) -> Color {
-        switch method.uppercased() {
-        case "GET": return .blue
-        case "POST": return .green
-        case "PUT": return .orange
-        case "PATCH": return .purple
-        case "DELETE": return .red
-        case "HEAD", "OPTIONS", "CONNECT", "TRACE": return .gray
-        default: return .indigo
+}
+
+private extension TraceDurationSeverity {
+    var tint: Color {
+        switch self {
+        case .regular: return .secondary
+        case .slow: return .orange
+        case .verySlow: return .red
+        }
+    }
+
+    func accessibilityLabel(forFormattedDuration formattedDuration: String) -> String {
+        switch self {
+        case .regular: return formattedDuration
+        case .slow: return "\(formattedDuration), slow"
+        case .verySlow: return "\(formattedDuration), very slow"
         }
     }
 }

@@ -19,11 +19,13 @@ struct LiveSessionView: View {
                         message: "Start using the app to see screens and network calls appear here."
                     )
                 } else {
+                    TraceListSearchBar(
+                        searchText: $viewModel.searchText,
+                        filters: $viewModel.filters,
+                        availableHosts: viewModel.availableHosts
+                    )
+                    
                     List {
-                        Section {
-                            TraceSearchField(text: $viewModel.searchText)
-                        }
-
                         TraceSessionHeaderSection(
                             sessionTitle: "Live session",
                             sessionId: viewModel.snapshot.sessionId,
@@ -31,16 +33,16 @@ struct LiveSessionView: View {
                             metadata: viewModel.snapshot.metadata
                         )
                         
-                        TraceSessionFilterBarSection(
-                            statusFilter: $viewModel.statusFilter,
-                            methodFilter: $viewModel.methodFilter
-                        )
-                        
-                        ForEach(viewModel.filteredScreens) { screen in
-                            Section(header: TraceScreenSectionHeader(screen: screen)) {
-                                ForEach(screen.interactions.reversed()) { interaction in
-                                    interactionRow(for: interaction)
-                                        .id(interaction.id)
+                        let filteredScreens = viewModel.filteredScreens
+                        if filteredScreens.isEmpty && viewModel.hasActiveSearchOrFilters {
+                            TraceNoMatchingRequestsSection(onReset: viewModel.resetSearchAndFilters)
+                        } else {
+                            ForEach(filteredScreens) { screen in
+                                Section(header: TraceScreenSectionHeader(screen: screen)) {
+                                    ForEach(screen.interactions.reversed()) { interaction in
+                                        interactionRow(for: interaction)
+                                            .id(interaction.id)
+                                    }
                                 }
                             }
                         }
@@ -49,6 +51,14 @@ struct LiveSessionView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if viewModel.isClearUndoAvailable {
+                DiagnosticUndoToast(message: "Session cleared", onUndo: viewModel.undoClear)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.isClearUndoAvailable)
+        .onDisappear(perform: viewModel.commitPendingClear)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 exportButton

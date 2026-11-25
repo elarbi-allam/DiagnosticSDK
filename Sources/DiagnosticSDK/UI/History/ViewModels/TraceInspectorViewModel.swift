@@ -15,16 +15,27 @@ final class TraceInspectorViewModel: ObservableObject {
     @Published private(set) var passwordPromptRequestID = 0
     
     @Published var searchText: String = ""
-    @Published var statusFilter: TraceHTTPStatusFilter = .all
-    @Published var methodFilter: TraceHTTPMethodFilter = .all
+    @Published var filters = TraceListFilters()
+    @Published private(set) var filteringResult = TraceListFilteringResult.empty
     
     private let fileURL: URL
+    private let interactionIndexForFiltering = LockedValue<[String: NetworkInteraction]>([:])
+    private var filteringCancellable: AnyCancellable?
     private var encryptedWrapper: SecureTraceWrapper?
     private var hasLoadedInitialData = false
     private var unlockAttemptCounter = 0
     
     init(fileURL: URL) {
         self.fileURL = fileURL
+        filteringCancellable = TraceSessionListFiltering.filteringResultPublisher(
+            snapshots: $snapshot.eraseToAnyPublisher(),
+            searchTexts: $searchText.eraseToAnyPublisher(),
+            filters: $filters.eraseToAnyPublisher(),
+            interactionPayload: { [interactionIndexForFiltering] interactionID in interactionIndexForFiltering.value[interactionID] }
+        )
+        .sink { [weak self] filteringResult in
+            self?.filteringResult = filteringResult
+        }
     }
     
     func loadIfNeeded() {
@@ -131,13 +142,16 @@ final class TraceInspectorViewModel: ObservableObject {
     }
     
     var filteredScreens: [DiagnosticSessionSnapshot.Screen] {
-        guard let snapshot else { return [] }
-        return TraceSessionListFiltering.filteredScreens(
-            snapshot: snapshot,
-            searchText: searchText,
-            statusFilter: statusFilter,
-            methodFilter: methodFilter
-        )
+        filteringResult.matchingScreens
+    }
+    
+    var availableHosts: [String] {
+        filteringResult.availableHosts
+    }
+    
+    func resetSearchAndFilters() {
+        searchText = ""
+        filters = TraceListFilters()
     }
     
     var totalRequests: Int {
@@ -150,8 +164,16 @@ final class TraceInspectorViewModel: ObservableObject {
     }
     
     private func apply(trace: SessionTrace) {
-        snapshot = DiagnosticSessionSnapshot(sessionTrace: trace)
         interactionIndex = TraceSessionFileLoader.interactionIndex(from: trace)
+        interactionIndexForFiltering.update(interactionIndex)
+        let traceSnapshot = DiagnosticSessionSnapshot(sessionTrace: trace)
+        filteringResult = TraceSessionListFiltering.filteringResult(
+            of: traceSnapshot,
+            searchText: searchText,
+            filters: filters,
+            interactionPayload: { interactionIndex[$0] }
+        )
+        snapshot = traceSnapshot
     }
     
     private func requestPasswordPrompt() {

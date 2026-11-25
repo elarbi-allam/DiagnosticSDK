@@ -66,6 +66,37 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
         }
     }
     
+    func clearCurrentSessionContent(startedBefore cutoffDate: Date) {
+        isolationQueue.async(flags: .barrier) { [weak self] in
+            guard let self else { return }
+            var keptScreenIndexByFormerIndex: [Int: Int] = [:]
+            var keptScreens: [ScreenNode] = []
+            for (formerScreenIndex, screen) in self.currentSession.screens.enumerated() {
+                screen.networkInteractions.removeAll { $0.startedAt < cutoffDate }
+                guard !screen.networkInteractions.isEmpty else { continue }
+                keptScreenIndexByFormerIndex[formerScreenIndex] = keptScreens.count
+                keptScreens.append(screen)
+            }
+            self.currentSession.screens = keptScreens
+            self.screenIndexByVisitId = self.screenIndexByVisitId.compactMapValues { keptScreenIndexByFormerIndex[$0] }
+
+            self.interactionLocationsById.removeAll(keepingCapacity: true)
+            for (screenIndex, screen) in keptScreens.enumerated() {
+                for (interactionIndex, interaction) in screen.networkInteractions.enumerated() {
+                    self.interactionLocationsById[interaction.id] = InteractionLocation(screenIndex: screenIndex, interactionIndex: interactionIndex)
+                }
+            }
+            self.mockedInteractionIds = self.mockedInteractionIds.filter { self.interactionLocationsById[$0] != nil }
+            self.interactionIdsInEvictionOrder = self.interactionIdsInEvictionOrder[self.nextEvictionIndex...]
+                .filter { self.interactionLocationsById[$0] != nil }
+            self.nextEvictionIndex = 0
+            self.retainedBodyByteCount = keptScreens
+                .flatMap(\.networkInteractions)
+                .reduce(0) { $0 + $1.retainedBodyByteCount }
+            self.scheduleUpdateNotification()
+        }
+    }
+
     func beginInteraction(_ interactionStart: NetworkInteractionStart) {
         isolationQueue.async(flags: .barrier) { [weak self] in
             guard let self, self.interactionLocationsById[interactionStart.id] == nil else { return }
@@ -382,6 +413,7 @@ public struct DiagnosticSessionSnapshot: Sendable, Equatable {
         public let method: String
         public let url: String
         public let status: Int?
+        public let responseBodySizeBytes: Int?
         public let isMocked: Bool
         public let responseAvailability: ResponseAvailability
 
