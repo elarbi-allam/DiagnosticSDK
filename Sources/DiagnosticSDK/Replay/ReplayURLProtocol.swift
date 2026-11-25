@@ -10,18 +10,24 @@ final class ReplayURLProtocol: URLProtocol {
     private static let deliveryService = ReplayDeliveryService()
 
     override class func canInit(with request: URLRequest) -> Bool {
-        replayedInteraction(for: request, servedCountsByInteractionID: ReplayServeJournal.shared.servedCountsByInteractionID) != nil
+        guard isReplayRunning, let liveDescription = liveDescription(of: request) else { return false }
+        return replayedInteraction(
+            for: liveDescription,
+            servedCountsByInteractionID: ReplayServeJournal.shared.servedCountsByInteractionID
+        ) != nil
     }
 
     override class func canInit(with task: URLSessionTask) -> Bool {
-        guard isReplayRunning, let liveRequest = appRequest(of: task) else { return false }
+        guard isReplayRunning, let liveRequest = appRequest(of: task), let liveDescription = liveDescription(of: liveRequest) else {
+            return false
+        }
         guard let matchedInteraction = replayedInteraction(
-            for: liveRequest,
+            for: liveDescription,
             servedCountsByInteractionID: ReplayServeJournal.shared.servedCountsByInteractionID
         ) else {
             return false
         }
-        ReplayTaskMatchStore.setMatchedInteraction(matchedInteraction, of: task)
+        ReplayTaskMatchStore.setMatch(ReplayTaskMatch(liveDescription: liveDescription, interaction: matchedInteraction), of: task)
         return true
     }
 
@@ -30,10 +36,13 @@ final class ReplayURLProtocol: URLProtocol {
     }
 
     override func startLoading() {
-        let liveRequest = task.flatMap(Self.appRequest(of:)) ?? request
-        let servedInteraction = ReplayServeJournal.shared.recordServing { servedCounts in
-            Self.replayedInteraction(for: liveRequest, servedCountsByInteractionID: servedCounts)
-        } ?? matchedInteractionKeptForTask()
+        let taskMatch = task.flatMap(ReplayTaskMatchStore.match(of:))
+        let liveDescription = taskMatch?.liveDescription ?? Self.liveDescription(of: task.flatMap(Self.appRequest(of:)) ?? request)
+        let servedInteraction = liveDescription.flatMap { liveDescription in
+            ReplayServeJournal.shared.recordServing { servedCounts in
+                Self.replayedInteraction(for: liveDescription, servedCountsByInteractionID: servedCounts)
+            }
+        } ?? keptInteraction(of: taskMatch)
 
         guard
             let servedInteraction,
@@ -51,26 +60,27 @@ final class ReplayURLProtocol: URLProtocol {
 
     override func stopLoading() {}
 
-    private func matchedInteractionKeptForTask() -> NetworkInteraction? {
-        guard let task, let matchedInteraction = ReplayTaskMatchStore.matchedInteraction(of: task) else { return nil }
-        ReplayServeJournal.shared.recordServing(ofInteractionID: matchedInteraction.id)
-        return matchedInteraction
+    private func keptInteraction(of taskMatch: ReplayTaskMatch?) -> NetworkInteraction? {
+        guard let keptInteraction = taskMatch?.interaction else { return nil }
+        ReplayServeJournal.shared.recordServing(ofInteractionID: keptInteraction.id)
+        return keptInteraction
     }
 
     private static var isReplayRunning: Bool {
         DiagnosticRuntimeState.isRunning.value && ReplayStateMirror.current.value.isReplayActive
     }
 
+    private static func liveDescription(of request: URLRequest) -> ReplayRequestDescription? {
+        guard request.url?.usesHTTPScheme == true else { return nil }
+        return ReplayRequestDescription(liveRequest: request)
+    }
+
     private static func replayedInteraction(
-        for request: URLRequest,
+        for liveDescription: ReplayRequestDescription,
         servedCountsByInteractionID: [String: Int]
     ) -> NetworkInteraction? {
-        guard DiagnosticRuntimeState.isRunning.value, request.url?.usesHTTPScheme == true else { return nil }
-
         let replayState = ReplayStateMirror.current.value
-        guard replayState.isReplayActive, let liveDescription = ReplayRequestDescription(liveRequest: request) else {
-            return nil
-        }
+        guard DiagnosticRuntimeState.isRunning.value, replayState.isReplayActive else { return nil }
 
         return ReplayMatchEngine.shared.findMatch(
             for: liveDescription,
@@ -96,22 +106,24 @@ final class ReplayURLProtocol: URLProtocol {
     }
 }
 
+private final class ReplayTaskMatch {
+    let liveDescription: ReplayRequestDescription
+    let interaction: NetworkInteraction
+
+    init(liveDescription: ReplayRequestDescription, interaction: NetworkInteraction) {
+        self.liveDescription = liveDescription
+        self.interaction = interaction
+    }
+}
+
 private enum ReplayTaskMatchStore {
-    private final class MatchedInteractionBox {
-        let interaction: NetworkInteraction
+    private static var matchKey: UInt8 = 0
 
-        init(interaction: NetworkInteraction) {
-            self.interaction = interaction
-        }
+    static func setMatch(_ match: ReplayTaskMatch, of task: URLSessionTask) {
+        objc_setAssociatedObject(task, &matchKey, match, .OBJC_ASSOCIATION_RETAIN)
     }
 
-    private static var matchedInteractionKey: UInt8 = 0
-
-    static func setMatchedInteraction(_ interaction: NetworkInteraction, of task: URLSessionTask) {
-        objc_setAssociatedObject(task, &matchedInteractionKey, MatchedInteractionBox(interaction: interaction), .OBJC_ASSOCIATION_RETAIN)
-    }
-
-    static func matchedInteraction(of task: URLSessionTask) -> NetworkInteraction? {
-        (objc_getAssociatedObject(task, &matchedInteractionKey) as? MatchedInteractionBox)?.interaction
+    static func match(of task: URLSessionTask) -> ReplayTaskMatch? {
+        objc_getAssociatedObject(task, &matchKey) as? ReplayTaskMatch
     }
 }

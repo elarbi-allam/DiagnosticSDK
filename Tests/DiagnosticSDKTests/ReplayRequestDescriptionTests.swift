@@ -84,6 +84,14 @@ final class ReplayRequestDescriptionTests: XCTestCase {
         XCTAssertEqual(ReplayRequestDescription.fieldPattern(of: "items[12].price"), "items[].price")
     }
 
+    func testFieldPatternKeepsBracketsThatAreNotArrayIndexes() {
+        XCTAssertEqual(ReplayRequestDescription.fieldPattern(of: "matrix[0][3]"), "matrix[][]")
+        XCTAssertEqual(ReplayRequestDescription.fieldPattern(of: "list[[7]]"), "list[[]]")
+        XCTAssertEqual(ReplayRequestDescription.fieldPattern(of: "filter[name]"), "filter[name]")
+        XCTAssertEqual(ReplayRequestDescription.fieldPattern(of: "tags[]"), "tags[]")
+        XCTAssertEqual(ReplayRequestDescription.fieldPattern(of: "items[12"), "items[12")
+    }
+
     func testMatchingRulesSurviveARoundTripThroughPersistence() throws {
         let suiteName = "ReplayRequestDescriptionTests.\(UUID().uuidString)"
         let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

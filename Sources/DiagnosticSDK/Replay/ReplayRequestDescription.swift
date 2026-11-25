@@ -18,7 +18,22 @@ struct ReplayRequestDescription: Equatable {
 
     static func fieldPattern(of fieldKey: String) -> String {
         guard fieldKey.contains("[") else { return fieldKey }
-        return fieldKey.replacingOccurrences(of: #"\[\d+\]"#, with: "[]", options: .regularExpression)
+
+        var fieldPattern = ""
+        var remainingKey = fieldKey[...]
+        while let openingBracketIndex = remainingKey.firstIndex(of: "[") {
+            fieldPattern += remainingKey[..<openingBracketIndex]
+            let afterOpeningBracket = remainingKey.index(after: openingBracketIndex)
+            let arrayIndexDigits = remainingKey[afterOpeningBracket...].prefix { ("0"..."9").contains($0) }
+            if !arrayIndexDigits.isEmpty, remainingKey[arrayIndexDigits.endIndex...].first == "]" {
+                fieldPattern += "[]"
+                remainingKey = remainingKey[remainingKey.index(after: arrayIndexDigits.endIndex)...]
+            } else {
+                fieldPattern += "["
+                remainingKey = remainingKey[afterOpeningBracket...]
+            }
+        }
+        return fieldPattern + remainingKey
     }
 }
 

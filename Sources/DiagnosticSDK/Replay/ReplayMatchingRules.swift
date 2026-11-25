@@ -87,8 +87,11 @@ public struct ReplayMatchingRules: Equatable, Codable, Sendable {
     )
 
     public var comparedSections: Set<ReplayMatchingSection>
-    public var ignoredFields: Set<ReplayIgnoredField>
+    public var ignoredFields: Set<ReplayIgnoredField> {
+        didSet { ignoredFieldsByPattern = Self.ignoredFieldsByPattern(of: ignoredFields) }
+    }
     public private(set) var endpointBases: Set<ReplayEndpointBase>
+    private var ignoredFieldsByPattern: [String: Set<ReplayIgnoredField>]
 
     public init(
         comparedSections: Set<ReplayMatchingSection>,
@@ -98,6 +101,7 @@ public struct ReplayMatchingRules: Equatable, Codable, Sendable {
         self.comparedSections = comparedSections
         self.ignoredFields = ignoredFields
         self.endpointBases = endpointBases
+        self.ignoredFieldsByPattern = Self.ignoredFieldsByPattern(of: ignoredFields)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -111,6 +115,11 @@ public struct ReplayMatchingRules: Equatable, Codable, Sendable {
         comparedSections = try container.decode(Set<ReplayMatchingSection>.self, forKey: .comparedSections)
         ignoredFields = try container.decode(Set<ReplayIgnoredField>.self, forKey: .ignoredFields)
         endpointBases = (try container.decodeIfPresent(Set<ReplayEndpointBase>.self, forKey: .endpointBases) ?? []).filter(\.isValid)
+        ignoredFieldsByPattern = Self.ignoredFieldsByPattern(of: ignoredFields)
+    }
+
+    private static func ignoredFieldsByPattern(of ignoredFields: Set<ReplayIgnoredField>) -> [String: Set<ReplayIgnoredField>] {
+        Dictionary(grouping: ignoredFields, by: \.fieldPattern).mapValues(Set.init)
     }
 
     func endpointBase(of endpoint: ReplayEndpoint) -> ReplayEndpointBase? {
@@ -134,7 +143,7 @@ public struct ReplayMatchingRules: Equatable, Codable, Sendable {
         in section: ReplayMatchingSection,
         at endpoint: ReplayEndpoint
     ) -> ReplayIgnoredField? {
-        ignoredFields
+        ignoredFieldsByPattern[fieldPattern]?
             .filter { $0.applies(to: fieldPattern, in: section, at: endpoint) }
             .min { $0.scope != .everywhere && $1.scope == .everywhere }
     }
