@@ -13,7 +13,7 @@ final class SessionReportWriterTests: XCTestCase {
         XCTAssertTrue(report.contains("2 total · 1 failed · 1 screen"))
         XCTAssertTrue(report.contains("[#1] POST https://example.com/token"))
         XCTAssertTrue(report.contains("username = ada@example.com"))
-        XCTAssertTrue(report.contains("\"name\" : \"Ada\""))
+        XCTAssertTrue(report.contains("\"name\": \"Ada\""))
         XCTAssertTrue(report.contains("Status 500"))
     }
 
@@ -28,7 +28,7 @@ final class SessionReportWriterTests: XCTestCase {
         XCTAssertTrue(report.contains("&lt;b&gt;bold&lt;/b&gt;"))
         XCTAssertFalse(report.contains("<b>bold</b>"))
         XCTAssertTrue(report.contains("data-language=\"json\""))
-        XCTAssertTrue(report.contains("\"name\" : \"Ada\""))
+        XCTAssertTrue(report.contains("\"name\": \"Ada\""))
         XCTAssertTrue(report.contains("500 Internal Server Error"))
         XCTAssertTrue(report.contains("status-server-error"))
         XCTAssertTrue(report.hasSuffix("</html>\n"))

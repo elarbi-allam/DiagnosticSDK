@@ -1,56 +1,93 @@
 import SwiftUI
 
-struct DiagnosticPrettyJSONLinesView: View {
-    let lines: [String]
-    let maxValueLength: Int
+struct DiagnosticJSONLinesView: View {
+    let lines: [DiagnosticJSONLine]
+    let maxTokenLength: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DiagnosticJSONTheme.lineSpacing) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                jsonLineView(line)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(lines.indices, id: \.self) { lineIndex in
+                lineView(lines[lineIndex])
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder
-    private func jsonLineView(_ line: String) -> some View {
-        let indentation = DiagnosticJSONTheme.indentation(for: line)
-        switch DiagnosticJSONLineParser.classify(line) {
-        case .keyValue(let keyValueLine):
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(keyValueLine.quotedKey)
-                    .font(DiagnosticJSONTheme.font(weight: .bold))
-                    .foregroundColor(DiagnosticJSONTheme.keyColor)
-                Text(":")
-                    .font(DiagnosticJSONTheme.font(weight: .semibold))
-                    .foregroundColor(.secondary)
-                Text(truncatedPreviewText(keyValueLine.displayedValue))
-                    .font(DiagnosticJSONTheme.font())
-                    .foregroundColor(.primary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.leading, indentation)
-        case .structural:
-            Text(line)
-                .font(DiagnosticJSONTheme.font(weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.leading, indentation)
-                .textSelection(.enabled)
-        case .value:
-            Text(truncatedPreviewText(line))
-                .font(DiagnosticJSONTheme.font())
-                .foregroundColor(.primary)
-                .padding(.leading, indentation)
-                .textSelection(.enabled)
+    private func lineView(_ line: DiagnosticJSONLine) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            DiagnosticJSONDepthGuides(depth: line.depth)
+            styledText(of: line)
+                .padding(.vertical, DiagnosticJSONTheme.lineSpacing / 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func styledText(of line: DiagnosticJSONLine) -> Text {
+        line.tokens.reduce(Text("")) { styledLine, token in
+            styledLine + Text(truncated(token.text))
+                .font(DiagnosticJSONTheme.font(for: token.kind))
+                .foregroundColor(DiagnosticJSONTheme.color(for: token.kind))
         }
     }
 
-    private func truncatedPreviewText(_ text: String) -> String {
-        guard text.count > maxValueLength else { return text }
-        return String(text.prefix(maxValueLength)) + "…"
+    private func truncated(_ text: String) -> String {
+        guard text.count > maxTokenLength else { return text }
+        return String(text.prefix(maxTokenLength)) + "…"
+    }
+}
+
+struct DiagnosticJSONDepthGuides: View {
+    let depth: Int
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<DiagnosticJSONTheme.indentedDepth(of: depth), id: \.self) { level in
+                DiagnosticJSONTheme.guideColor(forLevel: level)
+                    .frame(width: 1)
+                    .padding(.leading, DiagnosticJSONTheme.guideInset)
+                    .padding(.trailing, DiagnosticJSONTheme.indentationWidth - DiagnosticJSONTheme.guideInset - 1)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct DiagnosticJSONFieldMenu: View {
+    let path: DiagnosticJSONPath
+    let value: DiagnosticJSONValue
+    let replayFieldEndpoint: ReplayEndpoint?
+
+    private var isReplayIgnorable: Bool {
+        replayFieldEndpoint != nil && ReplayManager.shared.isReplayActive && (value.childCount ?? 0) == 0
+    }
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = DiagnosticJSONPrinter.copyableText(of: value)
+        } label: {
+            Label("Copy Value", systemImage: "doc.on.doc")
+        }
+        if path != .root {
+            Button {
+                UIPasteboard.general.string = path.displayText
+            } label: {
+                Label("Copy Path", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                Text(path.displayText)
+            }
+        }
+        if isReplayIgnorable, let replayFieldEndpoint {
+            Menu {
+                Button("On This Endpoint") {
+                    ReplayManager.shared.ignore(.bodyField(at: path, scope: .endpoint(replayFieldEndpoint)))
+                }
+                Button("Everywhere") {
+                    ReplayManager.shared.ignore(.bodyField(at: path, scope: .everywhere))
+                }
+            } label: {
+                Label("Ignore for Replay", systemImage: "eye.slash")
+            }
+        }
     }
 }
 
@@ -67,19 +104,15 @@ struct DiagnosticJSONPreviewBlock: View {
         self.sheetTitle = sheetTitle
     }
 
-    init(prettyJSON: String, sheetTitle: String = "JSON") {
-        self.init(document: DiagnosticJSONDocument(prettyJSON: prettyJSON), sheetTitle: sheetTitle)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiagnosticPrettyJSONLinesView(
+            DiagnosticJSONLinesView(
                 lines: document.previewLines,
-                maxValueLength: DiagnosticJSONDocument.previewValueLengthLimit
+                maxTokenLength: DiagnosticJSONDocument.previewValueLengthLimit
             )
             .padding(.trailing, copyActionTextGutter)
 
-            if document.requiresFullScreen, let fullScreenPresenter {
+            if document.offersFullScreen, let fullScreenPresenter {
                 DiagnosticViewFullButton {
                     fullScreenPresenter(DiagnosticFullScreenContent(title: sheetTitle, kind: .text(.json(document))))
                 }

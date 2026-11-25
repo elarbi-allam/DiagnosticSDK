@@ -98,6 +98,24 @@ extension ReplayRequestDescription {
     }
 }
 
+extension ReplayEndpoint {
+    init?(recordedRequest: RequestDetails) {
+        guard let url = URL(string: recordedRequest.url),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        self.init(method: recordedRequest.method, path: components.path)
+    }
+}
+
+extension ReplayIgnoredField {
+    static func bodyField(at path: DiagnosticJSONPath, scope: ReplayRuleScope) -> ReplayIgnoredField {
+        ReplayIgnoredField(
+            section: .body,
+            fieldPattern: ReplayRequestDescription.fieldPattern(of: path.replayFieldKey),
+            scope: scope
+        )
+    }
+}
+
 enum ReplayCapturedBody {
     case absent
     case content(Data)

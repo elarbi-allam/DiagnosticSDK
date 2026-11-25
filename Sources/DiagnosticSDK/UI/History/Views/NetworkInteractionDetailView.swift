@@ -472,10 +472,11 @@ private struct DecodedTokenPreviewSheet: View {
                 }
 
                 Section("Decoded Token") {
-                    DiagnosticJSONPreviewBlock(
-                        prettyJSON: token.decodedJSON,
-                        sheetTitle: "\(token.source) Decoded Token"
-                    )
+                    if let decodedTokenDocument = DiagnosticJSONDocument(jsonText: token.decodedJSON) {
+                        DiagnosticJSONPreviewBlock(document: decodedTokenDocument, sheetTitle: "\(token.source) Decoded Token")
+                    } else {
+                        DiagnosticReadableTextBlock(text: token.decodedJSON, sheetTitle: "\(token.source) Decoded Token")
+                    }
                 }
             }
             .navigationBarTitle(token.source, displayMode: .inline)

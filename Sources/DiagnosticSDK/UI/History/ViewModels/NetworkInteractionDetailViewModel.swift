@@ -17,7 +17,7 @@ struct NetworkInteractionDetailContent {
         let request = interaction.request
         let response = interaction.response
         requestHeaders = HTTPPayloadFormatter.format(headers: request.headers)
-        requestBody = request.formattedBody
+        requestBody = request.formattedBody.withReplayFieldEndpoint(ReplayEndpoint(recordedRequest: request))
         requestBodyNotice = request.bodyTruncationNotice
         requestTokens = DecodedTokenExtractor.extract(
             headers: request.headers,
