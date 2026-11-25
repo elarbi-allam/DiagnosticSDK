@@ -5,6 +5,7 @@ import Combine
 final class ReplayConfigurationViewModel: ObservableObject {
     @Published private(set) var isReplayActive = false
     @Published private(set) var traceTitle: String?
+    @Published private(set) var restorationFailureExplanation: String?
     @Published private(set) var sectionRules: [ReplaySectionRule] = []
     @Published private(set) var records: [ReplayRecordItem] = []
     @Published var recordFilter: ReplayRecordFilter = .all
@@ -145,6 +146,18 @@ final class ReplayConfigurationViewModel: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] traceTitle in
                 self?.traceTitle = traceTitle
+            }
+            .store(in: &cancellables)
+
+        replayManager.$restorationFailure
+            .map { restorationFailure in
+                restorationFailure.flatMap { failure in
+                    Self.traceTitle(ofTraceFileID: failure.traceFileName).map(failure.explanation(traceTitle:))
+                }
+            }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] restorationFailureExplanation in
+                self?.restorationFailureExplanation = restorationFailureExplanation
             }
             .store(in: &cancellables)
 

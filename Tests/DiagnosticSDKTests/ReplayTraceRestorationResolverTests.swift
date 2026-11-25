@@ -50,6 +50,17 @@ final class ReplayTraceRestorationResolverTests: XCTestCase {
         }
     }
 
+    func testEncryptedTraceIsReportedAsPasswordRequired() {
+        let resolver = ReplayTraceRestorationResolver(
+            fileService: StubTraceFileService(listing: .success([Self.traceFile(named: Self.traceFileName)])),
+            loadTrace: { _ in throw TraceSessionFileLoaderError.passwordRequired }
+        )
+
+        guard case .passwordRequired = resolver.restoration(ofTraceFileNamed: Self.traceFileName) else {
+            return XCTFail("Expected the trace to require a password")
+        }
+    }
+
     private static func traceFile(named fileName: String) -> DiagnosticTraceFileInfo {
         let url = URL(fileURLWithPath: "/tmp").appendingPathComponent(fileName)
         return DiagnosticTraceFileInfo(

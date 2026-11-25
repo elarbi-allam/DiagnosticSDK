@@ -1,6 +1,6 @@
 import Foundation
 
-protocol SessionHistoryFileServicing {
+protocol SessionHistoryFileServicing: Sendable {
     func listTraceFiles() throws -> [DiagnosticTraceFileInfo]
     func deleteFile(at fileURL: URL) throws -> SessionHistoryFileService.DeletionReport
     func copyImportedJSONToDocuments(from sourceURL: URL) throws -> URL

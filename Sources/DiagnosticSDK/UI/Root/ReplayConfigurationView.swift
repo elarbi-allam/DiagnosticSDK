@@ -17,6 +17,12 @@ struct ReplayConfigurationView: View {
                     recordsSection
                 }
                 .listStyle(InsetGroupedListStyle())
+            } else if let restorationFailureExplanation = viewModel.restorationFailureExplanation {
+                DiagnosticEmptyStateView(
+                    title: "Replay paused",
+                    systemImage: "pause.circle",
+                    message: restorationFailureExplanation
+                )
             } else {
                 DiagnosticEmptyStateView(
                     title: "Replay inactive",

@@ -35,6 +35,17 @@ extension ReplayLiveRequestSource {
     }
 }
 
+extension ReplayRestorationFailure {
+    func explanation(traceTitle: String) -> String {
+        switch self {
+        case .passwordRequired:
+            return "“\(traceTitle)” is encrypted. Swipe it in History and tap Replay to enter its password."
+        case .traceFileDeleted:
+            return "“\(traceTitle)” is no longer in History. Swipe a session in History, then tap Replay."
+        }
+    }
+}
+
 extension ReplayRecordingAvailability {
     var title: String {
         switch self {

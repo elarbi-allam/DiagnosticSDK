@@ -48,6 +48,8 @@ public final class ReplayManager: ObservableObject {
         }
     }
 
+    @Published private(set) var restorationFailure: ReplayRestorationFailure?
+
     private var activeTraceFileName: String? {
         activeReplayTraceFileId.map { URL(fileURLWithPath: $0).lastPathComponent }
     }
@@ -73,6 +75,11 @@ public final class ReplayManager: ObservableObject {
         disabledInteractionIDs = activeTraceFileName.map { persistenceStore.disabledInteractionIDs(forTraceFileName: $0) } ?? []
         activeTrace = trace
         isReplayActive = true
+        restorationFailure = nil
+    }
+
+    func reportRestorationFailure(_ failure: ReplayRestorationFailure) {
+        restorationFailure = failure
     }
 
     public func deactivate() {
