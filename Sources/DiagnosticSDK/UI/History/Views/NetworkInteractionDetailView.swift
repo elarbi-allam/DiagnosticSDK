@@ -10,9 +10,8 @@ struct NetworkInteractionDetailView: View {
     private let interactionId: String
     
     @StateObject private var viewModel: NetworkInteractionDetailViewModel
-    @State private var isImagePreviewPresented = false
-    @StateObject private var imagePreviewLoader = NonInterceptedImageLoader()
     @State private var selectedDecodedToken: DecodedTokenItem?
+    @State private var isCopiedToastVisible = false
     
     init(interactionId: String, store: DiagnosticSessionStore = .shared) {
         self.interactionId = interactionId
@@ -26,80 +25,128 @@ struct NetworkInteractionDetailView: View {
     }
     
     var body: some View {
-        ZStack {
-            Form {
-                if let interaction = viewModel.interaction {
-                    previewSection(interaction)
+        Form {
+            if let interaction = viewModel.interaction {
+                switch viewModel.selectedTab {
+                case .summary:
                     overviewSection(interaction)
-                    timingSection(content: viewModel.content)
+                case .request:
                     requestSection(content: viewModel.content)
+                case .response:
                     responseSection(
                         responseAvailability: viewModel.responseAvailability(of: interaction),
                         content: viewModel.content
                     )
-                } else {
-                    Section("Interaction") {
-                        Text("Unable to load details for this request.")
-                            .foregroundColor(.secondary)
-                    }
+                case .timing:
+                    timingSection(content: viewModel.content)
+                }
+            } else {
+                Section("Interaction") {
+                    Text("Unable to load details for this request.")
+                        .foregroundColor(.secondary)
                 }
             }
-            .navigationBarTitle("Request Detail", displayMode: .inline)
-            .onAppear {
-                viewModel.start()
-            }
-            .onChange(of: interactionId) { _ in
-                imagePreviewLoader.reset()
-            }
-            if isImagePreviewPresented, let live = viewModel.interaction, NetworkImagePreviewEligibility.canPreviewRequestImage(live) {
-                ImagePreviewToastOverlay(
-                    image: imagePreviewLoader.image,
-                    errorMessage: imagePreviewLoader.errorMessage,
-                    urlString: live.request.url,
-                    isPresented: $isImagePreviewPresented
-                )
-                .transition(AnyTransition.opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
-                .zIndex(1000)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if viewModel.interaction != nil {
+                tabPicker
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: isImagePreviewPresented)
+        .navigationBarTitle("Request Detail", displayMode: .inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if let interaction = viewModel.interaction {
+                    actionsMenu(for: interaction)
+                }
+            }
+        }
+        .overlay(alignment: .top) {
+            if isCopiedToastVisible {
+                CopiedToastView()
+                    .padding(.top, 56)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isCopiedToastVisible)
+        .onAppear {
+            viewModel.start()
+        }
         .presentsDiagnosticFullScreenContent()
         .sheet(item: $selectedDecodedToken) { token in
             DecodedTokenPreviewSheet(token: token)
         }
+        .sheet(item: $viewModel.shareItem) { item in
+            DiagnosticActivityView(activityItems: [item.url])
+        }
+        .alert(
+            "Share failed",
+            isPresented: Binding(
+                get: { viewModel.shareErrorMessage != nil },
+                set: { if !$0 { viewModel.shareErrorMessage = nil } }
+            ),
+            actions: {
+                Button("OK", role: .cancel) {
+                    viewModel.shareErrorMessage = nil
+                }
+            },
+            message: {
+                Text(viewModel.shareErrorMessage ?? "")
+            }
+        )
     }
     
-    private func previewSection(_ interaction: NetworkInteraction) -> some View {
-        Section("Preview") {
-            if NetworkImagePreviewEligibility.canPreviewRequestImage(interaction) {
-                PressablePreviewCard(
-                    title: "Tap to preview image",
-                    subtitle: "Shows a system-style image toast",
-                    image: imagePreviewLoader.image,
-                    isLoading: imagePreviewLoader.isLoading,
-                    hasError: imagePreviewLoader.errorMessage != nil
-                ) {
-                    imagePreviewLoader.loadIfNeeded(from: interaction.request.url)
-                    isImagePreviewPresented = true
-                }
-                .onAppear {
-                    imagePreviewLoader.loadIfNeeded(from: interaction.request.url)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Preview unavailable")
-                        .font(.subheadline.weight(.semibold))
-                    Text("This request is not an image GET request.")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.vertical, 4)
+    private var tabPicker: some View {
+        Picker("Section", selection: $viewModel.selectedTab) {
+            ForEach(NetworkInteractionDetailTab.allCases) { tab in
+                Text(tab.rawValue).tag(tab)
             }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+    
+    private func actionsMenu(for interaction: NetworkInteraction) -> some View {
+        Menu {
+            if let curlCommand = viewModel.curlCommand {
+                Button {
+                    copyToPasteboard(curlCommand)
+                } label: {
+                    Label("Copy as cURL", systemImage: "terminal")
+                }
+            }
+            Button {
+                copyToPasteboard(interaction.request.url)
+            } label: {
+                Label("Copy URL", systemImage: "link")
+            }
+            Button {
+                viewModel.copyableResponseBody.map(copyToPasteboard)
+            } label: {
+                Label("Copy Response Body", systemImage: "doc.on.doc")
+            }
+            .disabled(viewModel.copyableResponseBody == nil)
+            Divider()
+            Button(action: viewModel.shareRequestReport) {
+                Label("Share Request", systemImage: "square.and.arrow.up")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Request actions")
+    }
+    
+    private func copyToPasteboard(_ text: String) {
+        UIPasteboard.general.string = text
+        isCopiedToastVisible = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            isCopiedToastVisible = false
         }
     }
     
     private func overviewSection(_ interaction: NetworkInteraction) -> some View {
-        Section("Overview") {
+        Section {
             detailRow(
                 title: "Screen",
                 value: interaction.screenName ?? "Background",
@@ -122,6 +169,12 @@ struct NetworkInteractionDetailView: View {
             detailRow(
                 title: "Duration",
                 value: interaction.durationMs.map { "\($0) ms" } ?? TraceValuePlaceholder.unavailable,
+                titleStyle: .overview,
+                valueStyle: .overview
+            )
+            detailRow(
+                title: "Size",
+                value: viewModel.displayedResponseSize(of: interaction),
                 titleStyle: .overview,
                 valueStyle: .overview
             )
@@ -152,7 +205,7 @@ struct NetworkInteractionDetailView: View {
     }
     
     private func timingSection(content: NetworkInteractionDetailContent?) -> some View {
-        Section("Timing") {
+        Section {
             if let content {
                 if content.timingRows.isEmpty {
                     Text("No timing captured.")
@@ -169,7 +222,7 @@ struct NetworkInteractionDetailView: View {
     }
     
     private func requestSection(content: NetworkInteractionDetailContent?) -> some View {
-        Section("Request") {
+        Section {
             if let content {
                 headersBlock(title: "Headers", headers: content.requestHeaders)
                 bodyBlock(title: "Body", formattedBody: content.requestBody, notice: content.requestBodyNotice)
@@ -184,7 +237,7 @@ struct NetworkInteractionDetailView: View {
         responseAvailability: ResponseAvailability,
         content: NetworkInteractionDetailContent?
     ) -> some View {
-        Section("Response") {
+        Section {
             switch responseAvailability {
             case .received:
                 if let content {

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-private struct CopiedToastView: View {
+struct CopiedToastView: View {
     var body: some View {
         Text("Copied")
             .font(.subheadline.weight(.semibold))

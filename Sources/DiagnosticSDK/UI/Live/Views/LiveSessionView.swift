@@ -83,7 +83,7 @@ struct LiveSessionView: View {
             Button("Cancel", role: .cancel) {}
         }
         .sheet(item: $viewModel.shareItem) { item in
-            ActivityView(activityItems: [item.url])
+            DiagnosticActivityView(activityItems: [item.url])
         }
         .sheet(item: $viewModel.mismatchTarget) { target in
             ReplayMismatchView(target: target)
@@ -213,14 +213,4 @@ struct LiveSessionView: View {
         }
         .accessibilityLabel("Export current session")
     }
-}
-
-private struct ActivityView: UIViewControllerRepresentable {
-    let activityItems: [Any]
-    
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
-    }
-    
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

@@ -12,6 +12,7 @@ struct DiagnosticTraceFileInfo: Identifiable, Equatable {
     let recordingDate: Date
     let byteCount: Int64
     let source: DiagnosticTraceSource
+    let summary: DiagnosticTraceSummary?
     
     var displayFileName: String {
         (fileName as NSString).deletingPathExtension
@@ -22,8 +23,32 @@ struct DiagnosticTraceFileInfo: Identifiable, Equatable {
     }
 }
 
+struct DiagnosticTraceSummary: Codable, Equatable {
+    let requestCount: Int
+    let failedRequestCount: Int
+    let durationSeconds: Int
+    let appVersion: String
+
+    init(session: SessionTrace) {
+        let interactions = session.screens.flatMap(\.networkInteractions)
+        let firstStartDate = interactions.map(\.startedAt).min()
+        let lastEndDate = interactions
+            .map { $0.startedAt.addingTimeInterval(TimeInterval($0.durationMs ?? 0) / 1_000) }
+            .max()
+        requestCount = interactions.count
+        failedRequestCount = interactions.filter { SessionReportStatus(response: $0.response).isFailure }.count
+        if let firstStartDate, let lastEndDate {
+            durationSeconds = Int(lastEndDate.timeIntervalSince(firstStartDate).rounded())
+        } else {
+            durationSeconds = 0
+        }
+        appVersion = session.metadata.appVersion
+    }
+}
+
 enum SessionHistoryFileService {
     
+    private static let traceSummaryAttributeName = "com.diagnosticsdk.trace-summary"
     private static let sessionTraceNamePrefix = "Dx_"
     private static let importedTraceNamePrefix = "IMP_"
     private static let traceNameSuffix = ".json"
@@ -73,11 +98,30 @@ enum SessionHistoryFileService {
                 fileName: name,
                 recordingDate: recorded,
                 byteCount: size,
-                source: source
+                source: source,
+                summary: traceSummary(ofTraceFileAt: url)
             )
         }
         
         return infos.sorted { $0.recordingDate > $1.recordingDate }
+    }
+    
+    static func writeTraceSummary(_ summary: DiagnosticTraceSummary, toTraceFileAt traceFileURL: URL) {
+        guard let summaryData = try? JSONEncoder().encode(summary) else { return }
+        _ = summaryData.withUnsafeBytes { summaryBytes in
+            setxattr(traceFileURL.path, traceSummaryAttributeName, summaryBytes.baseAddress, summaryBytes.count, 0, 0)
+        }
+    }
+    
+    static func traceSummary(ofTraceFileAt traceFileURL: URL) -> DiagnosticTraceSummary? {
+        let summaryByteCount = getxattr(traceFileURL.path, traceSummaryAttributeName, nil, 0, 0, 0)
+        guard summaryByteCount > 0 else { return nil }
+        var summaryData = Data(count: summaryByteCount)
+        let readByteCount = summaryData.withUnsafeMutableBytes { summaryBytes in
+            getxattr(traceFileURL.path, traceSummaryAttributeName, summaryBytes.baseAddress, summaryByteCount, 0, 0)
+        }
+        guard readByteCount == summaryByteCount else { return nil }
+        return try? JSONDecoder().decode(DiagnosticTraceSummary.self, from: summaryData)
     }
     
     struct DeletionReport: Sendable {

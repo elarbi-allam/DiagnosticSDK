@@ -113,6 +113,7 @@ struct DiagnosticReadableTextBlock: View {
     private var plainPaddedBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             plainTextContent
+                .padding(.trailing, copyActionTextGutter)
             if needsFullScreen, let fullScreenPresenter {
                 DiagnosticViewFullButton { fullScreenPresenter(fullScreenContent) }
             }
@@ -120,6 +121,7 @@ struct DiagnosticReadableTextBlock: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .blockChrome()
+        .copyableOverlay(text: text, accessibilityLabel: "Copy text")
     }
     
     @ViewBuilder

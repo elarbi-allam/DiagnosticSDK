@@ -4,9 +4,18 @@ enum DiagnosticFullScreenText {
     case json(DiagnosticJSONDocument)
     case plain(String)
 
-    var copyableText: String? {
-        guard case .json(let document) = self else { return nil }
-        return document.prettyJSON
+    var copyableText: String {
+        switch self {
+        case .json(let document): return document.prettyJSON
+        case .plain(let text): return text
+        }
+    }
+
+    var copyAccessibilityLabel: String {
+        switch self {
+        case .json: return "Copy JSON"
+        case .plain: return "Copy text"
+        }
     }
 
     func makeAttributedText() -> NSAttributedString {
@@ -39,11 +48,9 @@ struct DiagnosticFullScreenTextSheet: View {
 
     @ViewBuilder
     private var textContent: some View {
-        if let attributedText, let copyableText = text.copyableText {
+        if let attributedText {
             DiagnosticReadOnlyTextView(attributedText: attributedText)
-                .copyableOverlay(text: copyableText, accessibilityLabel: "Copy JSON")
-        } else if let attributedText {
-            DiagnosticReadOnlyTextView(attributedText: attributedText)
+                .copyableOverlay(text: text.copyableText, accessibilityLabel: text.copyAccessibilityLabel)
         } else {
             ProgressView("Formatting…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

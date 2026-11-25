@@ -39,6 +39,15 @@ enum SessionReportWriter {
         return reportURL
     }
 
+    static func writeRequestReport(of interaction: NetworkInteraction) throws -> URL {
+        let renderer = PlainTextSessionReportRenderer()
+        let entry = SessionReportEntry(number: 1, interaction: interaction)
+        let reportURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(requestReportFileName(for: entry, fileExtension: renderer.fileExtension))
+        try Data(renderer.renderEntry(entry).utf8).write(to: reportURL, options: .atomic)
+        return reportURL
+    }
+
     private static func write(_ text: String, to fileHandle: FileHandle) throws {
         try fileHandle.write(contentsOf: Data(text.utf8))
     }
@@ -46,5 +55,10 @@ enum SessionReportWriter {
     private static func reportFileName(for session: SessionTrace, fileExtension: String) -> String {
         let shortIdentifier = session.sessionId.filter(\.isHexDigit).prefix(7).uppercased()
         return "Dx_\(shortIdentifier.isEmpty ? "0000000" : shortIdentifier)_Report.\(fileExtension)"
+    }
+
+    private static func requestReportFileName(for entry: SessionReportEntry, fileExtension: String) -> String {
+        let readableHost = entry.host.filter { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
+        return "Request_\(entry.method)_\(readableHost.isEmpty ? "unknown-host" : readableHost).\(fileExtension)"
     }
 }
