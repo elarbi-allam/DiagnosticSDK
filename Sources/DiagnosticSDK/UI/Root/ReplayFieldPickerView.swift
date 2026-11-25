@@ -127,16 +127,7 @@ private struct ReplayManualFieldRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                HStack(spacing: 4) {
-                    Image(systemName: "eye.slash")
-                    Text("Ignore")
-                }
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(Color.orange, in: Capsule())
-                .fixedSize()
+                ReplayIgnoreCapsule(symbolName: "eye.slash")
             }
             .contentShape(Rectangle())
         }

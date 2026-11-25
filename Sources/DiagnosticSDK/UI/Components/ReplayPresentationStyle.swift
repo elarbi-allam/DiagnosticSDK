@@ -169,6 +169,38 @@ struct ReplayMethodBadge: View {
     }
 }
 
+struct ReplayEndpointHeader: View {
+    let endpoint: ReplayEndpoint
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            ReplayMethodBadge(method: endpoint.method)
+            Text(endpoint.path)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(3)
+                .truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct ReplayIgnoreCapsule: View {
+    let symbolName: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbolName)
+            Text("Ignore")
+        }
+        .font(.caption.weight(.bold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.orange, in: Capsule())
+        .fixedSize()
+    }
+}
+
 struct ReplaySourceBadge: View {
     let source: ReplayLiveRequestSource
 

@@ -167,21 +167,6 @@ private struct ReplayUnavailableRecordingsList: View {
     }
 }
 
-private struct ReplayEndpointHeader: View {
-    let endpoint: ReplayEndpoint
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            ReplayMethodBadge(method: endpoint.method)
-            Text(endpoint.path)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(3)
-                .truncationMode(.middle)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
 private extension ReplaySectionComparison {
     var hasInspectableDifferences: Bool {
         isCompared && isComparable && !differences.isEmpty
@@ -416,16 +401,7 @@ private struct ReplayFieldDifferenceRow: View {
                 .accessibilityLabel("Compare \(fieldTitle) again")
             } else {
                 Button(action: onIgnore) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "eye.slash")
-                        Text("Ignore")
-                    }
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.orange, in: Capsule())
-                    .fixedSize()
+                    ReplayIgnoreCapsule(symbolName: "eye.slash")
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Ignore \(fieldTitle)")

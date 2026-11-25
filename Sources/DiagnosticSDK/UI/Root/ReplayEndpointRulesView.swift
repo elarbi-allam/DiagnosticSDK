@@ -86,14 +86,7 @@ private struct ReplayEndpointRulesHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                ReplayMethodBadge(method: endpoint.method)
-                Text(endpoint.path)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(3)
-                    .truncationMode(.middle)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            ReplayEndpointHeader(endpoint: endpoint)
             if endpointIgnoredFieldCount > 0 {
                 Label("\(endpointIgnoredFieldCount)", systemImage: ReplayRuleScope.endpoint(endpoint).symbolName)
                     .font(.caption.weight(.bold))
@@ -231,16 +224,7 @@ private struct ReplayManualEndpointFieldRow: View {
                 Button {
                     onIgnore(ignorableFieldPattern)
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: ReplayFieldRuleState.ignoredAtEndpoint.symbolName)
-                        Text("Ignore")
-                    }
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.orange, in: Capsule())
-                    .fixedSize()
+                    ReplayIgnoreCapsule(symbolName: ReplayFieldRuleState.ignoredAtEndpoint.symbolName)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Ignore \(ignorableFieldPattern) on this endpoint")
