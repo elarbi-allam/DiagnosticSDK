@@ -25,9 +25,13 @@ struct ReplayEndpointRulesView: View {
                     ReplayComparedPathSection(
                         recordedPath: recordedPath,
                         method: viewModel.endpoint.method,
-                        onCompareFromSegment: { segmentIndex in
+                        onAddSegmentToBase: {
                             UISelectionFeedbackGenerator().selectionChanged()
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { viewModel.compareFromSegment(at: segmentIndex) }
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { viewModel.addNextSegmentToBase() }
+                        },
+                        onRemoveSegmentFromBase: {
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { viewModel.removeLastSegmentFromBase() }
                         }
                     )
                 }
@@ -242,68 +246,59 @@ private struct ReplayManualEndpointFieldRow: View {
 private struct ReplayComparedPathSection: View {
     let recordedPath: ReplayRecordedPath
     let method: String
-    let onCompareFromSegment: (Int) -> Void
+    let onAddSegmentToBase: () -> Void
+    let onRemoveSegmentFromBase: () -> Void
 
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: recordedPath.serverURL)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(recordedPath.segments.indices, id: \.self) { segmentIndex in
-                            segmentChip(at: segmentIndex)
-                        }
+                Text(verbatim: "Base URL · not compared")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(verbatim: recordedPath.baseURL)
+                    .font(.footnote.monospaced())
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    if let segmentRemovableFromBase = recordedPath.segmentRemovableFromBase {
+                        baseEditButton(title: "Remove /\(segmentRemovableFromBase)", systemImage: "minus.circle.fill", action: onRemoveSegmentFromBase)
                     }
-                    .padding(.vertical, 2)
+                    if let segmentAddableToBase = recordedPath.segmentAddableToBase {
+                        baseEditButton(title: "Add /\(segmentAddableToBase)", systemImage: "plus.circle.fill", action: onAddSegmentToBase)
+                    }
                 }
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.turn.down.right")
-                        .foregroundStyle(.tertiary)
-                    Text(verbatim: recordedPath.route)
-                        .font(.footnote.monospaced().weight(.semibold))
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(verbatim: "Compared route \(recordedPath.route)")
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 6)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: "Path · compared")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                Text(verbatim: recordedPath.route)
+                    .font(.footnote.monospaced().weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
         } header: {
-            Label(verbatim: "Compare path from", systemImage: "signpost.right")
+            Label(verbatim: "Request URL", systemImage: "signpost.right")
                 .textCase(nil)
         } footer: {
             Text(verbatim: recordedPath.isComparedFromStart
-                 ? "Tap a segment to ignore everything before it, like a version or an environment prefix."
+                 ? "The whole path must match. Add segments to the base to ignore a version or an environment prefix."
                  : "Any \(method) request whose path ends with \(recordedPath.route) uses this recording.")
         }
     }
 
-    private func segmentChip(at segmentIndex: Int) -> some View {
-        let isCompared = segmentIndex >= recordedPath.comparedSegmentStartIndex
-        let isComparisonStart = segmentIndex == recordedPath.comparedSegmentStartIndex
-        return Button {
-            onCompareFromSegment(segmentIndex)
-        } label: {
-            HStack(spacing: 4) {
-                if isComparisonStart {
-                    Image(systemName: "arrowtriangle.right.fill")
-                        .font(.system(size: 8))
-                }
-                Text(verbatim: "/" + recordedPath.segments[segmentIndex])
-                    .strikethrough(!isCompared)
-            }
-            .font(.footnote.monospaced().weight(.semibold))
-            .foregroundStyle(isCompared ? Color.accentColor : Color.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(isCompared ? Color.accentColor.opacity(0.14) : Color(.tertiarySystemFill), in: Capsule())
+    private func baseEditButton(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(verbatim: title, systemImage: systemImage)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.accentColor.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(verbatim: "Compare from /\(recordedPath.segments[segmentIndex])")
-        .accessibilityAddTraits(isComparisonStart ? .isSelected : [])
     }
 }

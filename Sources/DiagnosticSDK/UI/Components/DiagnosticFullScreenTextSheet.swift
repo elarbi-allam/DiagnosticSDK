@@ -50,7 +50,7 @@ struct DiagnosticFullScreenTextSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(Color(.systemBackground))
                 .navigationBarTitle(title, displayMode: .inline)
-                .navigationBarItems(trailing: Button(verbatim: "Done") { dismiss() })
+                .fullScreenSheetActions(copying: text.copyableText, copyAccessibilityLabel: text.copyAccessibilityLabel) { dismiss() }
         }
     }
 
@@ -69,7 +69,6 @@ struct DiagnosticFullScreenTextSheet: View {
 
                 ZStack {
                     DiagnosticJSONTreeView(document: document)
-                        .copyableOverlay(text: text.copyableText, accessibilityLabel: text.copyAccessibilityLabel)
                         .presented(jsonPresentation == .tree)
                     if hasPresentedJSONText {
                         textContent
@@ -92,7 +91,6 @@ struct DiagnosticFullScreenTextSheet: View {
         Group {
             if let attributedText {
                 DiagnosticReadOnlyTextView(attributedText: attributedText)
-                    .copyableOverlay(text: text.copyableText, accessibilityLabel: text.copyAccessibilityLabel)
             } else {
                 ProgressView(verbatim: "Formatting…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

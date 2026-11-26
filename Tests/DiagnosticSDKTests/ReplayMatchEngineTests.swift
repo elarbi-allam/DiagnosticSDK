@@ -248,6 +248,25 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(ReplayRecordedPath(recordedURL: "https://x.org/a/b", basePath: "/other")?.comparedSegmentStartIndex, 0)
     }
 
+    func testBaseURLGrowsAndShrinksOneSegmentAtATime() {
+        let recordedPath = ReplayRecordedPath(recordedURL: "https://api.example.com/api/v2/users", basePath: "/api")
+
+        XCTAssertEqual(recordedPath?.baseURL, "https://api.example.com/api")
+        XCTAssertEqual(recordedPath?.segmentAddableToBase, "v2")
+        XCTAssertEqual(recordedPath?.segmentRemovableFromBase, "api")
+        XCTAssertNil(ReplayRecordedPath(recordedURL: "https://api.example.com/api/v2/users", basePath: "/api/v2")?.segmentAddableToBase)
+        XCTAssertNil(ReplayRecordedPath(recordedURL: "https://api.example.com/api/v2/users")?.segmentRemovableFromBase)
+    }
+
+    func testSessionProgressCountsEachServedRecordingOnce() {
+        let progress = ReplaySessionProgress(replayableRecordingIDs: ["a", "b", "c", "d"], servedCountsByInteractionID: ["a": 3, "c": 1, "unknown": 2])
+
+        XCTAssertEqual(progress.servedRecordingCount, 2)
+        XCTAssertEqual(progress.replayableRecordingCount, 4)
+        XCTAssertEqual(progress.fractionServed, 0.5)
+        XCTAssertEqual(ReplaySessionProgress.empty.fractionServed, 0)
+    }
+
     func testPathAlignmentComparesFromTheSharedEndOfTheLivePath() {
         let recorded = ReplayEndpoint(method: "GET", path: "/api/v1/users/42")
 

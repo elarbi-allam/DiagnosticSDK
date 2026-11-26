@@ -125,12 +125,8 @@ final class ReplayConfigurationViewModel: ObservableObject {
     private func loadCurrentState() {
         replayState = replayManager.networkingState
         servedCountsByInteractionID = serveJournal.servedCountsByInteractionID
-        traceTitle = Self.traceTitle(ofTraceFileID: replayManager.activeReplayTraceFileId)
+        traceTitle = ReplayManager.traceTitle(ofTraceFileID: replayManager.activeReplayTraceFileId)
         reloadReplayState()
-    }
-
-    private static func traceTitle(ofTraceFileID traceFileID: String?) -> String? {
-        traceFileID.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
     }
 
     private func bindState() {
@@ -142,7 +138,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
             .store(in: &cancellables)
 
         replayManager.$activeReplayTraceFileId
-            .map(Self.traceTitle(ofTraceFileID:))
+            .map(ReplayManager.traceTitle(ofTraceFileID:))
             .receive(on: RunLoop.main)
             .sink { [weak self] traceTitle in
                 self?.traceTitle = traceTitle
@@ -152,7 +148,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
         replayManager.$restorationFailure
             .map { restorationFailure in
                 restorationFailure.flatMap { failure in
-                    Self.traceTitle(ofTraceFileID: failure.traceFileName).map(failure.explanation(traceTitle:))
+                    ReplayManager.traceTitle(ofTraceFileID: failure.traceFileName).map(failure.explanation(traceTitle:))
                 }
             }
             .receive(on: RunLoop.main)

@@ -53,7 +53,12 @@ struct LiveSessionView: View {
         }
         .overlay(alignment: .bottom) {
             if viewModel.isClearUndoAvailable {
-                DiagnosticUndoToast(message: "Session cleared", onUndo: viewModel.undoClear)
+                DiagnosticUndoToast(
+                    message: "Session cleared",
+                    systemImage: "trash",
+                    onUndo: viewModel.undoClear,
+                    onCommit: viewModel.commitPendingClear
+                )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

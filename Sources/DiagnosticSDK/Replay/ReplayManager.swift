@@ -50,6 +50,10 @@ public final class ReplayManager: ObservableObject {
 
     @Published private(set) var restorationFailure: ReplayRestorationFailure?
 
+    nonisolated static func traceTitle(ofTraceFileID traceFileID: String?) -> String? {
+        traceFileID.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+    }
+
     private var activeTraceFileName: String? {
         activeReplayTraceFileId.map { URL(fileURLWithPath: $0).lastPathComponent }
     }

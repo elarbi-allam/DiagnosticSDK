@@ -49,7 +49,17 @@ final class ReplayEndpointRulesViewModel: ObservableObject {
         }
     }
 
-    func compareFromSegment(at segmentIndex: Int) {
+    func addNextSegmentToBase() {
+        guard let recordedPath, recordedPath.segmentAddableToBase != nil else { return }
+        compareFromSegment(at: recordedPath.comparedSegmentStartIndex + 1)
+    }
+
+    func removeLastSegmentFromBase() {
+        guard let recordedPath, recordedPath.segmentRemovableFromBase != nil else { return }
+        compareFromSegment(at: recordedPath.comparedSegmentStartIndex - 1)
+    }
+
+    private func compareFromSegment(at segmentIndex: Int) {
         guard let recordedPath else { return }
         replayManager.setBasePath(recordedPath.basePath(comparingFromSegmentAt: segmentIndex), of: endpoint)
     }

@@ -17,9 +17,8 @@ struct DiagnosticURLFullScreenSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color(.systemBackground))
-            .copyableOverlay(text: url, accessibilityLabel: "Copy URL")
             .navigationBarTitle(title, displayMode: .inline)
-            .navigationBarItems(trailing: Button(verbatim: "Done") { dismiss() })
+            .fullScreenSheetActions(copying: url, copyAccessibilityLabel: "Copy URL") { dismiss() }
         }
     }
 

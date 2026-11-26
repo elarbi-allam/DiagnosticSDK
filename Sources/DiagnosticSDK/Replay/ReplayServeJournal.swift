@@ -48,3 +48,26 @@ final class ReplayServeJournal {
         servedCountsSubject.send([:])
     }
 }
+
+struct ReplaySessionProgress: Equatable {
+    static let empty = ReplaySessionProgress(servedRecordingCount: 0, replayableRecordingCount: 0)
+
+    let servedRecordingCount: Int
+    let replayableRecordingCount: Int
+
+    init(servedRecordingCount: Int, replayableRecordingCount: Int) {
+        self.servedRecordingCount = servedRecordingCount
+        self.replayableRecordingCount = replayableRecordingCount
+    }
+
+    init(replayableRecordingIDs: [String], servedCountsByInteractionID: [String: Int]) {
+        self.init(
+            servedRecordingCount: Set(replayableRecordingIDs).filter { servedCountsByInteractionID[$0] != nil }.count,
+            replayableRecordingCount: replayableRecordingIDs.count
+        )
+    }
+
+    var fractionServed: Double {
+        replayableRecordingCount == 0 ? 0 : Double(servedRecordingCount) / Double(replayableRecordingCount)
+    }
+}

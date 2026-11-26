@@ -12,7 +12,8 @@ struct SessionHistoryView: View {
         ))
     }
 
-    @ObservedObject private var replayManager = ReplayManager.shared
+    @StateObject private var activeReplay = ReplayActiveSessionViewModel()
+    @Environment(\.diagnosticRootTabSelector) private var selectTab
     @State private var isImportPickerPresented = false
     @State private var isClearAllConfirmationPresented = false
     @State private var isExportOptionsPresented = false
@@ -23,7 +24,12 @@ struct SessionHistoryView: View {
         contentView
         .overlay(alignment: .bottom) {
             if viewModel.pendingDeletionFile != nil {
-                DiagnosticUndoToast(message: "Session deleted", onUndo: viewModel.undoDeletion)
+                DiagnosticUndoToast(
+                    message: "Session deleted",
+                    systemImage: "trash",
+                    onUndo: viewModel.undoDeletion,
+                    onCommit: viewModel.commitPendingDeletion
+                )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -226,17 +232,32 @@ struct SessionHistoryView: View {
     }
 
     private var historyList: some View {
-        List {
-            if replayManager.isReplaySessionRunning {
-                ReplayActiveBannerSection {
-                    viewModel.stopReplay()
+        VStack(spacing: 0) {
+            Picker(verbatim: "Source", selection: Binding(get: { viewModel.sourceFilter }, set: viewModel.selectFilter)) {
+                ForEach([SessionHistorySourceFilter.all, .thisPhone, .imported], id: \.self) { sourceFilter in
+                    Text(verbatim: sourceFilter.title).tag(sourceFilter)
                 }
             }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Color(.systemGroupedBackground))
 
-            Section {
-                historyFilterBar
+            historyFileList
+        }
+    }
+
+    private var historyFileList: some View {
+        List {
+            if activeReplay.isReplayRunning {
+                ReplayActiveBannerSection(
+                    traceTitle: activeReplay.traceTitle,
+                    progress: activeReplay.progress,
+                    onOpen: { selectTab?(.replay) },
+                    onStop: activeReplay.stopReplay
+                )
             }
-            
+
             if viewModel.visibleFiles.isEmpty {
                 Section {
                     Text(verbatim: "No trace matches current filter.")
@@ -306,86 +327,57 @@ struct SessionHistoryView: View {
         }
         .disabled(viewModel.files.isEmpty)
     }
-    
-    private var historyFilterBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: "Source")
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.secondary)
-            
-            HStack(spacing: 8) {
-                ForEach(sourceFilterOptions, id: \.self) { filter in
-                    FilterChip(
-                        title: filter.title,
-                        isSelected: viewModel.sourceFilter == filter,
-                        color: chipColor(for: filter)
-                    ) {
-                        viewModel.selectFilter(filter)
-                    }
-                }
-            }
-            .padding(6)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(.secondarySystemBackground))
-            )
-        }
-        .padding(.vertical, 4)
-    }
-    
-    private var sourceFilterOptions: [SessionHistorySourceFilter] {
-        [.all, .thisPhone, .imported]
-    }
-    
-    private func chipColor(for filter: SessionHistorySourceFilter) -> Color {
-        switch filter {
-        case .all: return .indigo
-        case .thisPhone: return .blue
-        case .imported: return .purple
-        }
-    }
-}
-
-private struct ReplayLivePill: View {
-    private let replayRed = Color(red: 0.86, green: 0.16, blue: 0.22)
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(Color.white)
-                .frame(width: 5, height: 5)
-            Text(verbatim: "REPLAY")
-                .font(.caption2.weight(.black))
-                .foregroundColor(.white)
-                .tracking(0.2)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(replayRed)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(replayRed.opacity(0.7), lineWidth: 0.8)
-        )
-    }
 }
 
 private struct ReplayActiveBannerSection: View {
+    let traceTitle: String?
+    let progress: ReplaySessionProgress
+    let onOpen: () -> Void
     let onStop: () -> Void
 
     var body: some View {
         Section {
             HStack(spacing: 12) {
-                ReplayLivePill()
-                Text(verbatim: "Replay mode is active")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
+                Image(systemName: "play.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.purple)
+                    .frame(width: 36, height: 36)
+                    .background(Color.purple.opacity(0.15), in: Circle())
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: "Replaying")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.purple)
+                    Text(verbatim: traceTitle ?? "Recorded session")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    HStack(spacing: 8) {
+                        ProgressView(value: progress.fractionServed)
+                            .tint(.purple)
+                        Text(verbatim: "\(progress.servedRecordingCount)/\(progress.replayableRecordingCount) served")
+                            .font(.caption.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 Button(verbatim: "Stop", action: onStop)
                     .font(.subheadline.weight(.bold))
+                    .buttonStyle(.borderless)
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
             .padding(.vertical, 4)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(verbatim: "Opens the Replay tab")
+            .accessibilityAction(named: Text(verbatim: "Stop replay"), onStop)
         }
     }
 }
@@ -516,27 +508,5 @@ private struct SourceBadge: View {
     
     private var color: Color {
         source == .imported ? .purple : .blue
-    }
-}
-
-private struct FilterChip: View {
-    let title: String
-    let isSelected: Bool
-    let color: Color
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundColor(isSelected ? .white : color)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isSelected ? color : color.opacity(0.14))
-                )
-        }
-        .buttonStyle(PlainButtonStyle())
     }
 }

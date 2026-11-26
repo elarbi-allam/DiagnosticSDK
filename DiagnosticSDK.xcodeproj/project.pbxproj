@@ -66,6 +66,7 @@
 		206E63F02F914D880011E974 /* NetworkInteractionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206E63EF2F914D880011E974 /* NetworkInteractionDetailView.swift */; };
 		206E64102F9160000011E974 /* SessionHistoryFileService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206E64112F9160000011E974 /* SessionHistoryFileService.swift */; };
 		206E64122F9160010011E974 /* SessionHistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206E64132F9160010011E974 /* SessionHistoryViewModel.swift */; };
+		D796F8020375DD387DE17BC2 /* ReplayActiveSessionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA80B37322D4C95DEBFEECEC /* ReplayActiveSessionViewModel.swift */; };
 		206E64142F9160020011E974 /* SessionHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206E64152F9160020011E974 /* SessionHistoryView.swift */; };
 		206E65072F9180000011E974 /* DiagnosticSessionSnapshot+SessionTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206E65012F9180000011E974 /* DiagnosticSessionSnapshot+SessionTrace.swift */; };
 		206E65082F9180000011E974 /* TraceSessionFileLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206E65022F9180000011E974 /* TraceSessionFileLoader.swift */; };
@@ -243,6 +244,7 @@
 		206E63EF2F914D880011E974 /* NetworkInteractionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkInteractionDetailView.swift; sourceTree = "<group>"; };
 		206E64112F9160000011E974 /* SessionHistoryFileService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHistoryFileService.swift; sourceTree = "<group>"; };
 		206E64132F9160010011E974 /* SessionHistoryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHistoryViewModel.swift; sourceTree = "<group>"; };
+		DA80B37322D4C95DEBFEECEC /* ReplayActiveSessionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayActiveSessionViewModel.swift; sourceTree = "<group>"; };
 		206E64152F9160020011E974 /* SessionHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHistoryView.swift; sourceTree = "<group>"; };
 		206E65012F9180000011E974 /* DiagnosticSessionSnapshot+SessionTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DiagnosticSessionSnapshot+SessionTrace.swift"; sourceTree = "<group>"; };
 		206E65022F9180000011E974 /* TraceSessionFileLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSessionFileLoader.swift; sourceTree = "<group>"; };
@@ -721,6 +723,7 @@
 			isa = PBXGroup;
 			children = (
 				206E64132F9160010011E974 /* SessionHistoryViewModel.swift */,
+				DA80B37322D4C95DEBFEECEC /* ReplayActiveSessionViewModel.swift */,
 				206E65052F9180000011E974 /* TraceInspectorViewModel.swift */,
 				321F2EA95E12C05E47194EC2 /* NetworkInteractionDetailViewModel.swift */,
 			);
@@ -973,6 +976,7 @@
 				206E63E52F90F9AB0011E974 /* LiveSessionViewModel.swift in Sources */,
 				20BEDA372FA39A9100001725 /* ReplayConfigurationModels.swift in Sources */,
 				206E64122F9160010011E974 /* SessionHistoryViewModel.swift in Sources */,
+				D796F8020375DD387DE17BC2 /* ReplayActiveSessionViewModel.swift in Sources */,
 				206E62972F8AD1A10011E974 /* ReplayURLProtocol.swift in Sources */,
 				206E630F2F8CEB690011E974 /* UIViewController+DiagnosticSDK.m in Sources */,
 				206E62A62F8AD2160011E974 /* Extensions.swift in Sources */,
