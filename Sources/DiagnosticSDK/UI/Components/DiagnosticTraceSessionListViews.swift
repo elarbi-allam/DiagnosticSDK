@@ -21,7 +21,7 @@ struct TraceSessionHeaderSection: View {
                     Text(sessionTitle)
                         .font(.headline)
                     
-                    Text("Started \(startedAt.formatted(date: .abbreviated, time: .standard))")
+                    Text(verbatim: "Started \(startedAt.formatted(date: .abbreviated, time: .standard))")
                         .font(.subheadline)
                         .foregroundColor(Color.secondary)
                     
@@ -44,19 +44,19 @@ struct TraceSessionMetadataDetailView: View {
     
     var body: some View {
         Form {
-            Section("Session") {
+            Section(verbatim: "Session") {
                 metadataRow("Session ID", sessionId)
                 metadataRow("Started", startedAt.formatted(date: .abbreviated, time: .standard))
             }
             
-            Section("Environment") {
+            Section(verbatim: "Environment") {
                 metadataRow("App Version", metadata.appVersion)
                 metadataRow("OS Version", metadata.osVersion)
                 metadataRow("Device", metadata.deviceName)
                 metadataRow("Hardware identifier", metadata.deviceModel)
             }
         }
-        .navigationBarTitle("Session Details", displayMode: .inline)
+        .navigationBarTitle(verbatim: "Session Details", displayMode: .inline)
     }
     
     private func metadataRow(_ title: String, _ value: String) -> some View {
@@ -86,7 +86,7 @@ struct TraceScreenSectionHeader: View {
             
             Spacer(minLength: 12)
             
-            Text("\(screen.interactions.count)")
+            Text(verbatim: "\(screen.interactions.count)")
                 .font(.caption.weight(.semibold))
                 .foregroundColor(Color.secondary)
                 .padding(.horizontal, 8)
@@ -116,7 +116,7 @@ struct TraceNetworkInteractionRow: View {
                 case .awaiting:
                     ProgressView()
                         .controlSize(.small)
-                        .accessibilityLabel("Request in progress")
+                        .accessibilityLabel(verbatim: "Request in progress")
                 case .neverReceived:
                     EmptyView()
                 }
@@ -131,7 +131,7 @@ struct TraceNetworkInteractionRow: View {
                         .foregroundColor(durationSeverity.tint)
                         .accessibilityLabel(durationSeverity.accessibilityLabel(forFormattedDuration: formattedDuration))
                 } else {
-                    Text("…")
+                    Text(verbatim: "…")
                         .font(.caption2.weight(.medium))
                         .foregroundColor(.secondary)
                 }

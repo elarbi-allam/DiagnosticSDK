@@ -16,8 +16,7 @@ struct ReplayEndpointRulesTarget: Identifiable, Equatable {
 @MainActor
 final class ReplayEndpointRulesViewModel: ObservableObject {
     @Published private(set) var sectionRules: [ReplayEndpointSectionRules] = []
-    @Published private(set) var baseURL: ReplayBaseURL?
-    @Published private(set) var baseURLError: ReplayBaseURLError?
+    @Published private(set) var recordedPath: ReplayRecordedPath?
 
     let endpoint: ReplayEndpoint
     let recordedInteraction: NetworkInteraction?
@@ -50,28 +49,9 @@ final class ReplayEndpointRulesViewModel: ObservableObject {
         }
     }
 
-    var route: String {
-        ReplayEndpointBase(endpoint: endpoint, basePath: baseURL?.basePath ?? "").route
-    }
-
-    var hasCustomBaseURL: Bool {
-        !(baseURL?.basePath.isEmpty ?? true)
-    }
-
-    func applyBaseURL(_ typedText: String) {
-        guard let recordedURL = recordedInteraction?.request.url else { return }
-        switch ReplayBaseURL.basePath(fromTypedBaseURL: typedText, recordedURL: recordedURL) {
-        case .success(let basePath):
-            baseURLError = nil
-            replayManager.setBasePath(basePath, of: endpoint)
-        case .failure(let error):
-            baseURLError = error
-        }
-    }
-
-    func resetBaseURL() {
-        baseURLError = nil
-        replayManager.setBasePath("", of: endpoint)
+    func compareFromSegment(at segmentIndex: Int) {
+        guard let recordedPath else { return }
+        replayManager.setBasePath(recordedPath.basePath(comparingFromSegmentAt: segmentIndex), of: endpoint)
     }
 
     func toggleIgnoredAtEndpoint(_ fieldPattern: String, in section: ReplayMatchingSection) {
@@ -99,8 +79,8 @@ final class ReplayEndpointRulesViewModel: ObservableObject {
     }
 
     private func reloadSectionRules() {
-        baseURL = recordedInteraction.flatMap {
-            ReplayBaseURL(recordedURL: $0.request.url, basePath: matchingRules.endpointBase(of: endpoint)?.basePath ?? "")
+        recordedPath = recordedInteraction.flatMap {
+            ReplayRecordedPath(recordedURL: $0.request.url, basePath: matchingRules.endpointBase(of: endpoint)?.basePath ?? "")
         }
         sectionRules = ReplayEndpointRuleSummary.sections(
             at: endpoint,

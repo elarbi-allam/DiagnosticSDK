@@ -67,15 +67,30 @@ final class DiagnosticJSONTests: XCTestCase {
         XCTAssertEqual(ReplayIgnoredField.bodyField(at: path, scope: .everywhere).fieldPattern, "data.items[].unit price")
     }
 
-    func testTreeOpensTwoLevelsAndTogglesBranches() {
+    func testSmallTreeOpensEveryLevel() {
         let root = DiagnosticJSONParser.parse(Data(#"{"user":{"address":{"city":"Rabat"}},"ok":true}"#.utf8))!
+
+        let rows = DiagnosticJSONTree.rows(of: root, expandedPaths: DiagnosticJSONTree.initiallyExpandedPaths(of: root))
+
+        XCTAssertEqual(rows.map(\.path.displayText), ["root", "user", "user.address", "user.address.city", "ok"])
+    }
+
+    func testLargeTreeOpensTwoLevelsAndTogglesBranches() {
+        let items = (0..<200).map { #"{"id":\#($0),"tags":["a"]}"# }.joined(separator: ",")
+        let root = DiagnosticJSONParser.parse(Data(#"{"page":{"items":[\#(items)]}}"#.utf8))!
         var expandedPaths = DiagnosticJSONTree.initiallyExpandedPaths(of: root)
 
-        XCTAssertEqual(DiagnosticJSONTree.rows(of: root, expandedPaths: expandedPaths).map(\.path.displayText), ["root", "user", "user.address", "ok"])
+        XCTAssertEqual(DiagnosticJSONTree.rows(of: root, expandedPaths: expandedPaths).map(\.path.displayText), ["root", "page", "page.items"])
 
-        expandedPaths.insert(DiagnosticJSONPath.root.appending(.key("user")).appending(.key("address")))
+        expandedPaths.insert(DiagnosticJSONPath.root.appending(.key("page")).appending(.key("items")))
 
-        XCTAssertEqual(DiagnosticJSONTree.rows(of: root, expandedPaths: expandedPaths).map(\.path.displayText), ["root", "user", "user.address", "user.address.city", "ok"])
+        XCTAssertEqual(DiagnosticJSONTree.rows(of: root, expandedPaths: expandedPaths).count, 203)
+    }
+
+    func testOnlyLongScalarValuesAreTruncatable() {
+        XCTAssertTrue(DiagnosticJSONTree.isLongValue(.string(String(repeating: "x", count: 300))))
+        XCTAssertFalse(DiagnosticJSONTree.isLongValue(.string("short")))
+        XCTAssertFalse(DiagnosticJSONTree.isLongValue(.array([])))
     }
 
     func testBodyFormattingKeepsKeyOrderAndScopesRequestBodiesToTheEndpoint() {

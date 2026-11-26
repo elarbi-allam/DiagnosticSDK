@@ -24,7 +24,7 @@ struct DiagnosticJSONLinesView: View {
     }
 
     private func styledText(of line: DiagnosticJSONLine) -> Text {
-        line.tokens.reduce(Text("")) { styledLine, token in
+        line.tokens.reduce(Text(verbatim: "")) { styledLine, token in
             styledLine + Text(truncated(token.text))
                 .font(DiagnosticJSONTheme.font(for: token.kind))
                 .foregroundColor(DiagnosticJSONTheme.color(for: token.kind))
@@ -66,26 +66,27 @@ struct DiagnosticJSONFieldMenu: View {
         Button {
             UIPasteboard.general.string = DiagnosticJSONPrinter.copyableText(of: value)
         } label: {
-            Label("Copy Value", systemImage: "doc.on.doc")
+            Label(verbatim: "Copy Value", systemImage: "doc.on.doc")
         }
         if path != .root {
             Button {
                 UIPasteboard.general.string = path.displayText
             } label: {
-                Label("Copy Path", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                Label(verbatim: "Copy Path", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
                 Text(path.displayText)
             }
         }
         if isReplayIgnorable, let replayFieldEndpoint {
             Menu {
-                Button("On This Endpoint") {
-                    ReplayManager.shared.ignore(.bodyField(at: path, scope: .endpoint(replayFieldEndpoint)))
-                }
-                Button("Everywhere") {
-                    ReplayManager.shared.ignore(.bodyField(at: path, scope: .everywhere))
+                ForEach(ReplayRuleScopeChoice.allCases, id: \.self) { scopeChoice in
+                    Button {
+                        ReplayManager.shared.ignore(.bodyField(at: path, scope: scopeChoice == .everywhere ? .everywhere : .endpoint(replayFieldEndpoint)))
+                    } label: {
+                        Label(verbatim: scopeChoice.title, systemImage: scopeChoice.symbolName)
+                    }
                 }
             } label: {
-                Label("Ignore for Replay", systemImage: "eye.slash")
+                Label(verbatim: "Ignore for Replay", systemImage: "eye.slash")
             }
         }
     }

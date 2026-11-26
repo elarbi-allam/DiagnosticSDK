@@ -19,7 +19,7 @@ struct DiagnosticURLFullScreenSheet: View {
             .background(Color(.systemBackground))
             .copyableOverlay(text: url, accessibilityLabel: "Copy URL")
             .navigationBarTitle(title, displayMode: .inline)
-            .navigationBarItems(trailing: Button("Done") { dismiss() })
+            .navigationBarItems(trailing: Button(verbatim: "Done") { dismiss() })
         }
     }
 

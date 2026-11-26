@@ -3,7 +3,7 @@ import UIKit
 
 struct CopiedToastView: View {
     var body: some View {
-        Text("Copied")
+        Text(verbatim: "Copied")
             .font(.subheadline.weight(.semibold))
             .foregroundColor(.white)
             .padding(.horizontal, 16)

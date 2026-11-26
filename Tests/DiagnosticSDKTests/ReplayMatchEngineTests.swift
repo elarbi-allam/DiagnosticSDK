@@ -236,16 +236,27 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(ReplayEndpointRuleSummary.groups(of: rules), [ReplayEndpointRuleGroup(endpoint: feed, ignoredFieldCount: 2, hasCustomBase: false)])
     }
 
-    func testTypedBaseURLBecomesABasePathOfTheRecordedPath() {
-        let recordedURL = "https://httpbin.org/anything/profile?x=1"
+    func testRecordedPathOffersEverySegmentAsComparisonStart() {
+        let recordedPath = ReplayRecordedPath(recordedURL: "http://localhost:8080/api/v2/users/42?x=1", basePath: "/api/v2")
 
-        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "https://httpbin.org", recordedURL: recordedURL), .success(""))
-        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: " https://HTTPBIN.org/anything/ ", recordedURL: recordedURL), .success("/anything"))
-        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "https://other.org/anything", recordedURL: recordedURL), .failure(.otherServer))
-        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "https://httpbin.org/any", recordedURL: recordedURL), .failure(.notAPrefixOfThePath))
-        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "https://httpbin.org/anything/profile", recordedURL: recordedURL), .failure(.leavesNoRoute))
-        XCTAssertEqual(ReplayBaseURL.basePath(fromTypedBaseURL: "not a url", recordedURL: recordedURL), .failure(.notAURL))
-        XCTAssertEqual(ReplayBaseURL(recordedURL: "http://localhost:8080/a/b")?.displayText, "http://localhost:8080")
+        XCTAssertEqual(recordedPath?.serverURL, "http://localhost:8080")
+        XCTAssertEqual(recordedPath?.segments, ["api", "v2", "users", "42"])
+        XCTAssertEqual(recordedPath?.comparedSegmentStartIndex, 2)
+        XCTAssertEqual(recordedPath?.route, "/users/42")
+        XCTAssertEqual(recordedPath?.basePath(comparingFromSegmentAt: 0), "")
+        XCTAssertEqual(recordedPath?.basePath(comparingFromSegmentAt: 3), "/api/v2/users")
+        XCTAssertEqual(ReplayRecordedPath(recordedURL: "https://x.org/a/b", basePath: "/other")?.comparedSegmentStartIndex, 0)
+    }
+
+    func testPathAlignmentComparesFromTheSharedEndOfTheLivePath() {
+        let recorded = ReplayEndpoint(method: "GET", path: "/api/v1/users/42")
+
+        let alignment = ReplayPathAlignment(recordedEndpoint: recorded, liveEndpoint: ReplayEndpoint(method: "GET", path: "/api/v2/users/42"))
+
+        XCTAssertEqual(alignment?.basePath, "/api/v1")
+        XCTAssertEqual(alignment?.route, "/users/42")
+        XCTAssertNil(ReplayPathAlignment(recordedEndpoint: recorded, liveEndpoint: ReplayEndpoint(method: "POST", path: "/api/v2/users/42")))
+        XCTAssertNil(ReplayPathAlignment(recordedEndpoint: recorded, liveEndpoint: ReplayEndpoint(method: "GET", path: "/orders")))
     }
 
     func testCustomBaseLetsTheRecordingAnswerRequestsEndingWithItsRoute() {
@@ -384,6 +395,18 @@ final class ReplayMatchEngineTests: XCTestCase {
 
         XCTAssertEqual(diagnosis.sourcesByLiveInteractionID[liveToken.id], .unavailableRecording)
         XCTAssertEqual(diagnoser.unavailableRecordings(for: liveToken, in: state).map(\.availability), [.noResponse])
+    }
+
+    func testDiagnosisSuggestsComparingTheSharedEndOfADifferentPath() {
+        let recordedProfile = makeRecordedInteraction(url: "https://api.example.com/v1/users/42")
+        let liveProfile = makeRecordedInteraction(url: "https://api.example.com/v2/users/42")
+        let state = makeState(recordings: [recordedProfile], rules: pathOnlyRules)
+        let diagnoser = ReplayLiveSessionDiagnoser(matchEngine: ReplayMatchEngine())
+
+        let diagnosis = diagnoser.diagnose([ReplayLiveRequest(interaction: liveProfile, wasReplayed: false)], in: state)
+
+        XCTAssertEqual(diagnosis.sourcesByLiveInteractionID[liveProfile.id], .pathDiffers)
+        XCTAssertEqual(diagnoser.pathAlignments(for: liveProfile, in: state).map(\.basePath), ["/v1"])
     }
 
     func testCatalogToleratesRecordingsSharingTheSameIdentifier() {

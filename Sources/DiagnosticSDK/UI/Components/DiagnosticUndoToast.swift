@@ -16,7 +16,7 @@ struct DiagnosticUndoToast: View {
                 .foregroundColor(.white)
                 .lineLimit(1)
             Spacer(minLength: 8)
-            Button("Undo", action: onUndo)
+            Button(verbatim: "Undo", action: onUndo)
                 .font(.subheadline.weight(.bold))
                 .foregroundColor(.yellow)
         }
@@ -27,6 +27,6 @@ struct DiagnosticUndoToast: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "Undo", onUndo)
+        .accessibilityAction(named: Text(verbatim: "Undo"), onUndo)
     }
 }

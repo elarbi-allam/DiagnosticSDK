@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class DiagnosticJSONTreeViewModel: ObservableObject {
     @Published private(set) var rows: [DiagnosticJSONTreeRow]
+    @Published private(set) var fullyShownValuePaths: Set<DiagnosticJSONPath> = []
 
     private let root: DiagnosticJSONValue
     private var expandedPaths: Set<DiagnosticJSONPath>
@@ -15,8 +16,15 @@ final class DiagnosticJSONTreeViewModel: ObservableObject {
         self.rows = DiagnosticJSONTree.rows(of: root, expandedPaths: expandedPaths)
     }
 
+    func isValueTruncated(in row: DiagnosticJSONTreeRow) -> Bool {
+        DiagnosticJSONTree.isLongValue(row.value) && !fullyShownValuePaths.contains(row.path)
+    }
+
     func toggle(_ row: DiagnosticJSONTreeRow) {
-        guard row.isExpandable else { return }
+        guard row.isExpandable else {
+            toggleFullValue(of: row)
+            return
+        }
         if expandedPaths.contains(row.path) {
             expandedPaths.remove(row.path)
         } else {
@@ -24,10 +32,19 @@ final class DiagnosticJSONTreeViewModel: ObservableObject {
         }
         rows = DiagnosticJSONTree.rows(of: root, expandedPaths: expandedPaths)
     }
+
+    private func toggleFullValue(of row: DiagnosticJSONTreeRow) {
+        guard DiagnosticJSONTree.isLongValue(row.value) else { return }
+        if fullyShownValuePaths.contains(row.path) {
+            fullyShownValuePaths.remove(row.path)
+        } else {
+            fullyShownValuePaths.insert(row.path)
+        }
+    }
 }
 
 struct DiagnosticJSONTreeView: View {
-    private static let maximumValueLineCount = 4
+    private static let truncatedValueLineCount = 3
 
     let replayFieldEndpoint: ReplayEndpoint?
 
@@ -53,9 +70,16 @@ struct DiagnosticJSONTreeView: View {
             DiagnosticJSONDepthGuides(depth: row.depth)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 disclosureIndicator(of: row)
-                rowText(of: row)
-                    .lineLimit(Self.maximumValueLineCount)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    rowText(of: row)
+                        .lineLimit(viewModel.isValueTruncated(in: row) ? Self.truncatedValueLineCount : nil)
+                    if DiagnosticJSONTree.isLongValue(row.value) {
+                        Text(verbatim: viewModel.isValueTruncated(in: row) ? "Show more" : "Show less")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.accentColor)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 5)
         }
@@ -70,7 +94,7 @@ struct DiagnosticJSONTreeView: View {
             DiagnosticJSONFieldMenu(path: row.path, value: row.value, replayFieldEndpoint: replayFieldEndpoint)
         }
         .accessibilityAddTraits(row.isExpandable ? .isButton : [])
-        .accessibilityValue(row.isExpandable ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
+        .accessibilityValue(verbatim: row.isExpandable ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
     }
 
     @ViewBuilder
@@ -105,7 +129,7 @@ struct DiagnosticJSONTreeView: View {
         switch row.value {
         case .object(let members): return token(members.isEmpty ? "{}" : "{\(members.count)}", kind: .punctuation)
         case .array(let elements): return token(elements.isEmpty ? "[]" : "[\(elements.count)]", kind: .punctuation)
-        case .string, .number, .bool, .null: return Text("")
+        case .string, .number, .bool, .null: return Text(verbatim: "")
         }
     }
 

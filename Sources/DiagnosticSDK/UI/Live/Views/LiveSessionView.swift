@@ -64,23 +64,23 @@ struct LiveSessionView: View {
                 exportButton
             }
         }
-        .confirmationDialog("Choose export type", isPresented: $isExportOptionsPresented, titleVisibility: .visible) {
-            Button("Save to History") {
+        .confirmationDialog(Text(verbatim: "Choose export type"), isPresented: $isExportOptionsPresented, titleVisibility: .visible) {
+            Button(verbatim: "Save to History") {
                 viewModel.saveCurrentSessionToHistory()
             }
-            Button("Export") {
+            Button(verbatim: "Export") {
                 viewModel.exportCurrentSession()
             }
-            Button("Safe Export") {
+            Button(verbatim: "Safe Export") {
                 isSafeExportDialogPresented = true
             }
-            Button("Readable Report (Text)") {
+            Button(verbatim: "Readable Report (Text)") {
                 viewModel.exportReadableReport(format: .plainText)
             }
-            Button("Readable Report (HTML)") {
+            Button(verbatim: "Readable Report (HTML)") {
                 viewModel.exportReadableReport(format: .html)
             }
-            Button("Cancel", role: .cancel) {}
+            Button(verbatim: "Cancel", role: .cancel) {}
         }
         .sheet(item: $viewModel.shareItem) { item in
             DiagnosticActivityView(activityItems: [item.url])
@@ -106,13 +106,13 @@ struct LiveSessionView: View {
             .frame(width: 0, height: 0)
         )
         .alert(
-            "Export failed",
+            Text(verbatim: "Export failed"),
             isPresented: Binding(
                 get: { viewModel.exportErrorMessage != nil },
                 set: { if !$0 { viewModel.exportErrorMessage = nil } }
             ),
             actions: {
-                Button("OK", role: .cancel) {
+                Button(verbatim: "OK", role: .cancel) {
                     viewModel.exportErrorMessage = nil
                 }
             },
@@ -121,13 +121,13 @@ struct LiveSessionView: View {
             }
         )
         .alert(
-            "Save to History",
+            Text(verbatim: "Save to History"),
             isPresented: Binding(
                 get: { viewModel.historySaveResultMessage != nil },
                 set: { if !$0 { viewModel.historySaveResultMessage = nil } }
             ),
             actions: {
-                Button("OK", role: .cancel) {
+                Button(verbatim: "OK", role: .cancel) {
                     viewModel.historySaveResultMessage = nil
                 }
             },
@@ -148,7 +148,7 @@ struct LiveSessionView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Shows what differs from the recording")
+            .accessibilityHint(verbatim: "Shows what differs from the recording")
         } else {
             NavigationLink {
                 NetworkInteractionDetailView(interactionId: interaction.id)
@@ -160,7 +160,7 @@ struct LiveSessionView: View {
     
     private var liveControlsBar: some View {
         HStack(spacing: 12) {
-            Label("Total Requests: \(viewModel.totalRequests)", systemImage: "network")
+            Label(verbatim: "Total Requests: \(viewModel.totalRequests)", systemImage: "network")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.primary)
             
@@ -170,7 +170,7 @@ struct LiveSessionView: View {
                 replayCounters
             }
             
-            Button("Clear", role: .destructive) {
+            Button(verbatim: "Clear", role: .destructive) {
                 viewModel.clearCurrentSession()
             }
             .font(.subheadline.weight(.semibold))
@@ -182,11 +182,11 @@ struct LiveSessionView: View {
     
     private var replayCounters: some View {
         HStack(spacing: 6) {
-            Label("\(viewModel.replayDiagnosis.count(of: .replayed))", systemImage: ReplayLiveRequestSource.replayed.symbolName)
+            Label(verbatim: "\(viewModel.replayDiagnosis.count(of: .replayed))", systemImage: ReplayLiveRequestSource.replayed.symbolName)
                 .font(.caption.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(ReplayLiveRequestSource.replayed.tint)
-                .accessibilityLabel("\(viewModel.replayDiagnosis.count(of: .replayed)) served from replay")
+                .accessibilityLabel(verbatim: "\(viewModel.replayDiagnosis.count(of: .replayed)) served from replay")
             
             let missedCount = viewModel.replayDiagnosis.count(of: .missed)
             if missedCount > 0 {
@@ -197,8 +197,8 @@ struct LiveSessionView: View {
                     isSelected: viewModel.isShowingMissedReplaysOnly,
                     action: viewModel.toggleMissedReplaysFilter
                 )
-                .accessibilityLabel("\(missedCount) not replayed")
-                .accessibilityHint("Shows only these requests")
+                .accessibilityLabel(verbatim: "\(missedCount) not replayed")
+                .accessibilityHint(verbatim: "Shows only these requests")
                 .transition(.scale.combined(with: .opacity))
             }
         }
@@ -211,6 +211,6 @@ struct LiveSessionView: View {
         } label: {
             Image(systemName: "square.and.arrow.up")
         }
-        .accessibilityLabel("Export current session")
+        .accessibilityLabel(verbatim: "Export current session")
     }
 }

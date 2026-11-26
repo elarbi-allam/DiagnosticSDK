@@ -31,7 +31,7 @@ struct ReplayConfigurationView: View {
                 )
             }
         }
-        .navigationBarTitle("Replay", displayMode: .inline)
+        .navigationBarTitle(verbatim: "Replay", displayMode: .inline)
         .sheet(item: $viewModel.endpointRulesTarget) { target in
             ReplayEndpointRulesView(target: target)
         }
@@ -71,7 +71,7 @@ struct ReplayConfigurationView: View {
                 )
             }
         } header: {
-            Label("Match on", systemImage: "slider.horizontal.3")
+            Label(verbatim: "Match on", systemImage: "slider.horizontal.3")
                 .textCase(nil)
         }
     }
@@ -84,7 +84,7 @@ struct ReplayConfigurationView: View {
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .accessibilityLabel("No recordings in this filter")
+                    .accessibilityLabel(verbatim: "No recordings in this filter")
             } else {
                 ForEach(viewModel.visibleRecords) { record in
                     ReplayRecordRow(
@@ -107,7 +107,7 @@ struct ReplayConfigurationView: View {
                             isSelected: viewModel.recordFilter == filter,
                             action: { viewModel.recordFilter = filter }
                         )
-                        .accessibilityLabel("\(filter.accessibilityName), \(viewModel.recordCount(for: filter))")
+                        .accessibilityLabel(verbatim: "\(filter.accessibilityName), \(viewModel.recordCount(for: filter))")
                     }
                 }
                 .padding(.vertical, 4)

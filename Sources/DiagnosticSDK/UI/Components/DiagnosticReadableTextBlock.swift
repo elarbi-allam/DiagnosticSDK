@@ -39,7 +39,7 @@ struct DiagnosticReadableTextBlock: View {
     var body: some View {
         Group {
             if text.isEmpty {
-                Text("—")
+                Text(verbatim: "—")
                     .font(.body)
                     .foregroundColor(.secondary)
             } else {

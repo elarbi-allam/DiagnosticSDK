@@ -45,6 +45,15 @@ final class ReplayMatchEngine {
             .map(\.element)
     }
 
+    func pathAlignments(at liveEndpoint: ReplayEndpoint, in state: ReplayNetworkingState) -> [ReplayPathAlignment] {
+        guard let trace = state.activeTrace else { return [] }
+        var alignedEndpoints: Set<ReplayEndpoint> = []
+        return replayableCandidates(in: trace)
+            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
+            .compactMap { ReplayPathAlignment(recordedEndpoint: $0.description.endpoint, liveEndpoint: liveEndpoint) }
+            .filter { alignedEndpoints.insert($0.recordedEndpoint).inserted }
+    }
+
     func replayableCandidates(in trace: SessionTrace) -> [ReplayCandidate] {
         cacheLock.lock()
         defer { cacheLock.unlock() }

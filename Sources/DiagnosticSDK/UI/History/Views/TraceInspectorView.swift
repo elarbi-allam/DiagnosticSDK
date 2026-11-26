@@ -27,7 +27,7 @@ struct TraceInspectorView: View {
             
             Group {
                 if viewModel.isLoading && viewModel.snapshot == nil {
-                    ProgressView("Loading trace…")
+                    ProgressView(verbatim: "Loading trace…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let message = viewModel.errorMessage {
                     DiagnosticEmptyStateView(
@@ -83,7 +83,7 @@ struct TraceInspectorView: View {
     
     private var historySummaryBar: some View {
         HStack(spacing: 12) {
-            Label("Total Requests: \(viewModel.totalRequests)", systemImage: "network")
+            Label(verbatim: "Total Requests: \(viewModel.totalRequests)", systemImage: "network")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.primary)
             
@@ -143,9 +143,9 @@ struct TraceInspectorView: View {
         if let full = viewModel.interaction(for: id) {
             NetworkInteractionDetailView(archivedInteraction: full)
         } else {
-            Text("Missing interaction payload.")
+            Text(verbatim: "Missing interaction payload.")
                 .foregroundColor(.secondary)
-                .navigationBarTitle("Request Detail", displayMode: .inline)
+                .navigationBarTitle(verbatim: "Request Detail", displayMode: .inline)
         }
     }
     

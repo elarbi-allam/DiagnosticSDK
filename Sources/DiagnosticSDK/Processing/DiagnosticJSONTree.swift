@@ -22,11 +22,32 @@ struct DiagnosticJSONTreeRow: Identifiable, Equatable {
 
 enum DiagnosticJSONTree {
     static let initiallyExpandedDepth = 2
+    static let fullyExpandedNodeLimit = 300
+    static let longValueCharacterThreshold = 240
 
     static func initiallyExpandedPaths(of root: DiagnosticJSONValue) -> Set<DiagnosticJSONPath> {
+        let expandsEveryLevel = nodeCount(of: root, stoppingAfter: fullyExpandedNodeLimit) <= fullyExpandedNodeLimit
         var expandedPaths: Set<DiagnosticJSONPath> = []
-        collectContainerPaths(of: root, at: .root, depth: 0, into: &expandedPaths)
+        collectContainerPaths(
+            of: root,
+            at: .root,
+            depth: 0,
+            maximumDepth: expandsEveryLevel ? .max : initiallyExpandedDepth,
+            into: &expandedPaths
+        )
         return expandedPaths
+    }
+
+    static func isLongValue(_ value: DiagnosticJSONValue) -> Bool {
+        (DiagnosticJSONPrinter.scalarToken(of: value)?.text.count ?? 0) > longValueCharacterThreshold
+    }
+
+    private static func nodeCount(of value: DiagnosticJSONValue, stoppingAfter limit: Int) -> Int {
+        var count = 1
+        for child in DiagnosticJSONPrinter.childEntries(of: value, at: .root) where count <= limit {
+            count += nodeCount(of: child.value, stoppingAfter: limit - count)
+        }
+        return count
     }
 
     static func rows(of root: DiagnosticJSONValue, expandedPaths: Set<DiagnosticJSONPath>) -> [DiagnosticJSONTreeRow] {
@@ -39,12 +60,13 @@ enum DiagnosticJSONTree {
         of value: DiagnosticJSONValue,
         at path: DiagnosticJSONPath,
         depth: Int,
+        maximumDepth: Int,
         into expandedPaths: inout Set<DiagnosticJSONPath>
     ) {
-        guard depth < initiallyExpandedDepth, (value.childCount ?? 0) > 0 else { return }
+        guard depth < maximumDepth, (value.childCount ?? 0) > 0 else { return }
         expandedPaths.insert(path)
         for child in DiagnosticJSONPrinter.childEntries(of: value, at: path) {
-            collectContainerPaths(of: child.value, at: child.path, depth: depth + 1, into: &expandedPaths)
+            collectContainerPaths(of: child.value, at: child.path, depth: depth + 1, maximumDepth: maximumDepth, into: &expandedPaths)
         }
     }
 

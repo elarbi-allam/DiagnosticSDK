@@ -7,31 +7,12 @@ struct ReplayMismatchTarget: Identifiable, Equatable {
     var id: String { liveInteractionID }
 }
 
-enum ReplayRuleScopeChoice: CaseIterable {
-    case thisEndpoint
-    case everywhere
-
-    var title: String {
-        switch self {
-        case .thisEndpoint: return "This endpoint"
-        case .everywhere: return "Everywhere"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .thisEndpoint: return "pin.fill"
-        case .everywhere: return "globe"
-        }
-    }
-}
-
 @MainActor
 final class ReplayMismatchViewModel: ObservableObject {
     @Published private(set) var comparisons: [ReplayCandidateComparison] = []
     @Published private(set) var unavailableRecordings: [ReplayUnavailableRecording] = []
     @Published private(set) var selectedRecordedInteractionID: String?
-    @Published var ruleScopeChoice: ReplayRuleScopeChoice = .thisEndpoint
+    @Published private(set) var pathAlignments: [ReplayPathAlignment] = []
     @Published private(set) var matchResolutionCount = 0
 
     let liveInteractionID: String
@@ -86,10 +67,14 @@ final class ReplayMismatchViewModel: ObservableObject {
         selectedRecordedInteractionID = comparisons[targetIndex].id
     }
 
-    func ignore(_ difference: ReplayFieldDifference) {
+    func ignore(_ difference: ReplayFieldDifference, scopeChoice: ReplayRuleScopeChoice) {
         guard let recordedEndpoint = selectedComparison.flatMap({ ReplayRequestDescription(recordedRequest: $0.recordedInteraction.request)?.endpoint }) else { return }
-        let scope: ReplayRuleScope = ruleScopeChoice == .everywhere ? .everywhere : .endpoint(recordedEndpoint)
+        let scope: ReplayRuleScope = scopeChoice == .everywhere ? .everywhere : .endpoint(recordedEndpoint)
         replayManager.ignore(ReplayIgnoredField(section: difference.section, fieldPattern: difference.fieldPattern, scope: scope))
+    }
+
+    func compareFromSharedPathEnd(_ pathAlignment: ReplayPathAlignment) {
+        replayManager.setBasePath(pathAlignment.basePath, of: pathAlignment.recordedEndpoint)
     }
 
     func stopIgnoring(_ difference: ReplayFieldDifference) {
@@ -101,12 +86,14 @@ final class ReplayMismatchViewModel: ObservableObject {
         guard let liveInteraction else {
             comparisons = []
             unavailableRecordings = []
+            pathAlignments = []
             return
         }
         let wasSelectedComparisonMatching = selectedComparison?.isMatching
         let previouslySelectedRecordedInteractionID = selectedComparison?.id
         comparisons = diagnoser.comparisons(for: liveInteraction, in: state)
         unavailableRecordings = comparisons.isEmpty ? diagnoser.unavailableRecordings(for: liveInteraction, in: state) : []
+        pathAlignments = comparisons.isEmpty && unavailableRecordings.isEmpty ? diagnoser.pathAlignments(for: liveInteraction, in: state) : []
         if wasSelectedComparisonMatching == false, selectedComparison?.id == previouslySelectedRecordedInteractionID, selectedComparison?.isMatching == true {
             matchResolutionCount += 1
         }

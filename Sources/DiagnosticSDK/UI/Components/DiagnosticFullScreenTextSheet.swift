@@ -50,7 +50,7 @@ struct DiagnosticFullScreenTextSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(Color(.systemBackground))
                 .navigationBarTitle(title, displayMode: .inline)
-                .navigationBarItems(trailing: Button("Done") { dismiss() })
+                .navigationBarItems(trailing: Button(verbatim: "Done") { dismiss() })
         }
     }
 
@@ -58,7 +58,7 @@ struct DiagnosticFullScreenTextSheet: View {
     private var content: some View {
         if case .json(let document) = text {
             VStack(spacing: 0) {
-                Picker("Presentation", selection: $jsonPresentation) {
+                Picker(verbatim: "Presentation", selection: $jsonPresentation) {
                     ForEach(DiagnosticJSONPresentation.allCases) { presentation in
                         Text(presentation.rawValue).tag(presentation)
                     }
@@ -94,7 +94,7 @@ struct DiagnosticFullScreenTextSheet: View {
                 DiagnosticReadOnlyTextView(attributedText: attributedText)
                     .copyableOverlay(text: text.copyableText, accessibilityLabel: text.copyAccessibilityLabel)
             } else {
-                ProgressView("Formatting…")
+                ProgressView(verbatim: "Formatting…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

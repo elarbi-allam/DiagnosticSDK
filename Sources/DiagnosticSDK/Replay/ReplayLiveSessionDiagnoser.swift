@@ -10,6 +10,7 @@ enum ReplayLiveRequestSource: Equatable {
     case missed
     case resolved
     case unavailableRecording
+    case pathDiffers
     case network
 }
 
@@ -78,6 +79,11 @@ final class ReplayLiveSessionDiagnoser {
         return matchEngine.comparisons(for: liveDescription, in: state)
     }
 
+    func pathAlignments(for liveInteraction: NetworkInteraction, in state: ReplayNetworkingState) -> [ReplayPathAlignment] {
+        guard let liveDescription = liveDescription(of: liveInteraction) else { return [] }
+        return matchEngine.pathAlignments(at: liveDescription.endpoint, in: state)
+    }
+
     func unavailableRecordings(for liveInteraction: NetworkInteraction, in state: ReplayNetworkingState) -> [ReplayUnavailableRecording] {
         guard let liveDescription = liveDescription(of: liveInteraction) else { return [] }
         return matchEngine.unavailableRecordings(at: liveDescription.endpoint, in: state)
@@ -99,8 +105,11 @@ final class ReplayLiveSessionDiagnoser {
         }
         let comparisons = comparisons(for: liveRequest.interaction, in: state)
         guard let closestComparison = comparisons.first else {
-            let hasUnavailableRecording = !unavailableRecordings(for: liveRequest.interaction, in: state).isEmpty
-            return LiveRequestVerdict(source: hasUnavailableRecording ? .unavailableRecording : .network, closestRecordedInteractionID: nil)
+            if !unavailableRecordings(for: liveRequest.interaction, in: state).isEmpty {
+                return LiveRequestVerdict(source: .unavailableRecording, closestRecordedInteractionID: nil)
+            }
+            let hasPathAlignment = !pathAlignments(for: liveRequest.interaction, in: state).isEmpty
+            return LiveRequestVerdict(source: hasPathAlignment ? .pathDiffers : .network, closestRecordedInteractionID: nil)
         }
         if comparisons.contains(where: \.isMatching) {
             return LiveRequestVerdict(source: .resolved, closestRecordedInteractionID: nil)

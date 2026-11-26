@@ -7,6 +7,7 @@ extension ReplayLiveRequestSource {
         case .missed: return "exclamationmark.triangle.fill"
         case .resolved: return "arrow.clockwise.circle.fill"
         case .unavailableRecording: return "nosign"
+        case .pathDiffers: return "signpost.right"
         case .network: return "globe"
         }
     }
@@ -16,6 +17,7 @@ extension ReplayLiveRequestSource {
         case .replayed: return .purple
         case .missed: return .orange
         case .resolved: return .green
+        case .pathDiffers: return .orange
         case .unavailableRecording, .network: return .secondary
         }
     }
@@ -26,12 +28,32 @@ extension ReplayLiveRequestSource {
         case .missed: return "Served by the network, a recording almost matched"
         case .resolved: return "Served by the network, will be replayed on the next call"
         case .unavailableRecording: return "Not replayed, the recording of this request cannot be replayed"
+        case .pathDiffers: return "Served by the network, a recording ends with the same path"
         case .network: return "Served by the network"
         }
     }
 
     var opensMismatchDetails: Bool {
-        self == .missed || self == .resolved || self == .unavailableRecording
+        self == .missed || self == .resolved || self == .unavailableRecording || self == .pathDiffers
+    }
+}
+
+enum ReplayRuleScopeChoice: CaseIterable {
+    case thisEndpoint
+    case everywhere
+
+    var title: String {
+        switch self {
+        case .thisEndpoint: return "On This Endpoint"
+        case .everywhere: return "Everywhere"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .thisEndpoint: return "pin.fill"
+        case .everywhere: return "globe"
+        }
     }
 }
 
@@ -190,7 +212,7 @@ struct ReplayIgnoreCapsule: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: symbolName)
-            Text("Ignore")
+            Text(verbatim: "Ignore")
         }
         .font(.caption.weight(.bold))
         .foregroundStyle(.white)
@@ -221,7 +243,7 @@ struct ReplayCounterChip: View {
 
     var body: some View {
         Button(action: action) {
-            Label("\(count)", systemImage: symbolName)
+            Label(verbatim: "\(count)", systemImage: symbolName)
                 .font(.caption.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(isSelected ? Color.white : tint)

@@ -41,8 +41,8 @@ struct NetworkInteractionDetailView: View {
                     timingSection(content: viewModel.content)
                 }
             } else {
-                Section("Interaction") {
-                    Text("Unable to load details for this request.")
+                Section(verbatim: "Interaction") {
+                    Text(verbatim: "Unable to load details for this request.")
                         .foregroundColor(.secondary)
                 }
             }
@@ -52,7 +52,7 @@ struct NetworkInteractionDetailView: View {
                 tabPicker
             }
         }
-        .navigationBarTitle("Request Detail", displayMode: .inline)
+        .navigationBarTitle(verbatim: "Request Detail", displayMode: .inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if let interaction = viewModel.interaction {
@@ -79,13 +79,13 @@ struct NetworkInteractionDetailView: View {
             DiagnosticActivityView(activityItems: [item.url])
         }
         .alert(
-            "Share failed",
+            Text(verbatim: "Share failed"),
             isPresented: Binding(
                 get: { viewModel.shareErrorMessage != nil },
                 set: { if !$0 { viewModel.shareErrorMessage = nil } }
             ),
             actions: {
-                Button("OK", role: .cancel) {
+                Button(verbatim: "OK", role: .cancel) {
                     viewModel.shareErrorMessage = nil
                 }
             },
@@ -96,7 +96,7 @@ struct NetworkInteractionDetailView: View {
     }
     
     private var tabPicker: some View {
-        Picker("Section", selection: $viewModel.selectedTab) {
+        Picker(verbatim: "Section", selection: $viewModel.selectedTab) {
             ForEach(NetworkInteractionDetailTab.allCases) { tab in
                 Text(tab.rawValue).tag(tab)
             }
@@ -113,28 +113,28 @@ struct NetworkInteractionDetailView: View {
                 Button {
                     copyToPasteboard(curlCommand)
                 } label: {
-                    Label("Copy as cURL", systemImage: "terminal")
+                    Label(verbatim: "Copy as cURL", systemImage: "terminal")
                 }
             }
             Button {
                 copyToPasteboard(interaction.request.url)
             } label: {
-                Label("Copy URL", systemImage: "link")
+                Label(verbatim: "Copy URL", systemImage: "link")
             }
             Button {
                 viewModel.copyableResponseBody.map(copyToPasteboard)
             } label: {
-                Label("Copy Response Body", systemImage: "doc.on.doc")
+                Label(verbatim: "Copy Response Body", systemImage: "doc.on.doc")
             }
             .disabled(viewModel.copyableResponseBody == nil)
             Divider()
             Button(action: viewModel.shareRequestReport) {
-                Label("Share Request", systemImage: "square.and.arrow.up")
+                Label(verbatim: "Share Request", systemImage: "square.and.arrow.up")
             }
         } label: {
             Image(systemName: "ellipsis.circle")
         }
-        .accessibilityLabel("Request actions")
+        .accessibilityLabel(verbatim: "Request actions")
     }
     
     private func copyToPasteboard(_ text: String) {
@@ -189,7 +189,7 @@ struct NetworkInteractionDetailView: View {
     
     private func urlOverviewRow(urlString: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("URL")
+            Text(verbatim: "URL")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.secondary)
             DiagnosticReadableTextBlock(
@@ -208,7 +208,7 @@ struct NetworkInteractionDetailView: View {
         Section {
             if let content {
                 if content.timingRows.isEmpty {
-                    Text("No timing captured.")
+                    Text(verbatim: "No timing captured.")
                         .foregroundColor(.secondary)
                 } else {
                     ForEach(content.timingRows) { row in
@@ -251,7 +251,7 @@ struct NetworkInteractionDetailView: View {
             case .awaiting:
                 progressRow(message: "Waiting for response…")
             case .neverReceived:
-                Text("No response received before the session ended.")
+                Text(verbatim: "No response received before the session ended.")
                     .foregroundColor(.secondary)
             }
         }
@@ -281,7 +281,7 @@ struct NetworkInteractionDetailView: View {
     
     private func errorContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Error")
+            Text(verbatim: "Error")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.secondary)
             content()
@@ -357,11 +357,11 @@ struct NetworkInteractionDetailView: View {
                 .foregroundColor(.secondary)
 
             if decodedTokens.isEmpty {
-                Text("No decodable JWT token found.")
+                Text(verbatim: "No decodable JWT token found.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } else {
-                Text("Detected tokens: \(decodedTokens.count)")
+                Text(verbatim: "Detected tokens: \(decodedTokens.count)")
                     .font(.footnote)
                     .foregroundColor(.secondary)
 
@@ -403,13 +403,13 @@ struct NetworkInteractionDetailView: View {
             
             switch headers {
             case .empty:
-                Text("No headers")
+                Text(verbatim: "No headers")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             case .json(let document):
                 DiagnosticJSONPreviewBlock(document: document, sheetTitle: title)
             case .unavailable:
-                Text("Unable to display headers")
+                Text(verbatim: "Unable to display headers")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
@@ -431,7 +431,7 @@ struct NetworkInteractionDetailView: View {
             
             switch formattedBody {
             case .empty:
-                Text("No body")
+                Text(verbatim: "No body")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             case .json(let document):
@@ -461,7 +461,7 @@ private struct DecodedTokenPreviewSheet: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Detected Value") {
+                Section(verbatim: "Detected Value") {
                     DiagnosticReadableTextBlock(
                         text: token.rawToken,
                         kind: .plain,
@@ -471,7 +471,7 @@ private struct DecodedTokenPreviewSheet: View {
                     )
                 }
 
-                Section("Decoded Token") {
+                Section(verbatim: "Decoded Token") {
                     if let decodedTokenDocument = DiagnosticJSONDocument(jsonText: token.decodedJSON) {
                         DiagnosticJSONPreviewBlock(document: decodedTokenDocument, sheetTitle: "\(token.source) Decoded Token")
                     } else {
@@ -482,7 +482,7 @@ private struct DecodedTokenPreviewSheet: View {
             .navigationBarTitle(token.source, displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
+                    Button(verbatim: "Done") {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }

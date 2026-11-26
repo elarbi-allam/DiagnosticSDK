@@ -40,9 +40,9 @@ struct ReplayFieldPickerView: View {
                         }
                     } header: {
                         HStack(spacing: 16) {
-                            Label("Compared", systemImage: "eye")
+                            Label(verbatim: "Compared", systemImage: "eye")
                                 .foregroundStyle(.green)
-                            Label("Ignored", systemImage: "eye.slash")
+                            Label(verbatim: "Ignored", systemImage: "eye.slash")
                                 .foregroundStyle(.orange)
                         }
                         .font(.caption.weight(.semibold))
@@ -51,13 +51,13 @@ struct ReplayFieldPickerView: View {
                 }
             }
             .listStyle(InsetGroupedListStyle())
-            .searchable(text: $searchText, prompt: "Search or type a field")
+            .searchable(text: $searchText, prompt: Text(verbatim: "Search or type a field"))
             .textInputAutocapitalization(.never)
             .disableAutocorrection(true)
             .navigationBarTitle(section.title, displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button(verbatim: "Done") { dismiss() }
                 }
             }
         }
@@ -89,7 +89,7 @@ struct ReplayFieldPickerView: View {
                 }
                 Spacer(minLength: 8)
                 if occurrence.occurrenceCount > 1 {
-                    Text("×\(occurrence.occurrenceCount)")
+                    Text(verbatim: "×\(occurrence.occurrenceCount)")
                         .font(.caption2.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.tertiary)
@@ -103,8 +103,8 @@ struct ReplayFieldPickerView: View {
         .buttonStyle(.plain)
         .listRowBackground(isIgnored ? Color.orange.opacity(0.08) : nil)
         .accessibilityLabel(occurrence.fieldPattern)
-        .accessibilityValue(isIgnored ? "Ignored" : "Compared")
-        .accessibilityHint("Toggles whether replay compares this field")
+        .accessibilityValue(verbatim: isIgnored ? "Ignored" : "Compared")
+        .accessibilityHint(verbatim: "Toggles whether replay compares this field")
     }
 }
 
@@ -122,7 +122,7 @@ private struct ReplayManualFieldRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(fieldPattern)
                         .font(.footnote.monospaced().weight(.semibold))
-                    Text("Not in the recordings")
+                    Text(verbatim: "Not in the recordings")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -132,7 +132,7 @@ private struct ReplayManualFieldRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Ignore \(fieldPattern) everywhere")
+        .accessibilityLabel(verbatim: "Ignore \(fieldPattern) everywhere")
     }
 }
 
@@ -144,7 +144,7 @@ private struct ReplayFieldPickerEmptyHint: View {
             Image(systemName: section.symbolName)
                 .font(.title3)
                 .foregroundStyle(.tertiary)
-            Text("No \(section.title.lowercased()) fields recorded. Type a name to ignore it.")
+            Text(verbatim: "No \(section.title.lowercased()) fields recorded. Type a name to ignore it.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -7,56 +7,56 @@ struct DiagnosticRootTabView: View {
         TabView {
             NavigationView {
                 LiveSessionView()
-                    .navigationBarTitle("Diagnostic", displayMode: .inline)
+                    .navigationBarTitle(verbatim: "Diagnostic", displayMode: .inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button {
                                 dismiss()
                             } label: {
-                                Text("Fermer").bold()
+                                Text(verbatim: "Fermer").bold()
                             }
                         }
                     }
             }
             .navigationViewStyle(StackNavigationViewStyle())
             .tabItem {
-                Label("Live", systemImage: "waveform.path.ecg")
+                Label(verbatim: "Live", systemImage: "waveform.path.ecg")
             }
             
             NavigationView {
                 SessionHistoryView()
-                    .navigationBarTitle("Diagnostic", displayMode: .inline)
+                    .navigationBarTitle(verbatim: "Diagnostic", displayMode: .inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button {
                                 dismiss()
                             } label: {
-                                Text("Fermer").bold()
+                                Text(verbatim: "Fermer").bold()
                             }
                         }
                     }
             }
             .navigationViewStyle(StackNavigationViewStyle())
             .tabItem {
-                Label("History", systemImage: "clock.arrow.circlepath")
+                Label(verbatim: "History", systemImage: "clock.arrow.circlepath")
             }
 
             NavigationView {
                 ReplayConfigurationView()
-                    .navigationBarTitle("Diagnostic", displayMode: .inline)
+                    .navigationBarTitle(verbatim: "Diagnostic", displayMode: .inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button {
                                 dismiss()
                             } label: {
-                                Text("Fermer").bold()
+                                Text(verbatim: "Fermer").bold()
                             }
                         }
                     }
             }
             .navigationViewStyle(StackNavigationViewStyle())
             .tabItem {
-                Label("Replay", systemImage: "play.rectangle.on.rectangle")
+                Label(verbatim: "Replay", systemImage: "play.rectangle.on.rectangle")
             }
         }
         .onAppear {

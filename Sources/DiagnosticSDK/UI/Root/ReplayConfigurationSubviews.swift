@@ -22,13 +22,13 @@ struct ReplaySessionStatusSection: View {
                         .truncationMode(.middle)
                     ProgressView(value: Double(servedRecordCount), total: Double(max(replayableRecordCount, 1)))
                         .tint(.purple)
-                        .accessibilityLabel("\(servedRecordCount) of \(replayableRecordCount) recordings served")
+                        .accessibilityLabel(verbatim: "\(servedRecordCount) of \(replayableRecordCount) recordings served")
                 }
 
-                Toggle("", isOn: Binding(get: { true }, set: { isOn in if !isOn { onStop() } }))
-                    .labelsHidden()
-                    .tint(.purple)
-                    .accessibilityLabel("Replay")
+                Button(verbatim: "Stop", action: onStop)
+                    .font(.subheadline.weight(.bold))
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(verbatim: "Stop replay")
             }
             .padding(.vertical, 6)
         }
@@ -39,14 +39,14 @@ struct ReplayLockedRuleRow: View {
     var body: some View {
         HStack(spacing: 12) {
             ReplayRuleIcon(symbolName: "signpost.right", tint: .gray)
-            Text("Method + path")
+            Text(verbatim: "Method + path")
                 .font(.body.weight(.semibold))
             Spacer()
             Image(systemName: "lock.fill")
                 .foregroundStyle(.tertiary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Method and path are always compared")
+        .accessibilityLabel(verbatim: "Method and path are always compared")
     }
 }
 
@@ -64,19 +64,16 @@ struct ReplaySectionRuleRow: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(sectionRule.isCompared ? .primary : .secondary)
                 Spacer()
-                Toggle("", isOn: Binding(get: { sectionRule.isCompared }, set: onToggle))
+                Toggle(verbatim: "", isOn: Binding(get: { sectionRule.isCompared }, set: onToggle))
                     .labelsHidden()
-                    .accessibilityLabel("Compare \(sectionRule.section.title)")
+                    .accessibilityLabel(verbatim: "Compare \(sectionRule.section.title)")
             }
 
             if sectionRule.isCompared {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         Button(action: onAddIgnoredField) {
-                            HStack(spacing: 3) {
-                                Image(systemName: "plus")
-                                Image(systemName: "eye.slash")
-                            }
+                            Label(verbatim: "Ignore a field", systemImage: "plus")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(sectionRule.section.tint)
                             .padding(.horizontal, 10)
@@ -84,7 +81,7 @@ struct ReplaySectionRuleRow: View {
                             .background(sectionRule.section.tint.opacity(0.14), in: Capsule())
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("Choose \(sectionRule.section.title) fields to ignore")
+                        .accessibilityLabel(verbatim: "Choose \(sectionRule.section.title) fields to ignore")
 
                         ForEach(sectionRule.ignoredFields, id: \.self) { ignoredField in
                             ReplayIgnoredFieldChip(ignoredField: ignoredField) {
@@ -136,7 +133,7 @@ private struct ReplayIgnoredFieldChip: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Compare \(ignoredField.fieldPattern) again")
+            .accessibilityLabel(verbatim: "Compare \(ignoredField.fieldPattern) again")
         }
         .padding(.leading, 10)
         .padding(.trailing, 6)
@@ -144,10 +141,10 @@ private struct ReplayIgnoredFieldChip: View {
         .background(Color(.tertiarySystemFill), in: Capsule())
         .contextMenu {
             if case .endpoint(let endpoint) = ignoredField.scope {
-                Label("\(endpoint.method) \(endpoint.path)", systemImage: ignoredField.scope.symbolName)
+                Label(verbatim: "\(endpoint.method) \(endpoint.path)", systemImage: ignoredField.scope.symbolName)
             }
             Button(action: onRemove) {
-                Label("Compare again", systemImage: "eye")
+                Label(verbatim: "Compare again", systemImage: "eye")
             }
         }
     }
@@ -168,7 +165,7 @@ struct ReplayRecordRow: View {
                                 Image(systemName: "equal.circle.fill")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .accessibilityLabel("Matches like the previous recording")
+                                    .accessibilityLabel(verbatim: "Matches like the previous recording")
                             }
                             Text(record.displayName)
                                 .font(.body.weight(.semibold))
@@ -200,9 +197,9 @@ struct ReplayRecordRow: View {
             .buttonStyle(.plain)
 
             if record.state.unavailability == nil {
-                Toggle("", isOn: Binding(get: { record.isEnabled }, set: onToggle))
+                Toggle(verbatim: "", isOn: Binding(get: { record.isEnabled }, set: onToggle))
                     .labelsHidden()
-                    .accessibilityLabel("Include in replay")
+                    .accessibilityLabel(verbatim: "Include in replay")
             }
         }
         .padding(.vertical, 4)
@@ -221,7 +218,7 @@ private struct ReplayRecordStateBadge: View {
                 VStack(alignment: .trailing, spacing: 4) {
                     HStack(spacing: 4) {
                         Image(systemName: state.symbolName)
-                        Text("\(count)")
+                        Text(verbatim: "\(count)")
                     }
                     .font(.caption.weight(.bold))
                     .monospacedDigit()
@@ -267,13 +264,13 @@ struct ReplayEndpointRuleGroupsRow: View {
                         Spacer(minLength: 6)
                         HStack(spacing: 6) {
                             if endpointRuleGroup.hasCustomBase {
-                                Image(systemName: "link.circle")
-                                    .accessibilityLabel("Custom base URL")
+                                Image(systemName: "signpost.right")
+                                    .accessibilityLabel(verbatim: "Compares only the end of the path")
                             }
                             if endpointRuleGroup.ignoredFieldCount > 0 {
                                 HStack(spacing: 3) {
                                     Image(systemName: ReplayFieldRuleState.ignoredAtEndpoint.symbolName)
-                                    Text("\(endpointRuleGroup.ignoredFieldCount)")
+                                    Text(verbatim: "\(endpointRuleGroup.ignoredFieldCount)")
                                 }
                             }
                         }
@@ -284,15 +281,15 @@ struct ReplayEndpointRuleGroupsRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(endpointRuleGroup.endpoint.method) \(endpointRuleGroup.endpoint.path), \(endpointRuleGroup.ignoredFieldCount) fields ignored")
+                .accessibilityLabel(verbatim: "\(endpointRuleGroup.endpoint.method) \(endpointRuleGroup.endpoint.path), \(endpointRuleGroup.ignoredFieldCount) fields ignored")
             }
         } label: {
             HStack(spacing: 12) {
                 ReplayRuleIcon(symbolName: ReplayFieldRuleState.ignoredAtEndpoint.symbolName, tint: .orange)
-                Text("Endpoint rules")
+                Text(verbatim: "Endpoint rules")
                     .font(.body.weight(.semibold))
                 Spacer()
-                Text("\(endpointRuleGroups.count)")
+                Text(verbatim: "\(endpointRuleGroups.count)")
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

@@ -50,14 +50,14 @@ private struct TraceFiltersMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Status", selection: $filters.status) {
+            Picker(verbatim: "Status", selection: $filters.status) {
                 ForEach(TraceHTTPStatusFilter.allCases) { statusFilter in
                     Text(statusFilter.title).tag(statusFilter)
                 }
             }
             .pickerStyle(.menu)
 
-            Picker("Method", selection: $filters.method) {
+            Picker(verbatim: "Method", selection: $filters.method) {
                 ForEach(TraceHTTPMethodFilter.allCases) { methodFilter in
                     Text(methodFilter.title).tag(methodFilter)
                 }
@@ -65,8 +65,8 @@ private struct TraceFiltersMenu: View {
             .pickerStyle(.menu)
 
             if !availableHosts.isEmpty {
-                Picker("Host", selection: $filters.host) {
-                    Text("All hosts").tag(String?.none)
+                Picker(verbatim: "Host", selection: $filters.host) {
+                    Text(verbatim: "All hosts").tag(String?.none)
                     ForEach(availableHosts, id: \.self) { host in
                         Text(host).tag(String?.some(host))
                     }
@@ -78,7 +78,7 @@ private struct TraceFiltersMenu: View {
                 Button(role: .destructive) {
                     filters = TraceListFilters()
                 } label: {
-                    Label("Reset Filters", systemImage: "xmark.circle")
+                    Label(verbatim: "Reset Filters", systemImage: "xmark.circle")
                 }
             }
         } label: {
@@ -89,7 +89,7 @@ private struct TraceFiltersMenu: View {
                 .foregroundColor(.accentColor)
                 .overlay(alignment: .topTrailing) {
                     if filters.hasActiveFilters {
-                        Text("\(filters.activeFilterCount)")
+                        Text(verbatim: "\(filters.activeFilterCount)")
                             .font(.caption2.weight(.bold))
                             .monospacedDigit()
                             .foregroundColor(.white)
@@ -101,7 +101,7 @@ private struct TraceFiltersMenu: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(filters.hasActiveFilters ? "Filters, \(filters.activeFilterCount) active" : "Filters")
+        .accessibilityLabel(verbatim: filters.hasActiveFilters ? "Filters, \(filters.activeFilterCount) active" : "Filters")
     }
 }
 
@@ -110,7 +110,7 @@ private struct TraceSearchPrefixSuggestions: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("Search in")
+            Text(verbatim: "Search in")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ForEach([TraceSearchScope.body, .headers], id: \.self) { scope in
@@ -182,7 +182,7 @@ private struct TraceRemovableFilterChip: View {
             .background(tint.opacity(0.14), in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Remove filter \(title)")
+        .accessibilityLabel(verbatim: "Remove filter \(title)")
     }
 }
 
@@ -195,9 +195,9 @@ struct TraceNoMatchingRequestsSection: View {
                 Image(systemName: "magnifyingglass")
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(.tertiary)
-                Text("No requests match")
+                Text(verbatim: "No requests match")
                     .font(.subheadline.weight(.semibold))
-                Button("Reset Search and Filters", action: onReset)
+                Button(verbatim: "Reset Search and Filters", action: onReset)
                     .font(.subheadline.weight(.semibold))
             }
             .frame(maxWidth: .infinity)

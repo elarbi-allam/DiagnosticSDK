@@ -44,7 +44,7 @@ struct SessionHistoryView: View {
             Button {
                 isImportPickerPresented = true
             } label: {
-                Label("Import trace", systemImage: "square.and.arrow.down")
+                Label(verbatim: "Import trace", systemImage: "square.and.arrow.down")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
             }
@@ -71,29 +71,29 @@ struct SessionHistoryView: View {
             DiagnosticActivityView(activityItems: [item.url])
         }
         .confirmationDialog(
-            "Choose export type",
+            Text(verbatim: "Choose export type"),
             isPresented: $isExportOptionsPresented,
             titleVisibility: .visible
         ) {
-            Button("Export") {
+            Button(verbatim: "Export") {
                 guard let target = exportTargetFile else { return }
                 viewModel.prepareShare(for: target)
                 exportTargetFile = nil
             }
-            Button("Safe Export") {
+            Button(verbatim: "Safe Export") {
                 isSafeExportDialogPresented = true
             }
-            Button("Readable Report (Text)") {
+            Button(verbatim: "Readable Report (Text)") {
                 guard let target = exportTargetFile else { return }
                 viewModel.prepareReadableReportShare(for: target, format: .plainText)
                 exportTargetFile = nil
             }
-            Button("Readable Report (HTML)") {
+            Button(verbatim: "Readable Report (HTML)") {
                 guard let target = exportTargetFile else { return }
                 viewModel.prepareReadableReportShare(for: target, format: .html)
                 exportTargetFile = nil
             }
-            Button("Cancel", role: .cancel) {
+            Button(verbatim: "Cancel", role: .cancel) {
                 exportTargetFile = nil
             }
         }
@@ -135,26 +135,26 @@ struct SessionHistoryView: View {
             .frame(width: 0, height: 0)
         )
         .alert(
-            "Clear all traces?",
+            Text(verbatim: "Clear all traces?"),
             isPresented: $isClearAllConfirmationPresented,
             actions: {
-                Button("Delete All", role: .destructive) {
+                Button(verbatim: "Delete All", role: .destructive) {
                     viewModel.clearAllFiles()
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(verbatim: "Cancel", role: .cancel) {}
             },
             message: {
-                Text("This action will permanently remove all exported and imported trace files.")
+                Text(verbatim: "This action will permanently remove all exported and imported trace files.")
             }
         )
         .alert(
-            "Import failed",
+            Text(verbatim: "Import failed"),
             isPresented: Binding(
                 get: { viewModel.importErrorMessage != nil },
                 set: { if !$0 { viewModel.importErrorMessage = nil } }
             ),
             actions: {
-                Button("OK", role: .cancel) {
+                Button(verbatim: "OK", role: .cancel) {
                     viewModel.importErrorMessage = nil
                 }
             },
@@ -163,13 +163,13 @@ struct SessionHistoryView: View {
             }
         )
         .alert(
-            "Delete failed",
+            Text(verbatim: "Delete failed"),
             isPresented: Binding(
                 get: { viewModel.deleteErrorMessage != nil },
                 set: { if !$0 { viewModel.deleteErrorMessage = nil } }
             ),
             actions: {
-                Button("OK", role: .cancel) {
+                Button(verbatim: "OK", role: .cancel) {
                     viewModel.deleteErrorMessage = nil
                 }
             },
@@ -178,13 +178,13 @@ struct SessionHistoryView: View {
             }
         )
         .alert(
-            "Export failed",
+            Text(verbatim: "Export failed"),
             isPresented: Binding(
                 get: { viewModel.exportErrorMessage != nil },
                 set: { if !$0 { viewModel.exportErrorMessage = nil } }
             ),
             actions: {
-                Button("OK", role: .cancel) {
+                Button(verbatim: "OK", role: .cancel) {
                     viewModel.exportErrorMessage = nil
                 }
             },
@@ -193,13 +193,13 @@ struct SessionHistoryView: View {
             }
         )
         .alert(
-            "Replay activation failed",
+            Text(verbatim: "Replay activation failed"),
             isPresented: Binding(
                 get: { viewModel.replayErrorMessage != nil },
                 set: { if !$0 { viewModel.replayErrorMessage = nil } }
             ),
             actions: {
-                Button("OK", role: .cancel) {
+                Button(verbatim: "OK", role: .cancel) {
                     viewModel.replayErrorMessage = nil
                 }
             },
@@ -239,7 +239,7 @@ struct SessionHistoryView: View {
             
             if viewModel.visibleFiles.isEmpty {
                 Section {
-                    Text("No trace matches current filter.")
+                    Text(verbatim: "No trace matches current filter.")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
@@ -266,7 +266,7 @@ struct SessionHistoryView: View {
                 exportTargetFile = file
                 isExportOptionsPresented = true
             } label: {
-                Label("Share", systemImage: "square.and.arrow.up")
+                Label(verbatim: "Share", systemImage: "square.and.arrow.up")
             }
             .tint(.accentColor)
 
@@ -276,7 +276,7 @@ struct SessionHistoryView: View {
             Button(role: .destructive) {
                 viewModel.delete(file: file)
             } label: {
-                Label("Delete", systemImage: "trash")
+                Label(verbatim: "Delete", systemImage: "trash")
             }
         }
     }
@@ -287,21 +287,21 @@ struct SessionHistoryView: View {
             Button {
                 viewModel.stopReplay()
             } label: {
-                Label("Stop", systemImage: "stop.fill")
+                Label(verbatim: "Stop", systemImage: "stop.fill")
             }
             .tint(.red)
         } else {
             Button {
                 viewModel.activateReplay(for: file)
             } label: {
-                Label("Replay", systemImage: "play.fill")
+                Label(verbatim: "Replay", systemImage: "play.fill")
             }
             .tint(.purple)
         }
     }
 
     private var clearAllButton: some View {
-        Button("Clear All", role: .destructive) {
+        Button(verbatim: "Clear All", role: .destructive) {
             isClearAllConfirmationPresented = true
         }
         .disabled(viewModel.files.isEmpty)
@@ -309,7 +309,7 @@ struct SessionHistoryView: View {
     
     private var historyFilterBar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Source")
+            Text(verbatim: "Source")
                 .font(.caption.weight(.semibold))
                 .foregroundColor(.secondary)
             
@@ -354,7 +354,7 @@ private struct ReplayLivePill: View {
             Circle()
                 .fill(Color.white)
                 .frame(width: 5, height: 5)
-            Text("REPLAY")
+            Text(verbatim: "REPLAY")
                 .font(.caption2.weight(.black))
                 .foregroundColor(.white)
                 .tracking(0.2)
@@ -379,10 +379,10 @@ private struct ReplayActiveBannerSection: View {
         Section {
             HStack(spacing: 12) {
                 ReplayLivePill()
-                Text("Replay mode is active")
+                Text(verbatim: "Replay mode is active")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Button("Stop", action: onStop)
+                Button(verbatim: "Stop", action: onStop)
                     .font(.subheadline.weight(.bold))
             }
             .padding(.vertical, 4)
@@ -411,7 +411,7 @@ private struct SessionHistoryRow: View {
             if let summary = file.summary {
                 SessionHistorySummaryLine(summary: summary)
             } else {
-                Text(file.source == .imported ? "Imported trace file" : "Recorded session trace")
+                Text(verbatim: file.source == .imported ? "Imported trace file" : "Recorded session trace")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -420,13 +420,13 @@ private struct SessionHistoryRow: View {
                 Text(
                     file.recordingDate.formatted(date: .abbreviated, time: .standard)
                 )
-                Text("·")
+                Text(verbatim: "·")
                     .foregroundColor(.secondary)
                 Text(file.formattedByteCount)
                 if let appVersion = file.summary?.appVersion {
-                    Text("·")
+                    Text(verbatim: "·")
                         .foregroundColor(.secondary)
-                    Text("v\(appVersion)")
+                    Text(verbatim: "v\(appVersion)")
                 }
             }
             .font(.caption)
@@ -455,13 +455,13 @@ private struct SessionHistorySummaryLine: View {
             Text(SessionReportCountFormatting.text(count: summary.requestCount, noun: "request"))
                 .foregroundColor(.primary)
             if summary.failedRequestCount > 0 {
-                Text("·")
+                Text(verbatim: "·")
                 Label(SessionReportCountFormatting.text(count: summary.failedRequestCount, noun: "error"), systemImage: "exclamationmark.circle.fill")
                     .labelStyle(SessionHistoryCompactLabelStyle())
                     .foregroundColor(.red)
             }
             if summary.durationSeconds > 0, let formattedDuration = Self.durationFormatter.string(from: TimeInterval(summary.durationSeconds)) {
-                Text("·")
+                Text(verbatim: "·")
                 Text(formattedDuration)
             }
         }
@@ -495,7 +495,7 @@ private struct ReplaySelectedSessionIndicator: View {
                 .fill(replayRed)
                 .frame(width: 8, height: 8)
         }
-        .accessibilityLabel("Replay session selected")
+        .accessibilityLabel(verbatim: "Replay session selected")
     }
 }
 
@@ -503,7 +503,7 @@ private struct SourceBadge: View {
     let source: DiagnosticTraceSource
     
     var body: some View {
-        Text(source == .imported ? "IMPORT" : "SESSION")
+        Text(verbatim: source == .imported ? "IMPORT" : "SESSION")
             .font(.caption2.weight(.bold))
             .foregroundColor(color)
             .padding(.horizontal, 7)

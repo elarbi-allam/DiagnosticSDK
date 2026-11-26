@@ -53,7 +53,7 @@ struct DiagnosticViewFullButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Text("View full")
+                Text(verbatim: "View full")
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
             }
             .font(.subheadline.weight(.semibold))

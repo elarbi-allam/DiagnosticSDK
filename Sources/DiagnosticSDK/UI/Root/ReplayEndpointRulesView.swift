@@ -21,17 +21,13 @@ struct ReplayEndpointRulesView: View {
                     ReplayFieldRuleLegend()
                 }
 
-                if let baseURL = viewModel.baseURL {
-                    ReplayBaseURLSection(
-                        baseURL: baseURL,
-                        route: viewModel.route,
-                        hasCustomBaseURL: viewModel.hasCustomBaseURL,
-                        error: viewModel.baseURLError,
-                        onApply: { typedText in
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { viewModel.applyBaseURL(typedText) }
-                        },
-                        onReset: {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { viewModel.resetBaseURL() }
+                if let recordedPath = viewModel.recordedPath {
+                    ReplayComparedPathSection(
+                        recordedPath: recordedPath,
+                        method: viewModel.endpoint.method,
+                        onCompareFromSegment: { segmentIndex in
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { viewModel.compareFromSegment(at: segmentIndex) }
                         }
                     )
                 }
@@ -58,19 +54,19 @@ struct ReplayEndpointRulesView: View {
                 }
             }
             .listStyle(InsetGroupedListStyle())
-            .navigationBarTitle("Matching", displayMode: .inline)
+            .navigationBarTitle(verbatim: "Endpoint rules", displayMode: .inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { dismiss() }
-                }
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(verbatim: "Done") { dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarLeading) {
                     if let recordedInteraction = viewModel.recordedInteraction {
                         NavigationLink {
                             NetworkInteractionDetailView(archivedInteraction: recordedInteraction)
                         } label: {
                             Image(systemName: "doc.text.magnifyingglass")
                         }
-                        .accessibilityLabel("Open recorded request details")
+                        .accessibilityLabel(verbatim: "Open recorded request details")
                     }
                 }
             }
@@ -88,10 +84,10 @@ private struct ReplayEndpointRulesHeader: View {
         VStack(alignment: .leading, spacing: 10) {
             ReplayEndpointHeader(endpoint: endpoint)
             if endpointIgnoredFieldCount > 0 {
-                Label("\(endpointIgnoredFieldCount)", systemImage: ReplayRuleScope.endpoint(endpoint).symbolName)
+                Label(verbatim: "\(endpointIgnoredFieldCount)", systemImage: ReplayRuleScope.endpoint(endpoint).symbolName)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.orange)
-                    .accessibilityLabel("\(endpointIgnoredFieldCount) fields ignored on this endpoint only")
+                    .accessibilityLabel(verbatim: "\(endpointIgnoredFieldCount) fields ignored on this endpoint only")
             }
         }
         .padding(.vertical, 4)
@@ -171,14 +167,18 @@ private struct ReplayEndpointFieldRuleRow: View {
                         .font(.footnote.monospaced().weight(.semibold))
                         .strikethrough(fieldRule.state != .compared)
                         .foregroundStyle(fieldRule.state == .compared ? .primary : .secondary)
-                    if let sampleValue = fieldRule.sampleValue, !sampleValue.isEmpty {
+                    if fieldRule.state == .ignoredEverywhere {
+                        Text(verbatim: "Ignored everywhere · change it in Match on")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if let sampleValue = fieldRule.sampleValue, !sampleValue.isEmpty {
                         Text(sampleValue)
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     } else if fieldRule.sampleValue == nil {
-                        Text("Not in this recording")
+                        Text(verbatim: "Not in this recording")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
@@ -195,7 +195,7 @@ private struct ReplayEndpointFieldRuleRow: View {
         .listRowBackground(fieldRule.state == .ignoredAtEndpoint ? Color.orange.opacity(0.08) : nil)
         .accessibilityLabel(fieldTitle)
         .accessibilityValue(fieldRule.state.legendTitle)
-        .accessibilityHint(fieldRule.state == .ignoredEverywhere ? "Ignored by a general rule" : "Toggles ignoring this field on this endpoint")
+        .accessibilityHint(verbatim: fieldRule.state == .ignoredEverywhere ? "Ignored by a general rule" : "Toggles ignoring this field on this endpoint")
     }
 
     private var fieldTitle: String {
@@ -208,15 +208,19 @@ private struct ReplayManualEndpointFieldRow: View {
     let ignorableFieldPattern: String?
     let onIgnore: (String) -> Void
 
+    @FocusState private var isTyping: Bool
+
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "plus.circle.fill")
-                .foregroundStyle(.tertiary)
-            TextField("Field to ignore here", text: $typedFieldName)
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+            TextField(verbatim: "Add a field to ignore here", text: $typedFieldName)
                 .font(.footnote.monospaced())
                 .textInputAutocapitalization(.never)
                 .disableAutocorrection(true)
                 .submitLabel(.done)
+                .focused($isTyping)
                 .onSubmit {
                     if let ignorableFieldPattern { onIgnore(ignorableFieldPattern) }
                 }
@@ -227,87 +231,79 @@ private struct ReplayManualEndpointFieldRow: View {
                     ReplayIgnoreCapsule(symbolName: ReplayFieldRuleState.ignoredAtEndpoint.symbolName)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Ignore \(ignorableFieldPattern) on this endpoint")
+                .accessibilityLabel(verbatim: "Ignore \(ignorableFieldPattern) on this endpoint")
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { isTyping = true }
     }
 }
 
-private struct ReplayBaseURLSection: View {
-    let baseURL: ReplayBaseURL
-    let route: String
-    let hasCustomBaseURL: Bool
-    let error: ReplayBaseURLError?
-    let onApply: (String) -> Void
-    let onReset: () -> Void
-
-    @State private var typedBaseURL = ""
-    @FocusState private var isEditing: Bool
+private struct ReplayComparedPathSection: View {
+    let recordedPath: ReplayRecordedPath
+    let method: String
+    let onCompareFromSegment: (Int) -> Void
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    TextField("Base URL", text: $typedBaseURL)
-                        .font(.footnote.monospaced())
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                        .submitLabel(.done)
-                        .focused($isEditing)
-                        .onSubmit { onApply(typedBaseURL) }
-                    if hasCustomBaseURL {
-                        Button(action: onReset) {
-                            Image(systemName: "arrow.uturn.backward.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: recordedPath.serverURL)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(recordedPath.segments.indices, id: \.self) { segmentIndex in
+                            segmentChip(at: segmentIndex)
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Use the server as base URL")
                     }
+                    .padding(.vertical, 2)
                 }
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     Image(systemName: "arrow.turn.down.right")
                         .foregroundStyle(.tertiary)
-                    Text(route)
+                    Text(verbatim: recordedPath.route)
                         .font(.footnote.monospaced().weight(.semibold))
                         .lineLimit(2)
                         .truncationMode(.middle)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Compared route \(route)")
-                if let error {
-                    Label(error.message, systemImage: "exclamationmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
+                .accessibilityLabel(verbatim: "Compared route \(recordedPath.route)")
             }
             .padding(.vertical, 4)
         } header: {
-            HStack(spacing: 6) {
-                Image(systemName: "link.circle")
-                Text("Base URL")
-            }
-            .textCase(nil)
+            Label(verbatim: "Compare path from", systemImage: "signpost.right")
+                .textCase(nil)
         } footer: {
-            Text(hasCustomBaseURL
-                 ? "Any request ending with this route is compared to this recording."
-                 : "Type a longer base, like the server plus a folder, to compare only what follows it.")
-        }
-        .onAppear { typedBaseURL = baseURL.displayText }
-        .onChange(of: baseURL) { newBaseURL in
-            if !isEditing { typedBaseURL = newBaseURL.displayText }
+            Text(verbatim: recordedPath.isComparedFromStart
+                 ? "Tap a segment to ignore everything before it, like a version or an environment prefix."
+                 : "Any \(method) request whose path ends with \(recordedPath.route) uses this recording.")
         }
     }
-}
 
-private extension ReplayBaseURLError {
-    var message: String {
-        switch self {
-        case .notAURL: return "Not a valid URL"
-        case .otherServer: return "Use the recorded server"
-        case .notAPrefixOfThePath: return "Must be the start of the recorded path"
-        case .leavesNoRoute: return "Leave at least one path segment"
+    private func segmentChip(at segmentIndex: Int) -> some View {
+        let isCompared = segmentIndex >= recordedPath.comparedSegmentStartIndex
+        let isComparisonStart = segmentIndex == recordedPath.comparedSegmentStartIndex
+        return Button {
+            onCompareFromSegment(segmentIndex)
+        } label: {
+            HStack(spacing: 4) {
+                if isComparisonStart {
+                    Image(systemName: "arrowtriangle.right.fill")
+                        .font(.system(size: 8))
+                }
+                Text(verbatim: "/" + recordedPath.segments[segmentIndex])
+                    .strikethrough(!isCompared)
+            }
+            .font(.footnote.monospaced().weight(.semibold))
+            .foregroundStyle(isCompared ? Color.accentColor : Color.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(isCompared ? Color.accentColor.opacity(0.14) : Color(.tertiarySystemFill), in: Capsule())
         }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(verbatim: "Compare from /\(recordedPath.segments[segmentIndex])")
+        .accessibilityAddTraits(isComparisonStart ? .isSelected : [])
     }
 }
