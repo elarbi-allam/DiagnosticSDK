@@ -16,77 +16,36 @@ struct CopiedToastView: View {
     }
 }
 
-struct CopyToastModifier: ViewModifier {
-    let copiedText: String
-    let accessibilityLabel: String
-    
-    @State private var showCopied = false
-    
-    func body(content: Content) -> some View {
-        ZStack(alignment: .topTrailing) {
-            content
-            
-            Button {
-                UIPasteboard.general.string = copiedText
-                withAnimation { showCopied = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-                    withAnimation { showCopied = false }
-                }
-            } label: {
-                Image(systemName: "doc.on.doc")
-                    .imageScale(.medium)
-                    .foregroundColor(.accentColor)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(accessibilityLabel)
-            .padding(12)
-            
-            if showCopied {
-                VStack {
-                    CopiedToastView()
-                    Spacer()
-                }
-                .padding(.top, 8)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
-            }
-        }
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: showCopied)
-    }
-}
-
 struct FullScreenSheetActionsModifier: ViewModifier {
     let copiedText: String
     let copyAccessibilityLabel: String
     let onDone: () -> Void
 
-    @State private var isCopiedToastVisible = false
-
     func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .top) {
-                if isCopiedToastVisible {
-                    CopiedToastView()
-                        .padding(.top, 8)
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                }
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                copyItem.sharedBackgroundVisibility(.hidden)
+                doneItem
             }
-            .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isCopiedToastVisible)
-            .toolbar {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    Button {
-                        UIPasteboard.general.string = copiedText
-                        isCopiedToastVisible = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-                            isCopiedToastVisible = false
-                        }
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                    }
-                    .accessibilityLabel(verbatim: copyAccessibilityLabel)
-                    Button(verbatim: "Done", action: onDone)
-                        .font(.body.weight(.semibold))
-                }
+        } else {
+            content.toolbar {
+                copyItem
+                doneItem
             }
+        }
+    }
+
+    private var copyItem: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            DiagnosticCopyButton(text: copiedText)
+                .accessibilityLabel(verbatim: copyAccessibilityLabel)
+        }
+    }
+
+    private var doneItem: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarTrailing) {
+            Button(verbatim: "Done", action: onDone)
+                .font(.body.weight(.semibold))
+        }
     }
 }
-

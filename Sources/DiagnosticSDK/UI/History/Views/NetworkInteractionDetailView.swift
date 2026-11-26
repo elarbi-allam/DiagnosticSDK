@@ -147,34 +147,18 @@ struct NetworkInteractionDetailView: View {
     
     private func overviewSection(_ interaction: NetworkInteraction) -> some View {
         Section {
-            detailRow(
-                title: "Screen",
-                value: interaction.screenName ?? "Background",
-                titleStyle: .overview,
-                valueStyle: .overview
+            NetworkInteractionSummaryHeader(
+                method: interaction.request.method,
+                responseAvailability: viewModel.responseAvailability(of: interaction),
+                status: interaction.response?.status,
+                statusReasonPhrase: viewModel.statusReasonPhrase(of: interaction),
+                durationMs: interaction.durationMs,
+                responseSize: viewModel.displayedResponseSize(of: interaction)
             )
             urlOverviewRow(urlString: interaction.request.url)
             detailRow(
-                title: "Method",
-                value: interaction.request.method.uppercased(),
-                titleStyle: .overview,
-                valueStyle: .overview
-            )
-            detailRow(
-                title: "Status",
-                value: viewModel.displayedStatus(of: interaction),
-                titleStyle: .overview,
-                valueStyle: .overview
-            )
-            detailRow(
-                title: "Duration",
-                value: interaction.durationMs.map { "\($0) ms" } ?? TraceValuePlaceholder.unavailable,
-                titleStyle: .overview,
-                valueStyle: .overview
-            )
-            detailRow(
-                title: "Size",
-                value: viewModel.displayedResponseSize(of: interaction),
+                title: "Screen",
+                value: interaction.screenName ?? "Background",
                 titleStyle: .overview,
                 valueStyle: .overview
             )
@@ -189,16 +173,18 @@ struct NetworkInteractionDetailView: View {
     
     private func urlOverviewRow(urlString: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "URL")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
-            DiagnosticReadableTextBlock(
-                text: urlString,
-                kind: .url,
-                sheetTitle: "URL",
-                maxCharactersBeforeFull: 500,
-                previewLineLimit: 8
-            )
+            if let requestURLParts = viewModel.requestURLParts {
+                RequestURLBlock(parts: requestURLParts, onCopy: copyToPasteboard)
+            } else {
+                DiagnosticContentHeader(title: "URL", copiedText: urlString)
+                DiagnosticReadableTextBlock(
+                    text: urlString,
+                    kind: .url,
+                    sheetTitle: "URL",
+                    maxCharactersBeforeFull: 500,
+                    previewLineLimit: 8
+                )
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
@@ -263,11 +249,11 @@ struct NetworkInteractionDetailView: View {
         case .empty:
             detailRow(title: "Error", value: "None", titleStyle: .sectionLabel, valueStyle: .standard)
         case .json(let document):
-            errorContainer {
+            errorContainer(copiedText: document.prettyJSON) {
                 DiagnosticJSONPreviewBlock(document: document, sheetTitle: "Error")
             }
         case .plain(let errorText), .notCaptured(let errorText):
-            errorContainer {
+            errorContainer(copiedText: errorText) {
                 DiagnosticReadableTextBlock(
                     text: errorText,
                     kind: .plain,
@@ -279,11 +265,9 @@ struct NetworkInteractionDetailView: View {
         }
     }
     
-    private func errorContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func errorContainer<Content: View>(copiedText: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "Error")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
+            DiagnosticContentHeader(title: "Error", copiedText: copiedText)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -397,9 +381,7 @@ struct NetworkInteractionDetailView: View {
     
     private func headersBlock(title: String, headers: FormattedHTTPHeaders) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
+            DiagnosticContentHeader(title: title, copiedText: headers.copyableText)
             
             switch headers {
             case .empty:
@@ -419,9 +401,7 @@ struct NetworkInteractionDetailView: View {
     
     private func bodyBlock(title: String, formattedBody: FormattedHTTPBody, notice: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
+            DiagnosticContentHeader(title: title, copiedText: formattedBody.copyableText)
             
             if let notice {
                 Label(notice, systemImage: "scissors")
@@ -461,7 +441,7 @@ private struct DecodedTokenPreviewSheet: View {
     var body: some View {
         NavigationView {
             Form {
-                Section(verbatim: "Detected Value") {
+                Section {
                     DiagnosticReadableTextBlock(
                         text: token.rawToken,
                         kind: .plain,
@@ -469,14 +449,20 @@ private struct DecodedTokenPreviewSheet: View {
                         maxCharactersBeforeFull: 280,
                         previewLineLimit: 2
                     )
+                } header: {
+                    DiagnosticContentHeader(title: "Detected Value", copiedText: token.rawToken)
+                        .textCase(nil)
                 }
 
-                Section(verbatim: "Decoded Token") {
+                Section {
                     if let decodedTokenDocument = DiagnosticJSONDocument(jsonText: token.decodedJSON) {
                         DiagnosticJSONPreviewBlock(document: decodedTokenDocument, sheetTitle: "\(token.source) Decoded Token")
                     } else {
                         DiagnosticReadableTextBlock(text: token.decodedJSON, sheetTitle: "\(token.source) Decoded Token")
                     }
+                } header: {
+                    DiagnosticContentHeader(title: "Decoded Token", copiedText: token.decodedJSON)
+                        .textCase(nil)
                 }
             }
             .navigationBarTitle(token.source, displayMode: .inline)
@@ -488,6 +474,72 @@ private struct DecodedTokenPreviewSheet: View {
                 }
             }
             .presentsDiagnosticFullScreenContent()
+        }
+    }
+}
+
+private struct NetworkInteractionSummaryHeader: View {
+    let method: String
+    let responseAvailability: ResponseAvailability
+    let status: Int?
+    let statusReasonPhrase: String?
+    let durationMs: Int?
+    let responseSize: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                ReplayMethodBadge(method: method)
+                statusView
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 16) {
+                durationLabel
+                Label(verbatim: responseSize, systemImage: "arrow.down.circle")
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .font(.subheadline.weight(.medium))
+            .monospacedDigit()
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var statusView: some View {
+        switch responseAvailability {
+        case .received:
+            TraceStatusPill(status: status)
+            if let statusReasonPhrase {
+                Text(verbatim: statusReasonPhrase)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+        case .awaiting:
+            ProgressView()
+                .controlSize(.small)
+            Text(verbatim: "Waiting for response")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        case .neverReceived:
+            Text(verbatim: "No response")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var durationLabel: some View {
+        if let durationMs {
+            let durationSeverity = TraceDurationSeverity(durationMs: durationMs)
+            Label(verbatim: TraceDurationFormatting.formattedDuration(durationMs), systemImage: "timer")
+                .foregroundStyle(durationSeverity.tint)
+                .font(.subheadline.weight(durationSeverity == .regular ? .medium : .bold))
+        } else {
+            Label(verbatim: TraceValuePlaceholder.unavailable, systemImage: "timer")
+                .foregroundStyle(.secondary)
         }
     }
 }

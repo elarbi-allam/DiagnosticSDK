@@ -13,6 +13,7 @@ final class DiagnosticJSONDocument: @unchecked Sendable {
     let replayFieldEndpoint: ReplayEndpoint?
 
     private let styledTextCache = LockedValue<NSAttributedString?>(nil)
+    private let previewStyledTextCache = LockedValue<NSAttributedString?>(nil)
 
     convenience init?(jsonData: Data) {
         guard let root = DiagnosticJSONParser.parse(jsonData) else { return nil }
@@ -65,6 +66,15 @@ final class DiagnosticJSONDocument: @unchecked Sendable {
             requiresFullScreen: requiresFullScreen,
             replayFieldEndpoint: replayFieldEndpoint
         )
+    }
+
+    func previewStyledText() -> NSAttributedString {
+        if let cachedPreviewStyledText = previewStyledTextCache.value {
+            return cachedPreviewStyledText
+        }
+        let previewStyledText = DiagnosticAttributedTextBuilder.makeJSONText(of: previewLines, maximumTokenLength: Self.previewValueLengthLimit)
+        previewStyledTextCache.update(previewStyledText)
+        return previewStyledText
     }
 
     func styledText() -> NSAttributedString {

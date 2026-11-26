@@ -74,3 +74,20 @@ enum HTTPPayloadFormatter {
         return .json(document)
     }
 }
+
+extension FormattedHTTPBody {
+    var copyableText: String? {
+        switch self {
+        case .json(let document): return document.prettyJSON
+        case .plain(let text): return text
+        case .empty, .notCaptured: return nil
+        }
+    }
+}
+
+extension FormattedHTTPHeaders {
+    var copyableText: String? {
+        guard case .json(let document) = self else { return nil }
+        return document.prettyJSON
+    }
+}

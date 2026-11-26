@@ -6,23 +6,14 @@ struct DiagnosticReadOnlyTextView: UIViewRepresentable {
 
     let attributedText: NSAttributedString
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
+    func makeCoordinator() -> DiagnosticTextViewCoordinator {
+        DiagnosticTextViewCoordinator()
     }
 
-    func makeUIView(context: Context) -> UITextView {
-        let layoutManager = DiagnosticJSONGuideLayoutManager()
-        context.coordinator.textStorage.addLayoutManager(layoutManager)
-        let textContainer = NSTextContainer(size: .zero)
-        textContainer.widthTracksTextView = true
-        layoutManager.addTextContainer(textContainer)
-
-        let textView = UITextView(frame: .zero, textContainer: textContainer)
-        textView.isEditable = false
-        textView.isSelectable = true
+    func makeUIView(context: Context) -> DiagnosticSelectableTextView {
+        let textView = context.coordinator.makeTextView(textViewClass: DiagnosticSelectableTextView.self)
         textView.isScrollEnabled = true
         textView.alwaysBounceVertical = true
-        textView.dataDetectorTypes = []
         textView.backgroundColor = .systemBackground
         textView.textContainerInset = UIEdgeInsets(
             top: Self.contentInset,
@@ -30,21 +21,164 @@ struct DiagnosticReadOnlyTextView: UIViewRepresentable {
             bottom: Self.contentInset,
             right: Self.contentInset
         )
-        textView.textContainer.lineFragmentPadding = 0
         if #available(iOS 16.0, *) {
             textView.isFindInteractionEnabled = true
         }
         return textView
     }
 
-    func updateUIView(_ textView: UITextView, context: Context) {
-        guard context.coordinator.displayedText !== attributedText else { return }
-        context.coordinator.displayedText = attributedText
-        context.coordinator.textStorage.setAttributedString(attributedText)
+    func updateUIView(_ textView: DiagnosticSelectableTextView, context: Context) {
+        context.coordinator.display(attributedText)
+    }
+}
+
+struct DiagnosticSelectableText: View {
+    let attributedText: NSAttributedString
+    var maximumLineCount = 0
+
+    @State private var measuredHeight: CGFloat = 0
+
+    var body: some View {
+        DiagnosticSelfSizingTextView(
+            attributedText: attributedText,
+            maximumLineCount: maximumLineCount,
+            onHeightChange: { height in
+                if abs(height - measuredHeight) > 0.5 {
+                    measuredHeight = height
+                }
+            }
+        )
+        .frame(height: max(measuredHeight, 1))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct DiagnosticSelfSizingTextView: UIViewRepresentable {
+    let attributedText: NSAttributedString
+    let maximumLineCount: Int
+    let onHeightChange: (CGFloat) -> Void
+
+    func makeCoordinator() -> DiagnosticTextViewCoordinator {
+        DiagnosticTextViewCoordinator()
     }
 
-    final class Coordinator {
-        let textStorage = NSTextStorage()
-        var displayedText: NSAttributedString?
+    func makeUIView(context: Context) -> SelfSizingTextView {
+        let textView = context.coordinator.makeTextView(textViewClass: SelfSizingTextView.self)
+        textView.isScrollEnabled = false
+        textView.backgroundColor = .clear
+        textView.textContainerInset = .zero
+        textView.textContainer.lineBreakMode = .byTruncatingTail
+        textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return textView
+    }
+
+    func updateUIView(_ textView: SelfSizingTextView, context: Context) {
+        textView.textContainer.maximumNumberOfLines = maximumLineCount
+        textView.onHeightChange = { height in
+            DispatchQueue.main.async { onHeightChange(height) }
+        }
+        context.coordinator.display(attributedText)
+        textView.reportHeightIfNeeded()
+    }
+}
+
+class DiagnosticSelectableTextView: UITextView, UIGestureRecognizerDelegate {
+    private var outsideTapRecognizer: UITapGestureRecognizer?
+
+    override func becomeFirstResponder() -> Bool {
+        let didBecomeFirstResponder = super.becomeFirstResponder()
+        if didBecomeFirstResponder {
+            installOutsideTapRecognizer()
+        }
+        return didBecomeFirstResponder
+    }
+
+    override func resignFirstResponder() -> Bool {
+        removeOutsideTapRecognizer()
+        return super.resignFirstResponder()
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        if newWindow == nil {
+            removeOutsideTapRecognizer()
+        }
+        super.willMove(toWindow: newWindow)
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        action == #selector(copy(_:))
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
+    }
+
+    private func installOutsideTapRecognizer() {
+        guard outsideTapRecognizer == nil, let window else { return }
+        let tapRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleOutsideTap(_:)))
+        tapRecognizer.cancelsTouchesInView = false
+        tapRecognizer.delegate = self
+        window.addGestureRecognizer(tapRecognizer)
+        outsideTapRecognizer = tapRecognizer
+    }
+
+    private func removeOutsideTapRecognizer() {
+        guard let outsideTapRecognizer else { return }
+        outsideTapRecognizer.view?.removeGestureRecognizer(outsideTapRecognizer)
+        self.outsideTapRecognizer = nil
+    }
+
+    @objc private func handleOutsideTap(_ tapRecognizer: UITapGestureRecognizer) {
+        guard !bounds.contains(tapRecognizer.location(in: self)) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.selectedTextRange = nil
+            _ = self?.resignFirstResponder()
+        }
+    }
+}
+
+final class SelfSizingTextView: DiagnosticSelectableTextView {
+    var onHeightChange: ((CGFloat) -> Void)?
+    private var reportedHeight: CGFloat = -1
+    private var reportedWidth: CGFloat = -1
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        reportHeightIfNeeded()
+    }
+
+    func reportHeightIfNeeded() {
+        guard bounds.width > 0 else { return }
+        let fittingHeight = ceil(sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height)
+        guard fittingHeight != reportedHeight || bounds.width != reportedWidth else { return }
+        reportedHeight = fittingHeight
+        reportedWidth = bounds.width
+        onHeightChange?(fittingHeight)
+    }
+}
+
+final class DiagnosticTextViewCoordinator {
+    private let textStorage = NSTextStorage()
+    private var displayedText: NSAttributedString?
+
+    func makeTextView<TextView: UITextView>(textViewClass: TextView.Type) -> TextView {
+        let layoutManager = DiagnosticJSONGuideLayoutManager()
+        textStorage.addLayoutManager(layoutManager)
+        let textContainer = NSTextContainer(size: .zero)
+        textContainer.widthTracksTextView = true
+        textContainer.lineFragmentPadding = 0
+        layoutManager.addTextContainer(textContainer)
+
+        let textView = TextView(frame: .zero, textContainer: textContainer)
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.dataDetectorTypes = []
+        return textView
+    }
+
+    func display(_ attributedText: NSAttributedString) {
+        guard displayedText !== attributedText, displayedText?.isEqual(to: attributedText) != true else { return }
+        displayedText = attributedText
+        textStorage.setAttributedString(attributedText)
     }
 }

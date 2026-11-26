@@ -55,6 +55,17 @@ final class TraceSummaryAndRequestDetailTests: XCTestCase {
         XCTAssertTrue(report.contains("Status 201 Created"))
     }
 
+    func testRequestURLIsSplitIntoCopyableParts() {
+        let parts = RequestURLParts(urlString: "https://api.example.com:8443/v2/accounts/42?currency=MAD&from=2026-11-01&flag")
+
+        XCTAssertEqual(parts?.baseURL, "https://api.example.com:8443")
+        XCTAssertEqual(parts?.path, "/v2/accounts/42")
+        XCTAssertEqual(parts?.queryParameters.map(\.name), ["currency", "from", "flag"])
+        XCTAssertEqual(parts?.queryParameters.map(\.value), ["MAD", "2026-11-01", ""])
+        XCTAssertEqual(RequestURLParts(urlString: "https://api.example.com")?.path, "/")
+        XCTAssertNil(RequestURLParts(urlString: "not a url"))
+    }
+
     private static func interaction(status: Int, startedAt: Date = Date(timeIntervalSince1970: 0), durationMs: Int = 120) -> NetworkInteraction {
         var interaction = NetworkInteraction(
             request: RequestDetails(url: "https://api.example.com/orders", method: "POST", headers: [:], bodyBase64: nil, bodySizeBytes: 0),

@@ -1,42 +1,5 @@
 import SwiftUI
 
-struct DiagnosticJSONLinesView: View {
-    let lines: [DiagnosticJSONLine]
-    let maxTokenLength: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(lines.indices, id: \.self) { lineIndex in
-                lineView(lines[lineIndex])
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func lineView(_ line: DiagnosticJSONLine) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            DiagnosticJSONDepthGuides(depth: line.depth)
-            styledText(of: line)
-                .padding(.vertical, DiagnosticJSONTheme.lineSpacing / 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func styledText(of line: DiagnosticJSONLine) -> Text {
-        line.tokens.reduce(Text(verbatim: "")) { styledLine, token in
-            styledLine + Text(truncated(token.text))
-                .font(DiagnosticJSONTheme.font(for: token.kind))
-                .foregroundColor(DiagnosticJSONTheme.color(for: token.kind))
-        }
-    }
-
-    private func truncated(_ text: String) -> String {
-        guard text.count > maxTokenLength else { return text }
-        return String(text.prefix(maxTokenLength)) + "…"
-    }
-}
-
 struct DiagnosticJSONDepthGuides: View {
     let depth: Int
 
@@ -98,8 +61,6 @@ struct DiagnosticJSONPreviewBlock: View {
 
     @Environment(\.diagnosticFullScreenPresenter) private var fullScreenPresenter
 
-    private let copyActionTextGutter: CGFloat = 32
-
     init(document: DiagnosticJSONDocument, sheetTitle: String = "JSON") {
         self.document = document
         self.sheetTitle = sheetTitle
@@ -107,11 +68,7 @@ struct DiagnosticJSONPreviewBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiagnosticJSONLinesView(
-                lines: document.previewLines,
-                maxTokenLength: DiagnosticJSONDocument.previewValueLengthLimit
-            )
-            .padding(.trailing, copyActionTextGutter)
+            DiagnosticSelectableText(attributedText: document.previewStyledText())
 
             if document.offersFullScreen, let fullScreenPresenter {
                 DiagnosticViewFullButton {
@@ -129,6 +86,5 @@ struct DiagnosticJSONPreviewBlock: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(Color.secondary.opacity(0.22), lineWidth: 0.5)
         )
-        .copyableOverlay(text: document.prettyJSON, accessibilityLabel: "Copy JSON")
     }
 }

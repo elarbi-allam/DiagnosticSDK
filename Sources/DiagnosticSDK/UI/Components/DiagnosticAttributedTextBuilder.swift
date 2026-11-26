@@ -16,16 +16,20 @@ enum DiagnosticAttributedTextBuilder {
         guard document.prettyJSON.utf16.count <= styledJSONCharacterLimit else {
             return makePlainText(document.prettyJSON)
         }
+        return makeJSONText(of: document.lines, maximumTokenLength: nil)
+    }
+
+    static func makeJSONText(of lines: [DiagnosticJSONLine], maximumTokenLength: Int?) -> NSAttributedString {
         let tokenAttributesByKind = Dictionary(uniqueKeysWithValues: [DiagnosticJSONTokenKind.key, .string, .number, .literal, .punctuation].map { tokenKind in
             (tokenKind, [NSAttributedString.Key.font: DiagnosticJSONTheme.uiFont(for: tokenKind), .foregroundColor: DiagnosticJSONTheme.uiColor(for: tokenKind)])
         })
         var paragraphStylesByDepth: [Int: NSParagraphStyle] = [:]
         let jsonText = NSMutableAttributedString()
-        let lastLineIndex = document.lines.count - 1
-        for (lineIndex, line) in document.lines.enumerated() {
+        let lastLineIndex = lines.count - 1
+        for (lineIndex, line) in lines.enumerated() {
             let lineStart = jsonText.length
             for token in line.tokens {
-                jsonText.append(NSAttributedString(string: token.text, attributes: tokenAttributesByKind[token.kind]))
+                jsonText.append(NSAttributedString(string: truncated(token.text, to: maximumTokenLength), attributes: tokenAttributesByKind[token.kind]))
             }
             if lineIndex < lastLineIndex {
                 jsonText.append(NSAttributedString(string: "\n", attributes: plainTextAttributes))
@@ -43,6 +47,47 @@ enum DiagnosticAttributedTextBuilder {
 
     static func makePlainText(_ text: String) -> NSAttributedString {
         NSAttributedString(string: text, attributes: plainTextAttributes)
+    }
+
+    static func makeFullURLText(_ url: String) -> NSAttributedString {
+        NSAttributedString(string: url, attributes: [
+            .font: UIFont.preferredFont(forTextStyle: .callout),
+            .foregroundColor: UIColor.label,
+            .paragraphStyle: characterWrappingParagraphStyle
+        ])
+    }
+
+    static func makeURLPartsText(_ parts: RequestURLParts) -> NSAttributedString {
+        let calloutFont = UIFont.preferredFont(forTextStyle: .callout)
+        let urlPartsText = NSMutableAttributedString(string: parts.baseURL, attributes: [
+            .font: calloutFont,
+            .foregroundColor: UIColor.secondaryLabel,
+            .paragraphStyle: characterWrappingParagraphStyle
+        ])
+        urlPartsText.append(NSAttributedString(string: parts.path, attributes: [
+            .font: UIFont.systemFont(ofSize: calloutFont.pointSize, weight: .semibold),
+            .foregroundColor: UIColor.label,
+            .paragraphStyle: characterWrappingParagraphStyle
+        ]))
+        let queryFont = UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .regular)
+        for queryParameter in parts.queryParameters {
+            urlPartsText.append(NSAttributedString(string: "\n" + (queryParameter.id == 0 ? "?" : "&"), attributes: [.font: queryFont, .foregroundColor: UIColor.secondaryLabel]))
+            urlPartsText.append(NSAttributedString(string: queryParameter.name, attributes: [.font: queryFont, .foregroundColor: DiagnosticJSONTheme.uiColor(for: .key)]))
+            urlPartsText.append(NSAttributedString(string: " = ", attributes: [.font: queryFont, .foregroundColor: UIColor.secondaryLabel]))
+            urlPartsText.append(NSAttributedString(string: queryParameter.value, attributes: [.font: queryFont, .foregroundColor: UIColor.label]))
+        }
+        return urlPartsText
+    }
+
+    private static let characterWrappingParagraphStyle: NSParagraphStyle = {
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineBreakMode = .byCharWrapping
+        return paragraphStyle
+    }()
+
+    private static func truncated(_ text: String, to maximumLength: Int?) -> String {
+        guard let maximumLength, text.count > maximumLength else { return text }
+        return String(text.prefix(maximumLength)) + "…"
     }
 
     private static func makeJSONParagraphStyle(indentedDepth: Int) -> NSParagraphStyle {

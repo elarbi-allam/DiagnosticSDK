@@ -176,7 +176,7 @@ struct TraceNetworkInteractionRow: View {
     
 }
 
-private extension TraceDurationSeverity {
+extension TraceDurationSeverity {
     var tint: Color {
         switch self {
         case .regular: return .secondary

@@ -55,6 +55,7 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
 
     @Published private(set) var interaction: NetworkInteraction?
     @Published private(set) var content: NetworkInteractionDetailContent?
+    @Published private(set) var requestURLParts: RequestURLParts?
     @Published var selectedTab: NetworkInteractionDetailTab = .summary
     @Published var shareItem: NetworkInteractionShareItem?
     @Published var shareErrorMessage: String?
@@ -78,6 +79,7 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
         self.store = nil
         self.captureSource = .archivedTrace
         self.interaction = archivedInteraction
+        self.requestURLParts = RequestURLParts(urlString: archivedInteraction.request.url)
         selectInitialTabIfNeeded(for: archivedInteraction)
     }
 
@@ -99,16 +101,17 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
         return CapturedBodyPresentation.formattedByteCount(response.bodySizeBytes)
     }
 
+    func statusReasonPhrase(of interaction: NetworkInteraction) -> String? {
+        guard responseAvailability(of: interaction) == .received else { return nil }
+        return SessionReportStatus(response: interaction.response).reasonPhrase
+    }
+
     var curlCommand: String? {
         interaction.map { CurlCommandBuilder.command(for: $0.request) }
     }
 
     var copyableResponseBody: String? {
-        switch content?.responseBody {
-        case .json(let document): return document.prettyJSON
-        case .plain(let text): return text
-        case .empty, .notCaptured, nil: return nil
-        }
+        content?.responseBody.copyableText
     }
 
     func shareRequestReport() {
@@ -151,6 +154,9 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
     private func refreshFromStore() {
         guard let store, let latestInteraction = store.getInteraction(byId: interactionId) else { return }
         guard interaction.map(NetworkInteractionCaptureSignature.init) != NetworkInteractionCaptureSignature(latestInteraction) else { return }
+        if interaction?.request.url != latestInteraction.request.url {
+            requestURLParts = RequestURLParts(urlString: latestInteraction.request.url)
+        }
         interaction = latestInteraction
         selectInitialTabIfNeeded(for: latestInteraction)
         formatContent(for: latestInteraction)
