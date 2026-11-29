@@ -1,5 +1,6 @@
 #import "UIViewController+DiagnosticSDK.h"
 #import <objc/runtime.h>
+#import <os/lock.h>
 
 // MARK: - Swift Interop Workaround
 // Since SPM enforces strict unidirectional dependencies (Swift depends on Obj-C),
@@ -57,6 +58,41 @@ static BOOL DSDK_ShouldIgnoreScreenName(NSString *name) {
     return NO;
 }
 
+static BOOL DSDK_IsContainerViewController(UIViewController *viewController) {
+    return [viewController isKindOfClass:[UINavigationController class]]
+        || [viewController isKindOfClass:[UITabBarController class]]
+        || [viewController isKindOfClass:[UIPageViewController class]]
+        || [viewController isKindOfClass:[UISplitViewController class]];
+}
+
+static BOOL DSDK_IsDefinedOutsideHostApp(Class viewControllerClass) {
+    NSString *classBundlePath = [NSBundle bundleForClass:viewControllerClass].bundlePath;
+    return ![classBundlePath hasPrefix:NSBundle.mainBundle.bundlePath];
+}
+
+static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NSString *screenName) {
+    static NSMutableDictionary<NSString *, NSNumber *> *ignoreDecisionsByScreenName;
+    static os_unfair_lock ignoreDecisionsLock = OS_UNFAIR_LOCK_INIT;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        ignoreDecisionsByScreenName = [NSMutableDictionary dictionary];
+    });
+
+    os_unfair_lock_lock(&ignoreDecisionsLock);
+    NSNumber *cachedIgnoreDecision = ignoreDecisionsByScreenName[screenName];
+    os_unfair_lock_unlock(&ignoreDecisionsLock);
+    if (cachedIgnoreDecision != nil) { return cachedIgnoreDecision.boolValue; }
+
+    BOOL shouldIgnore = DSDK_ShouldIgnoreScreenName(screenName)
+        || DSDK_IsContainerViewController(viewController)
+        || DSDK_IsDefinedOutsideHostApp([viewController class]);
+
+    os_unfair_lock_lock(&ignoreDecisionsLock);
+    ignoreDecisionsByScreenName[screenName] = @(shouldIgnore);
+    os_unfair_lock_unlock(&ignoreDecisionsLock);
+    return shouldIgnore;
+}
+
 @implementation UIViewController (DiagnosticSDK)
 
 + (void)diagnostic_swizzleLifecycle {
@@ -105,7 +141,7 @@ static BOOL DSDK_ShouldIgnoreScreenName(NSString *name) {
 /// I extract the screen name and forward it to our Swift singleton.
 - (void)updateDiagnosticContext {
     NSString *screenName = NSStringFromClass([self class]);
-    if (DSDK_ShouldIgnoreScreenName(screenName)) { return; }
+    if (screenName.length == 0 || DSDK_ShouldIgnoreViewController(self, screenName)) { return; }
     // Dynamically invoke the Swift singleton
     DiagnosticContext *context = [DiagnosticContext shared];
     [context updateCurrentScreen:screenName];
