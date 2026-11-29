@@ -165,11 +165,11 @@ private final class CompletedCaptureRecorderSpy: NetworkTrafficRecording {
         responseBody: Data?,
         receivedResponseByteCount: Int,
         error: Error?,
-        isMocked: Bool
+        replayedRecordingID: String?
     ) {
         lock.lock()
         completedCaptures.append(completedCapture)
-        replayedCaptures += isMocked ? 1 : 0
+        replayedCaptures += replayedRecordingID == nil ? 0 : 1
         lock.unlock()
     }
 
@@ -256,7 +256,7 @@ private final class ReplayMarkingBackendURLProtocol: CannedBackendURLProtocol {
 
     override func startLoading() {
         if let task {
-            DiagnosticSDKNetworkHooks.markTaskAsReplayed(task)
+            DiagnosticSDKNetworkHooks.markTask(task, asReplayedFromRecordingWithID: "recording")
         }
         super.startLoading()
     }

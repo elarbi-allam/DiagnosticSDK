@@ -84,7 +84,7 @@ private final class NetworkTrafficRecorderSpy: NetworkTrafficRecording {
         responseBody: Data?,
         receivedResponseByteCount: Int,
         error: Error?,
-        isMocked: Bool
+        replayedRecordingID: String?
     ) {}
 
     func recordLateMetrics(_ metrics: TaskMetricsSnapshot, for timingContext: FinishedCaptureTimingContext) {}

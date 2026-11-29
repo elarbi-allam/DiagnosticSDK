@@ -53,7 +53,7 @@ final class ReplayURLProtocol: URLProtocol {
         }
 
         if let task {
-            DiagnosticSDKNetworkHooks.markTaskAsReplayed(task)
+            DiagnosticSDKNetworkHooks.markTask(task, asReplayedFromRecordingWithID: servedInteraction.id)
         }
         Self.deliveryService.deliver(payload: payload, via: self)
     }

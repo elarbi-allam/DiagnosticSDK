@@ -86,7 +86,7 @@ private final class ResponseBodyRecorderSpy: NetworkTrafficRecording {
         responseBody: Data?,
         receivedResponseByteCount: Int,
         error: Error?,
-        isMocked: Bool
+        replayedRecordingID: String?
     ) {
         lock.lock()
         captures.append(Capture(requestBody: completedCapture.pendingCapture.request.httpBody, responseBody: responseBody))

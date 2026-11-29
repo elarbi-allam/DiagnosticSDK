@@ -123,7 +123,7 @@ final class NetworkTaskObserver: NSObject, DiagnosticSDKNetworkEventObserving {
             receivedResponseByteCount: responseBody?.count
                 ?? max(completedCapture.receivedResponseByteCount, Int(clamping: task.countOfBytesReceived)),
             error: error,
-            isMocked: DiagnosticSDKNetworkHooks.isTaskReplayed(task)
+            replayedRecordingID: DiagnosticSDKNetworkHooks.replayedRecordingID(for: task)
         )
     }
 }

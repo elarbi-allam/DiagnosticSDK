@@ -50,11 +50,11 @@ typedef NS_ENUM(NSInteger, DiagnosticSDKTaskCaptureChannel) {
 + (void)excludeSessionFromCapture:(NSURLSession *)session
     NS_SWIFT_NAME(excludeSessionFromCapture(_:));
 
-+ (void)markTaskAsReplayed:(NSURLSessionTask *)task
-    NS_SWIFT_NAME(markTaskAsReplayed(_:));
++ (void)markTask:(NSURLSessionTask *)task asReplayedFromRecordingWithID:(NSString *)recordingID
+    NS_SWIFT_NAME(markTask(_:asReplayedFromRecordingWithID:));
 
-+ (BOOL)isTaskReplayed:(NSURLSessionTask *)task
-    NS_SWIFT_NAME(isTaskReplayed(_:));
++ (nullable NSString *)replayedRecordingIDForTask:(NSURLSessionTask *)task
+    NS_SWIFT_NAME(replayedRecordingID(for:));
 
 + (nullable NSURLSessionTask *)relayOriginTaskForTask:(NSURLSessionTask *)task
     NS_SWIFT_NAME(relayOriginTask(for:));

@@ -10,6 +10,7 @@ public struct NetworkEvent: Codable {
     public let startedAt: Date?
     public let timing: NetworkTiming?
     public var isMocked: Bool = false
+    var replayedRecordingID: String?
     
     private enum CodingKeys: String, CodingKey {
         case request
