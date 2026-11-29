@@ -7,6 +7,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
     @Published private(set) var traceTitle: String?
     @Published private(set) var restorationFailureExplanation: String?
     @Published private(set) var sectionRules: [ReplaySectionRule] = []
+    @Published private(set) var servesMatchesInSequence = false
     @Published private(set) var records: [ReplayRecordItem] = []
     @Published var recordFilter: ReplayRecordFilter = .all
     @Published private(set) var endpointRuleGroups: [ReplayEndpointRuleGroup] = []
@@ -66,6 +67,10 @@ final class ReplayConfigurationViewModel: ObservableObject {
 
     func stopIgnoring(_ ignoredField: ReplayIgnoredField) {
         replayManager.stopIgnoring(ignoredField)
+    }
+
+    func setServesMatchesInSequence(_ servesMatchesInSequence: Bool) {
+        replayManager.setServesMatchesInSequence(servesMatchesInSequence)
     }
 
     func setInteractionEnabled(_ interactionID: String, isEnabled: Bool) {
@@ -188,6 +193,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
                 ignoredFields: replayState.matchingRules.ignoredFields(in: section).filter { $0.scope == .everywhere }
             )
         }
+        servesMatchesInSequence = replayState.matchingRules.servesMatchesInSequence
         endpointRuleGroups = ReplayEndpointRuleSummary.groups(of: replayState.matchingRules)
         reloadRecordingEntriesIfNeeded()
         reloadRecords()

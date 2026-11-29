@@ -91,16 +91,19 @@ public struct ReplayMatchingRules: Equatable, Codable, Sendable {
         didSet { ignoredFieldsByPattern = Self.ignoredFieldsByPattern(of: ignoredFields) }
     }
     public private(set) var endpointBases: Set<ReplayEndpointBase>
+    public var servesMatchesInSequence: Bool
     private var ignoredFieldsByPattern: [String: Set<ReplayIgnoredField>]
 
     public init(
         comparedSections: Set<ReplayMatchingSection>,
         ignoredFields: Set<ReplayIgnoredField>,
-        endpointBases: Set<ReplayEndpointBase> = []
+        endpointBases: Set<ReplayEndpointBase> = [],
+        servesMatchesInSequence: Bool = false
     ) {
         self.comparedSections = comparedSections
         self.ignoredFields = ignoredFields
         self.endpointBases = endpointBases
+        self.servesMatchesInSequence = servesMatchesInSequence
         self.ignoredFieldsByPattern = Self.ignoredFieldsByPattern(of: ignoredFields)
     }
 
@@ -108,6 +111,7 @@ public struct ReplayMatchingRules: Equatable, Codable, Sendable {
         case comparedSections
         case ignoredFields
         case endpointBases
+        case servesMatchesInSequence
     }
 
     public init(from decoder: Decoder) throws {
@@ -115,6 +119,7 @@ public struct ReplayMatchingRules: Equatable, Codable, Sendable {
         comparedSections = try container.decode(Set<ReplayMatchingSection>.self, forKey: .comparedSections)
         ignoredFields = try container.decode(Set<ReplayIgnoredField>.self, forKey: .ignoredFields)
         endpointBases = (try container.decodeIfPresent(Set<ReplayEndpointBase>.self, forKey: .endpointBases) ?? []).filter(\.isValid)
+        servesMatchesInSequence = try container.decodeIfPresent(Bool.self, forKey: .servesMatchesInSequence) ?? false
         ignoredFieldsByPattern = Self.ignoredFieldsByPattern(of: ignoredFields)
     }
 

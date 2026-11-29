@@ -98,6 +98,14 @@ public final class ReplayManager: ObservableObject {
         }
     }
 
+    public func setInteractionsEnabled(_ interactionIDs: Set<String>, isEnabled: Bool) {
+        if isEnabled {
+            disabledInteractionIDs.subtract(interactionIDs)
+        } else {
+            disabledInteractionIDs.formUnion(interactionIDs)
+        }
+    }
+
     public func setSection(_ section: ReplayMatchingSection, isCompared: Bool) {
         matchingRules.setSection(section, isCompared: isCompared)
     }
@@ -112,6 +120,10 @@ public final class ReplayManager: ObservableObject {
 
     public func setBasePath(_ basePath: String, of endpoint: ReplayEndpoint) {
         matchingRules.setBasePath(basePath, of: endpoint)
+    }
+
+    public func setServesMatchesInSequence(_ servesMatchesInSequence: Bool) {
+        matchingRules.servesMatchesInSequence = servesMatchesInSequence
     }
 
     private func resetReplayState() {

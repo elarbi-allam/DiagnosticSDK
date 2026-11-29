@@ -113,6 +113,10 @@ final class LiveSessionViewModel: ObservableObject {
         replayDiagnosis.sourcesByLiveInteractionID[interactionID]
     }
     
+    func replayedRecordingDate(ofInteractionID interactionID: String) -> Date? {
+        replayDiagnosis.replayedRecordingDatesByLiveInteractionID[interactionID]
+    }
+    
     func toggleMissedReplaysFilter() {
         isShowingMissedReplaysOnly.toggle()
     }

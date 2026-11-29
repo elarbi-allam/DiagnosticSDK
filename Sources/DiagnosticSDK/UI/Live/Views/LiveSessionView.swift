@@ -145,11 +145,12 @@ struct LiveSessionView: View {
     @ViewBuilder
     private func interactionRow(for interaction: DiagnosticSessionSnapshot.Interaction) -> some View {
         let replaySource = viewModel.replaySource(ofInteractionID: interaction.id)
+        let replayedRecordingDate = viewModel.replayedRecordingDate(ofInteractionID: interaction.id)
         if let replaySource, replaySource.opensMismatchDetails {
             Button {
                 viewModel.showMismatch(ofInteractionID: interaction.id)
             } label: {
-                TraceNetworkInteractionRow(interaction: interaction, replaySource: replaySource)
+                TraceNetworkInteractionRow(interaction: interaction, replaySource: replaySource, replayedRecordingDate: replayedRecordingDate)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -158,7 +159,7 @@ struct LiveSessionView: View {
             NavigationLink {
                 NetworkInteractionDetailView(interactionId: interaction.id)
             } label: {
-                TraceNetworkInteractionRow(interaction: interaction, replaySource: replaySource)
+                TraceNetworkInteractionRow(interaction: interaction, replaySource: replaySource, replayedRecordingDate: replayedRecordingDate)
             }
         }
     }

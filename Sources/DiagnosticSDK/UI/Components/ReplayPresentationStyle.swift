@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension ReplayLiveRequestSource {
     var symbolName: String {
@@ -7,7 +8,6 @@ extension ReplayLiveRequestSource {
         case .missed: return "exclamationmark.triangle.fill"
         case .resolved: return "arrow.clockwise.circle.fill"
         case .unavailableRecording: return "nosign"
-        case .pathDiffers: return "signpost.right"
         case .network: return "globe"
         }
     }
@@ -17,7 +17,6 @@ extension ReplayLiveRequestSource {
         case .replayed: return .purple
         case .missed: return .orange
         case .resolved: return .green
-        case .pathDiffers: return .orange
         case .unavailableRecording, .network: return .secondary
         }
     }
@@ -28,13 +27,90 @@ extension ReplayLiveRequestSource {
         case .missed: return "Served by the network, a recording almost matched"
         case .resolved: return "Served by the network, will be replayed on the next call"
         case .unavailableRecording: return "Not replayed, the recording of this request cannot be replayed"
-        case .pathDiffers: return "Served by the network, a recording ends with the same path"
         case .network: return "Served by the network"
         }
     }
 
+    var shortTitle: String {
+        switch self {
+        case .replayed: return "Replayed"
+        case .missed: return "Near match"
+        case .resolved: return "Ready"
+        case .unavailableRecording: return "Can't replay"
+        case .network: return "Network"
+        }
+    }
+
+    var iconHelp: ReplayIconHelp {
+        let explanation: String
+        switch self {
+        case .replayed: explanation = "Answered with the recorded response instead of the network."
+        case .missed: explanation = "Went to the network because a recording almost matches. Tap the request to see what differs."
+        case .resolved: explanation = "Went to the network, but a recording matches now. The next identical call is replayed."
+        case .unavailableRecording: explanation = "A recording exists for this call but can't be replayed, for example because its response is missing."
+        case .network: explanation = "No recording matches this call, so it went to the network."
+        }
+        return ReplayIconHelp(symbolName: symbolName, tint: tint, title: shortTitle, explanation: explanation)
+    }
+
     var opensMismatchDetails: Bool {
-        self == .missed || self == .resolved || self == .unavailableRecording || self == .pathDiffers
+        self == .missed || self == .resolved || self == .unavailableRecording
+    }
+}
+
+enum ReplaySectionStatus: CaseIterable {
+    case matching
+    case blocking
+    case notCompared
+    case notComparable
+
+    init(_ sectionComparison: ReplaySectionComparison) {
+        if !sectionComparison.isCompared {
+            self = .notCompared
+        } else if !sectionComparison.isComparable {
+            self = .notComparable
+        } else {
+            self = sectionComparison.isMatching ? .matching : .blocking
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .matching: return "checkmark"
+        case .blocking: return "xmark"
+        case .notCompared: return "minus"
+        case .notComparable: return "questionmark"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .matching: return .green
+        case .blocking: return .orange
+        case .notCompared, .notComparable: return .gray
+        }
+    }
+
+    var accessibilityDescription: String {
+        switch self {
+        case .matching: return "matches"
+        case .blocking: return "differs"
+        case .notCompared: return "not compared"
+        case .notComparable: return "cannot be compared"
+        }
+    }
+
+    var iconHelp: ReplayIconHelp {
+        switch self {
+        case .matching:
+            return ReplayIconHelp(symbolName: symbolName, tint: tint, title: "Matches", explanation: "This part of the call is the same as in the recording.")
+        case .blocking:
+            return ReplayIconHelp(symbolName: symbolName, tint: tint, title: "Differs", explanation: "This part differs from the recording and blocks the replay until the field is ignored.")
+        case .notCompared:
+            return ReplayIconHelp(symbolName: symbolName, tint: tint, title: "Not compared", explanation: "This part is turned off in Match on, so it never blocks the replay.")
+        case .notComparable:
+            return ReplayIconHelp(symbolName: symbolName, tint: tint, title: "Can't be compared", explanation: "The content wasn't fully captured, so it never blocks the replay.")
+        }
     }
 }
 
@@ -119,10 +195,104 @@ extension ReplayMatchingSection: Identifiable {
 }
 
 extension ReplayRuleScope {
+    static let legendIconHelps = [
+        ReplayIconHelp(symbolName: "eye.slash", tint: .orange, title: "Ignore", explanation: "Stops comparing a field, so its value never blocks the replay."),
+        ReplayIconHelp(symbolName: ReplayRuleScope.everywhere.symbolName, tint: .secondary, title: "Ignored everywhere", explanation: "The field is ignored on every endpoint."),
+        ReplayIconHelp(symbolName: "pin.fill", tint: .orange, title: "Ignored on this endpoint", explanation: "The field is ignored only for this method and path.")
+    ]
+
     var symbolName: String {
         switch self {
         case .everywhere: return "globe"
         case .endpoint: return "pin.fill"
+        }
+    }
+}
+
+extension ReplayDiffSection {
+    var title: String {
+        switch self {
+        case .url: return "URL"
+        case .query: return ReplayMatchingSection.query.title
+        case .headers: return ReplayMatchingSection.headers.title
+        case .body: return ReplayMatchingSection.body.title
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .url: return "signpost.right"
+        case .query: return ReplayMatchingSection.query.symbolName
+        case .headers: return ReplayMatchingSection.headers.symbolName
+        case .body: return ReplayMatchingSection.body.symbolName
+        }
+    }
+
+    var emptyTitle: String {
+        switch self {
+        case .url: return "No URL"
+        case .query: return "No query parameters"
+        case .headers: return "No headers"
+        case .body: return "No body"
+        }
+    }
+}
+
+extension ReplaySectionDiff {
+    var accessibilityLabel: String {
+        switch differenceCount {
+        case 0: return "\(section.title), identical"
+        case 1: return "\(section.title), 1 difference"
+        default: return "\(section.title), \(differenceCount) differences"
+        }
+    }
+}
+
+extension ReplayDiffSide {
+    var title: String {
+        switch self {
+        case .live: return "Live request"
+        case .recorded: return "Recording"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .live: return "iphone"
+        case .recorded: return "archivebox"
+        }
+    }
+
+    var changeMarker: String {
+        switch self {
+        case .live: return "+"
+        case .recorded: return "−"
+        }
+    }
+
+    var changeColor: UIColor {
+        switch self {
+        case .live: return .systemGreen
+        case .recorded: return .systemRed
+        }
+    }
+
+    var iconHelp: ReplayIconHelp {
+        switch self {
+        case .live:
+            return ReplayIconHelp(
+                symbolName: symbolName,
+                tint: Color(changeColor),
+                title: title,
+                explanation: "Top pane. Green lines exist only in the call sent by the app; dark green marks the exact characters that changed."
+            )
+        case .recorded:
+            return ReplayIconHelp(
+                symbolName: symbolName,
+                tint: Color(changeColor),
+                title: title,
+                explanation: "Bottom pane. Red lines exist only in the recording; dark red marks the exact characters that changed."
+            )
         }
     }
 }
@@ -227,10 +397,17 @@ struct ReplaySourceBadge: View {
     let source: ReplayLiveRequestSource
 
     var body: some View {
-        Image(systemName: source.symbolName)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(source.tint)
-            .accessibilityLabel(source.accessibilityLabel)
+        VStack(spacing: 3) {
+            Image(systemName: source.symbolName)
+                .font(.subheadline.weight(.semibold))
+            Text(verbatim: source.shortTitle)
+                .font(.system(size: 9, weight: .bold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(source.tint)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(source.accessibilityLabel)
     }
 }
 

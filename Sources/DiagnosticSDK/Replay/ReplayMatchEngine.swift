@@ -7,6 +7,7 @@ final class ReplayMatchEngine {
     private var cachedTraceIdentity: ReplayTraceIdentity?
     private var cachedCandidates: [ReplayCandidate] = []
     private var cachedCandidatesByEndpoint: [ReplayEndpoint: [ReplayCandidate]] = [:]
+    private var cachedCandidatesByInteractionID: [String: ReplayCandidate] = [:]
     private var cachedUnavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]] = [:]
 
     func findMatch(
@@ -16,10 +17,13 @@ final class ReplayMatchEngine {
     ) -> NetworkInteraction? {
         guard let trace = state.activeTrace else { return nil }
 
-        let matchingInteractions = enabledCandidates(at: liveDescription.endpoint, in: trace, state: state)
+        let lazilyMatchingInteractions = enabledCandidates(at: liveDescription.endpoint, in: trace, state: state)
+            .lazy
             .filter { ReplayRequestComparator.matches(live: liveDescription, recorded: $0.description, rules: state.matchingRules) }
             .map(\.interaction)
 
+        guard state.matchingRules.servesMatchesInSequence else { return lazilyMatchingInteractions.first }
+        let matchingInteractions = Array(lazilyMatchingInteractions)
         return matchingInteractions.first { servedCountsByInteractionID[$0.id] == nil } ?? matchingInteractions.last
     }
 
@@ -45,20 +49,19 @@ final class ReplayMatchEngine {
             .map(\.element)
     }
 
-    func pathAlignments(at liveEndpoint: ReplayEndpoint, in state: ReplayNetworkingState) -> [ReplayPathAlignment] {
-        guard let trace = state.activeTrace else { return [] }
-        var alignedEndpoints: Set<ReplayEndpoint> = []
-        return replayableCandidates(in: trace)
-            .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
-            .compactMap { ReplayPathAlignment(recordedEndpoint: $0.description.endpoint, liveEndpoint: liveEndpoint) }
-            .filter { alignedEndpoints.insert($0.recordedEndpoint).inserted }
-    }
-
     func replayableCandidates(in trace: SessionTrace) -> [ReplayCandidate] {
         cacheLock.lock()
         defer { cacheLock.unlock() }
         prepareCandidatesIfNeeded(for: trace)
         return cachedCandidates
+    }
+
+    func replayableCandidate(withInteractionID interactionID: String, in state: ReplayNetworkingState) -> ReplayCandidate? {
+        guard let trace = state.activeTrace else { return nil }
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        prepareCandidatesIfNeeded(for: trace)
+        return cachedCandidatesByInteractionID[interactionID]
     }
 
     func unavailableRecordings(at liveEndpoint: ReplayEndpoint, in state: ReplayNetworkingState) -> [ReplayUnavailableRecording] {
@@ -114,6 +117,7 @@ final class ReplayMatchEngine {
 
         cachedCandidates = candidates
         cachedCandidatesByEndpoint = Dictionary(grouping: candidates, by: \.description.endpoint)
+        cachedCandidatesByInteractionID = Dictionary(candidates.map { ($0.interaction.id, $0) }, uniquingKeysWith: { firstCandidate, _ in firstCandidate })
         cachedUnavailableRecordingsByEndpoint = unavailableRecordingsByEndpoint
         cachedTraceIdentity = traceIdentity
     }

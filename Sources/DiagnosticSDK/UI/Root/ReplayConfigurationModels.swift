@@ -38,6 +38,26 @@ enum ReplayRecordState: Equatable {
         }
     }
 
+    static let legendIconHelps: [ReplayIconHelp] = [
+        ReplayRecordState.served(count: 1, latestMissedLiveInteractionID: nil),
+        .missed(liveInteractionID: ""),
+        .waiting,
+        .unavailable(.noResponse)
+    ].map(\.iconHelp)
+
+    var iconHelp: ReplayIconHelp {
+        switch self {
+        case .served:
+            return ReplayIconHelp(symbolName: symbolName, tint: tint, title: "Served", explanation: "The app received this recording. The number counts how many calls it answered.")
+        case .missed:
+            return ReplayIconHelp(symbolName: symbolName, tint: tint, title: "Not matched", explanation: "The app made this call but something differed, so it went to the network. Tap to see why.")
+        case .waiting:
+            return ReplayIconHelp(symbolName: symbolName, tint: tint, title: "Not requested yet", explanation: "The app hasn't made this call since the replay started.")
+        case .unavailable:
+            return ReplayIconHelp(symbolName: symbolName, tint: tint, title: "Can't be replayed", explanation: "The recording is incomplete, for example its response is missing. Record the flow again to replay it.")
+        }
+    }
+
     var accessibilityLabel: String {
         switch self {
         case .served(let count, let latestMissedLiveInteractionID):

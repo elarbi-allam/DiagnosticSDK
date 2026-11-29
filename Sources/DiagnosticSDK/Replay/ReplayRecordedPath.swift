@@ -49,25 +49,3 @@ struct ReplayRecordedPath: Equatable {
         path.split(separator: "/").map(String.init)
     }
 }
-
-struct ReplayPathAlignment: Identifiable, Equatable {
-    let recordedEndpoint: ReplayEndpoint
-    let basePath: String
-    let route: String
-
-    var id: ReplayEndpoint { recordedEndpoint }
-
-    init?(recordedEndpoint: ReplayEndpoint, liveEndpoint: ReplayEndpoint) {
-        guard recordedEndpoint.method == liveEndpoint.method, recordedEndpoint.path != liveEndpoint.path else { return nil }
-        let recordedSegments = ReplayRecordedPath.segments(of: recordedEndpoint.path)
-        let liveSegments = ReplayRecordedPath.segments(of: liveEndpoint.path)
-        let sharedTrailingSegmentCount = zip(recordedSegments.reversed(), liveSegments.reversed())
-            .prefix { $0 == $1 }
-            .count
-        guard sharedTrailingSegmentCount > 0, sharedTrailingSegmentCount < recordedSegments.count else { return nil }
-        let baseSegmentCount = recordedSegments.count - sharedTrailingSegmentCount
-        self.recordedEndpoint = recordedEndpoint
-        self.basePath = "/" + recordedSegments[..<baseSegmentCount].joined(separator: "/")
-        self.route = "/" + recordedSegments[baseSegmentCount...].joined(separator: "/")
-    }
-}

@@ -102,6 +102,7 @@ struct TraceNetworkInteractionRow: View {
     
     let interaction: DiagnosticSessionSnapshot.Interaction
     var replaySource: ReplayLiveRequestSource?
+    var replayedRecordingDate: Date?
     
     private var displayedReplaySource: ReplayLiveRequestSource? {
         replaySource ?? (interaction.isMocked ? .replayed : nil)
@@ -147,6 +148,16 @@ struct TraceNetworkInteractionRow: View {
                 Text(timeAndResponseSize)
                     .font(.caption2)
                     .foregroundColor(.secondary)
+
+                if let replayedRecordingDate {
+                    Label {
+                        Text(verbatim: "Recording from \(replayedRecordingDate.formatted(date: .omitted, time: .standard))")
+                    } icon: {
+                        Image(systemName: "archivebox")
+                    }
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(ReplayLiveRequestSource.replayed.tint)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             

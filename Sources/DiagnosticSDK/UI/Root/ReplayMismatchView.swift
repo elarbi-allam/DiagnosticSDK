@@ -5,6 +5,7 @@ struct ReplayMismatchView: View {
     private static let candidateSwipeMinimumDistance: CGFloat = 40
 
     @StateObject private var viewModel: ReplayMismatchViewModel
+    @State private var exclusiveServingCandidate: ReplayCandidateComparison?
     @Environment(\.dismiss) private var dismiss
 
     init(target: ReplayMismatchTarget) {
@@ -20,15 +21,6 @@ struct ReplayMismatchView: View {
                     ReplayUnavailableRecordingsList(
                         endpoint: viewModel.liveEndpoint,
                         unavailableRecordings: viewModel.unavailableRecordings
-                    )
-                } else if !viewModel.pathAlignments.isEmpty {
-                    ReplayPathAlignmentList(
-                        endpoint: viewModel.liveEndpoint,
-                        pathAlignments: viewModel.pathAlignments,
-                        onCompareFromSharedPathEnd: { pathAlignment in
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            withAnimation(.easeInOut(duration: 0.2)) { viewModel.compareFromSharedPathEnd(pathAlignment) }
-                        }
                     )
                 } else {
                     DiagnosticEmptyStateView(
@@ -47,16 +39,91 @@ struct ReplayMismatchView: View {
                     NavigationLink {
                         NetworkInteractionDetailView(interactionId: viewModel.liveInteractionID)
                     } label: {
-                        Image(systemName: "doc.text.magnifyingglass")
+                        Text(verbatim: "Live request")
                     }
-                    .accessibilityLabel(verbatim: "Open live request details")
+                    .accessibilityHint(verbatim: "Shows the request the app just sent")
                 }
             }
+            .overlay(alignment: .bottom) {
+                if viewModel.exclusivelyServedRecordingUndo != nil {
+                    DiagnosticUndoToast(
+                        message: "Other recordings turned off",
+                        systemImage: "checkmark.circle",
+                        onUndo: { withAnimation(.easeInOut(duration: 0.2)) { viewModel.undoExclusiveServing() } },
+                        onCommit: viewModel.commitExclusiveServing
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.exclusivelyServedRecordingUndo)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .replayIconLegendHost()
         .replayResizableSheetDetents(opensExpanded: true)
         .onChange(of: viewModel.matchResolutionCount) { _ in
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+        .onDisappear(perform: viewModel.commitExclusiveServing)
+        .confirmationDialog(
+            Text(verbatim: "Serve only this recording?"),
+            isPresented: Binding(
+                get: { exclusiveServingCandidate != nil },
+                set: { if !$0 { exclusiveServingCandidate = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: exclusiveServingCandidate
+        ) { candidate in
+            Button(verbatim: "Serve Only This Recording") {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                withAnimation(.easeInOut(duration: 0.2)) { viewModel.serveExclusively(candidate) }
+            }
+            Button(verbatim: "Cancel", role: .cancel) {}
+        } message: { candidate in
+            Text(verbatim: exclusiveServingMessage(for: candidate))
+        }
+    }
+
+    private func exclusiveServingMessage(for candidate: ReplayCandidateComparison) -> String {
+        let otherRecordingCount = viewModel.otherRecordingCount
+        let turnedOffDescription = otherRecordingCount == 1
+            ? "The other recording of this endpoint is turned off"
+            : "The \(otherRecordingCount) other recordings of this endpoint are turned off"
+        guard !candidate.isMatching else { return turnedOffDescription + ", so matching calls always get this one." }
+        return turnedOffDescription + ". This one answers once its \(candidate.blockingDifferenceCount) remaining differences are ignored."
+    }
+
+    private func candidateActionsSection(_ comparison: ReplayCandidateComparison) -> some View {
+        Section {
+            NavigationLink {
+                NetworkInteractionDetailView(archivedInteraction: comparison.recordedInteraction)
+            } label: {
+                Label(verbatim: "View recording", systemImage: ReplayDiffSide.recorded.symbolName)
+            }
+            if let liveInteraction = viewModel.liveInteraction {
+                NavigationLink {
+                    ReplayRequestDiffView(liveRequest: liveInteraction.request, recordedRequest: comparison.recordedInteraction.request)
+                } label: {
+                    Label(verbatim: "Compare with live request", systemImage: "rectangle.split.1x2")
+                }
+            }
+            if viewModel.hasSeveralComparisons {
+                Button {
+                    exclusiveServingCandidate = comparison
+                } label: {
+                    Label(verbatim: "Serve only this recording", systemImage: "checkmark.circle")
+                }
+            }
+        } header: {
+            HStack {
+                Text(verbatim: viewModel.hasSeveralComparisons ? "Recording \(viewModel.selectedComparisonPosition) of \(viewModel.comparisons.count)" : "Recording")
+                Spacer(minLength: 8)
+                if viewModel.hasSeveralComparisons {
+                    ReplayCandidatePager(onShowComparison: { offset in
+                        withAnimation(.easeInOut(duration: 0.2)) { viewModel.showComparison(offsetBy: offset) }
+                    })
+                }
+            }
+            .textCase(nil)
         }
     }
 
@@ -66,14 +133,11 @@ struct ReplayMismatchView: View {
                 ReplayMismatchSummary(
                     endpoint: viewModel.liveEndpoint,
                     comparison: comparison,
-                    recordingServedCount: viewModel.servedCount(of: comparison),
-                    position: viewModel.selectedComparisonPosition,
-                    totalCount: viewModel.hasSeveralComparisons ? viewModel.comparisons.count : nil,
-                    onShowComparison: { offset in
-                        withAnimation(.easeInOut(duration: 0.2)) { viewModel.showComparison(offsetBy: offset) }
-                    }
+                    recordingServedCount: viewModel.servedCount(of: comparison)
                 )
             }
+
+            candidateActionsSection(comparison)
 
             ForEach(comparison.sections.filter(\.hasInspectableDifferences)) { sectionComparison in
                 Section {
@@ -95,10 +159,14 @@ struct ReplayMismatchView: View {
                         .textCase(nil)
                 } footer: {
                     if sectionComparison.identicalFieldCount > 0 {
-                        Label(verbatim: "\(sectionComparison.identicalFieldCount)", systemImage: "equal.circle")
+                        Label(verbatim: "\(sectionComparison.identicalFieldCount) identical", systemImage: "equal.circle")
                             .accessibilityLabel(verbatim: "\(sectionComparison.identicalFieldCount) identical fields")
                     }
                 }
+            }
+
+            Section {
+                ReplayIconLegendLink()
             }
         }
         .listStyle(InsetGroupedListStyle())
@@ -183,9 +251,6 @@ private struct ReplayMismatchSummary: View {
     let endpoint: ReplayEndpoint?
     let comparison: ReplayCandidateComparison
     let recordingServedCount: Int
-    let position: Int
-    let totalCount: Int?
-    let onShowComparison: (Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -193,29 +258,21 @@ private struct ReplayMismatchSummary: View {
                 ReplayEndpointHeader(endpoint: endpoint)
             }
 
-            HStack(spacing: 12) {
-                Image(systemName: liveRequestSource.symbolName)
-                    .font(.system(size: 34, weight: .semibold))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: statusTitle)
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(liveRequestSource.tint)
-                    .transition(.scale.combined(with: .opacity))
-                    .id(comparison.isMatching)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: comparison.isMatching ? "Replays on next call" : "\(comparison.blockingDifferenceCount) to resolve")
-                        .font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    ReplayCallJourney(
-                        recordedAt: comparison.recordedInteraction.startedAt,
-                        recordingServedCount: recordingServedCount
-                    )
-                }
-
-                Spacer(minLength: 8)
-
-                if let totalCount {
-                    ReplayCandidatePager(position: position, totalCount: totalCount, onShowComparison: onShowComparison)
-                }
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: statusExplanation)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: recordingDetails)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
+            .animation(.easeInOut(duration: 0.2), value: comparison.isMatching)
 
             VStack(alignment: .leading, spacing: 6) {
                 ReplayEndpointStatusPills()
@@ -231,44 +288,30 @@ private struct ReplayMismatchSummary: View {
             }
         }
         .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 
     private var liveRequestSource: ReplayLiveRequestSource {
         comparison.isMatching ? .resolved : .missed
     }
-}
 
-private struct ReplayCallJourney: View {
-    let recordedAt: Date
-    let recordingServedCount: Int
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Label(verbatim: "Network", systemImage: ReplayLiveRequestSource.network.symbolName)
-                .accessibilityLabel(verbatim: "This call was served by the network")
-            Label {
-                Text(recordedAt, style: .time)
-            } icon: {
-                Image(systemName: "archivebox")
-            }
-            .accessibilityLabel(verbatim: "Closest recording")
-            if recordingServedCount > 0 {
-                Label(verbatim: "\(recordingServedCount)", systemImage: ReplayLiveRequestSource.replayed.symbolName)
-                    .foregroundStyle(ReplayLiveRequestSource.replayed.tint)
-                    .accessibilityLabel(verbatim: "This recording was already served \(recordingServedCount) times to other calls")
-            }
-        }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
-        .labelStyle(ReplayCompactLabelStyle())
+    private var statusTitle: String {
+        guard !comparison.isMatching else { return "Replays on next call" }
+        return comparison.blockingDifferenceCount == 1 ? "1 difference to resolve" : "\(comparison.blockingDifferenceCount) differences to resolve"
     }
-}
 
-private struct ReplayCompactLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) {
-            configuration.icon
-            configuration.title
+    private var statusExplanation: String {
+        comparison.isMatching
+            ? "This call went to the network. The next identical call gets this recording."
+            : "This call went to the network. Ignore the fields below to replay it."
+    }
+
+    private var recordingDetails: String {
+        let recordedAt = "Recorded at \(comparison.recordedInteraction.startedAt.formatted(date: .omitted, time: .standard))"
+        switch recordingServedCount {
+        case 0: return recordedAt + " · Not served yet"
+        case 1: return recordedAt + " · Served once"
+        default: return recordedAt + " · Served \(recordingServedCount) times"
         }
     }
 }
@@ -283,70 +326,21 @@ private struct ReplayEndpointStatusPills: View {
 }
 
 private struct ReplayCandidatePager: View {
-    let position: Int
-    let totalCount: Int
     let onShowComparison: (Int) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             Button { onShowComparison(-1) } label: {
-                Image(systemName: "chevron.left").frame(width: 28, height: 28)
+                Image(systemName: "chevron.left").frame(width: 32, height: 28)
             }
             .accessibilityLabel(verbatim: "Previous recording")
-            Text(verbatim: "\(position)/\(totalCount)")
-                .font(.caption.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
             Button { onShowComparison(1) } label: {
-                Image(systemName: "chevron.right").frame(width: 28, height: 28)
+                Image(systemName: "chevron.right").frame(width: 32, height: 28)
             }
             .accessibilityLabel(verbatim: "Next recording")
         }
         .buttonStyle(.borderless)
         .font(.subheadline.weight(.semibold))
-    }
-}
-
-private enum ReplaySectionStatus {
-    case matching
-    case blocking
-    case notCompared
-    case notComparable
-
-    init(_ sectionComparison: ReplaySectionComparison) {
-        if !sectionComparison.isCompared {
-            self = .notCompared
-        } else if !sectionComparison.isComparable {
-            self = .notComparable
-        } else {
-            self = sectionComparison.isMatching ? .matching : .blocking
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .matching: return "checkmark"
-        case .blocking: return "xmark"
-        case .notCompared: return "minus"
-        case .notComparable: return "questionmark"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .matching: return .green
-        case .blocking: return .orange
-        case .notCompared, .notComparable: return .gray
-        }
-    }
-
-    var accessibilityDescription: String {
-        switch self {
-        case .matching: return "matches"
-        case .blocking: return "differs"
-        case .notCompared: return "not compared"
-        case .notComparable: return "cannot be compared"
-        }
     }
 }
 
@@ -390,8 +384,8 @@ private struct ReplayFieldDifferenceRow: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
                 } else {
-                    ReplayFieldValueLine(symbolName: "iphone", value: difference.liveValue, symbolColor: .orange, valueColor: .primary)
-                    ReplayFieldValueLine(symbolName: "archivebox", value: difference.recordedValue, symbolColor: .secondary, valueColor: .secondary)
+                    ReplayFieldValueLine(side: .live, value: difference.liveValue)
+                    ReplayFieldValueLine(side: .recorded, value: difference.recordedValue)
                 }
             }
 
@@ -430,21 +424,19 @@ private struct ReplayFieldDifferenceRow: View {
 }
 
 private struct ReplayFieldValueLine: View {
-    let symbolName: String
+    let side: ReplayDiffSide
     let value: String?
-    let symbolColor: Color
-    let valueColor: Color
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: symbolName)
+            Image(systemName: side.symbolName)
                 .font(.caption2)
-                .foregroundStyle(symbolColor)
+                .foregroundStyle(side == .live ? Color.orange : .secondary)
                 .frame(width: 14)
             if let value {
                 Text(value.isEmpty ? "\"\"" : value)
                     .font(.caption.monospaced())
-                    .foregroundStyle(valueColor)
+                    .foregroundStyle(side == .live ? Color.primary : .secondary)
                     .lineLimit(3)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
@@ -455,48 +447,5 @@ private struct ReplayFieldValueLine: View {
                     .accessibilityLabel(verbatim: "Missing")
             }
         }
-    }
-}
-
-private struct ReplayPathAlignmentList: View {
-    let endpoint: ReplayEndpoint?
-    let pathAlignments: [ReplayPathAlignment]
-    let onCompareFromSharedPathEnd: (ReplayPathAlignment) -> Void
-
-    var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let endpoint {
-                        ReplayEndpointHeader(endpoint: endpoint)
-                    }
-                    Text(verbatim: "No recording has this exact path.")
-                        .font(.headline)
-                }
-                .padding(.vertical, 6)
-            } footer: {
-                Text(verbatim: "These recordings end the same way. Compare only that end, and they answer this call next time.")
-            }
-
-            Section {
-                ForEach(pathAlignments) { pathAlignment in
-                    VStack(alignment: .leading, spacing: 8) {
-                        ReplayEndpointHeader(endpoint: pathAlignment.recordedEndpoint)
-                        Button {
-                            onCompareFromSharedPathEnd(pathAlignment)
-                        } label: {
-                            Label(verbatim: "Compare from \(pathAlignment.route)", systemImage: "signpost.right")
-                                .font(.footnote.weight(.semibold))
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    .padding(.vertical, 4)
-                }
-            } header: {
-                Label(verbatim: "Recorded", systemImage: "archivebox")
-                    .textCase(nil)
-            }
-        }
-        .listStyle(InsetGroupedListStyle())
     }
 }

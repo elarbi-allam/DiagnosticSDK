@@ -2,23 +2,29 @@ import Foundation
 
 struct ReplayLiveRequest {
     let interaction: NetworkInteraction
-    let wasReplayed: Bool
+    let replayedRecordingID: String?
+
+    var wasReplayed: Bool { replayedRecordingID != nil }
 }
 
-enum ReplayLiveRequestSource: Equatable {
+enum ReplayLiveRequestSource: Equatable, CaseIterable {
     case replayed
     case missed
     case resolved
     case unavailableRecording
-    case pathDiffers
     case network
 }
 
 struct ReplayLiveSessionDiagnosis: Equatable {
-    static let empty = ReplayLiveSessionDiagnosis(sourcesByLiveInteractionID: [:], latestMissedLiveInteractionIDByRecordedID: [:])
+    static let empty = ReplayLiveSessionDiagnosis(
+        sourcesByLiveInteractionID: [:],
+        latestMissedLiveInteractionIDByRecordedID: [:],
+        replayedRecordingDatesByLiveInteractionID: [:]
+    )
 
     let sourcesByLiveInteractionID: [String: ReplayLiveRequestSource]
     let latestMissedLiveInteractionIDByRecordedID: [String: String]
+    let replayedRecordingDatesByLiveInteractionID: [String: Date]
 
     func count(of source: ReplayLiveRequestSource) -> Int {
         sourcesByLiveInteractionID.values.filter { $0 == source }.count
@@ -58,6 +64,7 @@ final class ReplayLiveSessionDiagnoser {
 
         var sourcesByLiveInteractionID: [String: ReplayLiveRequestSource] = [:]
         var latestMissedLiveInteractionIDByRecordedID: [String: String] = [:]
+        var replayedRecordingDatesByLiveInteractionID: [String: Date] = [:]
 
         for liveRequest in liveRequests.sorted(by: { $0.interaction.startedAt < $1.interaction.startedAt }) {
             let liveInteractionID = liveRequest.interaction.id
@@ -66,22 +73,22 @@ final class ReplayLiveSessionDiagnoser {
             if let closestRecordedInteractionID = verdict.closestRecordedInteractionID {
                 latestMissedLiveInteractionIDByRecordedID[closestRecordedInteractionID] = liveInteractionID
             }
+            if let replayedRecordingID = liveRequest.replayedRecordingID,
+               let replayedRecording = matchEngine.replayableCandidate(withInteractionID: replayedRecordingID, in: state) {
+                replayedRecordingDatesByLiveInteractionID[liveInteractionID] = replayedRecording.interaction.startedAt
+            }
         }
 
         return ReplayLiveSessionDiagnosis(
             sourcesByLiveInteractionID: sourcesByLiveInteractionID,
-            latestMissedLiveInteractionIDByRecordedID: latestMissedLiveInteractionIDByRecordedID
+            latestMissedLiveInteractionIDByRecordedID: latestMissedLiveInteractionIDByRecordedID,
+            replayedRecordingDatesByLiveInteractionID: replayedRecordingDatesByLiveInteractionID
         )
     }
 
     func comparisons(for liveInteraction: NetworkInteraction, in state: ReplayNetworkingState) -> [ReplayCandidateComparison] {
         guard let liveDescription = liveDescription(of: liveInteraction) else { return [] }
         return matchEngine.comparisons(for: liveDescription, in: state)
-    }
-
-    func pathAlignments(for liveInteraction: NetworkInteraction, in state: ReplayNetworkingState) -> [ReplayPathAlignment] {
-        guard let liveDescription = liveDescription(of: liveInteraction) else { return [] }
-        return matchEngine.pathAlignments(at: liveDescription.endpoint, in: state)
     }
 
     func unavailableRecordings(for liveInteraction: NetworkInteraction, in state: ReplayNetworkingState) -> [ReplayUnavailableRecording] {
@@ -105,11 +112,8 @@ final class ReplayLiveSessionDiagnoser {
         }
         let comparisons = comparisons(for: liveRequest.interaction, in: state)
         guard let closestComparison = comparisons.first else {
-            if !unavailableRecordings(for: liveRequest.interaction, in: state).isEmpty {
-                return LiveRequestVerdict(source: .unavailableRecording, closestRecordedInteractionID: nil)
-            }
-            let hasPathAlignment = !pathAlignments(for: liveRequest.interaction, in: state).isEmpty
-            return LiveRequestVerdict(source: hasPathAlignment ? .pathDiffers : .network, closestRecordedInteractionID: nil)
+            let source: ReplayLiveRequestSource = unavailableRecordings(for: liveRequest.interaction, in: state).isEmpty ? .network : .unavailableRecording
+            return LiveRequestVerdict(source: source, closestRecordedInteractionID: nil)
         }
         if comparisons.contains(where: \.isMatching) {
             return LiveRequestVerdict(source: .resolved, closestRecordedInteractionID: nil)

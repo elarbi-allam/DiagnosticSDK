@@ -16,7 +16,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     
     /// Maps a screen visit id to the corresponding screen node index.
     private var screenIndexByVisitId: [Int: Int] = [:]
-    private var mockedInteractionIds: Set<String> = []
+    private var replayedRecordingIDsByInteractionID: [String: String] = [:]
     private var interactionLocationsById: [String: InteractionLocation] = [:]
     private var isUpdateNotificationScheduled = false
     private let retainedBodyByteBudget: Int
@@ -57,7 +57,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
             guard let self else { return }
             self.currentSession.screens.removeAll(keepingCapacity: false)
             self.screenIndexByVisitId.removeAll(keepingCapacity: false)
-            self.mockedInteractionIds.removeAll(keepingCapacity: false)
+            self.replayedRecordingIDsByInteractionID.removeAll(keepingCapacity: false)
             self.interactionLocationsById.removeAll(keepingCapacity: false)
             self.interactionIdsInEvictionOrder.removeAll(keepingCapacity: false)
             self.nextEvictionIndex = 0
@@ -86,7 +86,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
                     self.interactionLocationsById[interaction.id] = InteractionLocation(screenIndex: screenIndex, interactionIndex: interactionIndex)
                 }
             }
-            self.mockedInteractionIds = self.mockedInteractionIds.filter { self.interactionLocationsById[$0] != nil }
+            self.replayedRecordingIDsByInteractionID = self.replayedRecordingIDsByInteractionID.filter { self.interactionLocationsById[$0.key] != nil }
             self.interactionIdsInEvictionOrder = self.interactionIdsInEvictionOrder[self.nextEvictionIndex...]
                 .filter { self.interactionLocationsById[$0] != nil }
             self.nextEvictionIndex = 0
@@ -164,8 +164,8 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     
     private func storeCompletedInteraction(from event: NetworkEvent) {
         let completedInteraction = mapToInteraction(event)
-        if event.isMocked {
-            mockedInteractionIds.insert(completedInteraction.id)
+        if let replayedRecordingID = event.replayedRecordingID {
+            replayedRecordingIDsByInteractionID[completedInteraction.id] = replayedRecordingID
         }
         if let location = interactionLocationsById[completedInteraction.id] {
             let screen = currentSession.screens[location.screenIndex]
@@ -452,7 +452,7 @@ extension DiagnosticSessionStore {
             currentSession.screens
                 .flatMap(\.networkInteractions)
                 .filter { $0.response != nil }
-                .map { ReplayLiveRequest(interaction: $0, wasReplayed: mockedInteractionIds.contains($0.id)) }
+                .map { ReplayLiveRequest(interaction: $0, replayedRecordingID: replayedRecordingIDsByInteractionID[$0.id]) }
         }
     }
 
@@ -464,7 +464,7 @@ extension DiagnosticSessionStore {
                 let interactions = screen.networkInteractions.map { interaction in
                     DiagnosticSessionSnapshot.Interaction(
                         interaction: interaction,
-                        isMocked: mockedInteractionIds.contains(interaction.id),
+                        isMocked: replayedRecordingIDsByInteractionID[interaction.id] != nil,
                         captureSource: .liveSession
                     )
                 }

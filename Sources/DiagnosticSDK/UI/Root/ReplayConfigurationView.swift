@@ -14,6 +14,7 @@ struct ReplayConfigurationView: View {
                         onStop: viewModel.stopReplay
                     )
                     matchingRulesSection
+                    servingOrderSection
                     recordsSection
                 }
                 .listStyle(InsetGroupedListStyle())
@@ -32,6 +33,14 @@ struct ReplayConfigurationView: View {
             }
         }
         .navigationBarTitle(verbatim: "Replay", displayMode: .inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                if viewModel.isReplayActive {
+                    ReplayIconLegendButton()
+                }
+            }
+        }
+        .replayIconLegendHost()
         .sheet(item: $viewModel.endpointRulesTarget) { target in
             ReplayEndpointRulesView(target: target)
         }
@@ -73,6 +82,26 @@ struct ReplayConfigurationView: View {
         } header: {
             Label(verbatim: "Match on", systemImage: "slider.horizontal.3")
                 .textCase(nil)
+        }
+    }
+
+    private var servingOrderSection: some View {
+        Section {
+            ReplayServingOrderRow(
+                servesMatchesInSequence: viewModel.servesMatchesInSequence,
+                onToggle: { servesMatchesInSequence in
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        viewModel.setServesMatchesInSequence(servesMatchesInSequence)
+                    }
+                }
+            )
+        } header: {
+            Label(verbatim: "When several recordings match", systemImage: "square.stack.3d.up")
+                .textCase(nil)
+        } footer: {
+            Text(verbatim: viewModel.servesMatchesInSequence
+                ? "Each call gets the next matching recording, in recorded order. Once all are used, the last one keeps answering."
+                : "Every call gets the first matching recording in the list.")
         }
     }
 

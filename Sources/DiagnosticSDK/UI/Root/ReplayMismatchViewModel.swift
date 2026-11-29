@@ -7,22 +7,27 @@ struct ReplayMismatchTarget: Identifiable, Equatable {
     var id: String { liveInteractionID }
 }
 
+struct ReplayExclusiveServingUndo: Equatable {
+    let disabledRecordingIDs: Set<String>
+}
+
 @MainActor
 final class ReplayMismatchViewModel: ObservableObject {
     @Published private(set) var comparisons: [ReplayCandidateComparison] = []
     @Published private(set) var unavailableRecordings: [ReplayUnavailableRecording] = []
     @Published private(set) var selectedRecordedInteractionID: String?
-    @Published private(set) var pathAlignments: [ReplayPathAlignment] = []
     @Published private(set) var matchResolutionCount = 0
+    @Published private(set) var exclusivelyServedRecordingUndo: ReplayExclusiveServingUndo?
 
     let liveInteractionID: String
     let liveEndpoint: ReplayEndpoint?
+    let liveInteraction: NetworkInteraction?
 
     private let replayManager: ReplayManager
     private let diagnoser: ReplayLiveSessionDiagnoser
     private let serveJournal: ReplayServeJournal
-    private let liveInteraction: NetworkInteraction?
     private var stateCancellable: AnyCancellable?
+    private var exclusiveServingUndoExpiryTask: Task<Void, Never>?
 
     init(
         target: ReplayMismatchTarget,
@@ -73,8 +78,34 @@ final class ReplayMismatchViewModel: ObservableObject {
         replayManager.ignore(ReplayIgnoredField(section: difference.section, fieldPattern: difference.fieldPattern, scope: scope))
     }
 
-    func compareFromSharedPathEnd(_ pathAlignment: ReplayPathAlignment) {
-        replayManager.setBasePath(pathAlignment.basePath, of: pathAlignment.recordedEndpoint)
+    var otherRecordingCount: Int {
+        max(comparisons.count - 1, 0)
+    }
+
+    func serveExclusively(_ comparison: ReplayCandidateComparison) {
+        commitExclusiveServing()
+        let otherRecordingIDs = Set(comparisons.map(\.id)).subtracting([comparison.id])
+        guard !otherRecordingIDs.isEmpty else { return }
+        selectedRecordedInteractionID = comparison.id
+        replayManager.setInteractionsEnabled(otherRecordingIDs, isEnabled: false)
+        exclusivelyServedRecordingUndo = ReplayExclusiveServingUndo(disabledRecordingIDs: otherRecordingIDs)
+        exclusiveServingUndoExpiryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: DiagnosticUndoToast.undoWindowNanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.commitExclusiveServing()
+        }
+    }
+
+    func undoExclusiveServing() {
+        guard let exclusivelyServedRecordingUndo else { return }
+        replayManager.setInteractionsEnabled(exclusivelyServedRecordingUndo.disabledRecordingIDs, isEnabled: true)
+        commitExclusiveServing()
+    }
+
+    func commitExclusiveServing() {
+        exclusiveServingUndoExpiryTask?.cancel()
+        exclusiveServingUndoExpiryTask = nil
+        exclusivelyServedRecordingUndo = nil
     }
 
     func stopIgnoring(_ difference: ReplayFieldDifference) {
@@ -86,14 +117,12 @@ final class ReplayMismatchViewModel: ObservableObject {
         guard let liveInteraction else {
             comparisons = []
             unavailableRecordings = []
-            pathAlignments = []
             return
         }
         let wasSelectedComparisonMatching = selectedComparison?.isMatching
         let previouslySelectedRecordedInteractionID = selectedComparison?.id
         comparisons = diagnoser.comparisons(for: liveInteraction, in: state)
         unavailableRecordings = comparisons.isEmpty ? diagnoser.unavailableRecordings(for: liveInteraction, in: state) : []
-        pathAlignments = comparisons.isEmpty && unavailableRecordings.isEmpty ? diagnoser.pathAlignments(for: liveInteraction, in: state) : []
         if wasSelectedComparisonMatching == false, selectedComparison?.id == previouslySelectedRecordedInteractionID, selectedComparison?.isMatching == true {
             matchResolutionCount += 1
         }

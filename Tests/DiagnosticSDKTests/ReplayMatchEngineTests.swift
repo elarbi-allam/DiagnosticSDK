@@ -5,6 +5,7 @@ final class ReplayMatchEngineTests: XCTestCase {
 
     private let pathOnlyRules = ReplayMatchingRules(comparedSections: [], ignoredFields: [])
     private let queryRules = ReplayMatchingRules(comparedSections: [.query], ignoredFields: [])
+    private let sequentialPathOnlyRules = ReplayMatchingRules(comparedSections: [], ignoredFields: [], servesMatchesInSequence: true)
 
     func testPathOnlyRulesServeRecordingWhateverTheQuery() {
         let recorded = makeRecordedInteraction(url: "https://api.example.com/feed?page=1&ts=100")
@@ -95,15 +96,24 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(findMatch(for: live, recordings: [recorded], rules: rules)?.id, recorded.id)
     }
 
-    func testRepeatedRequestsAreServedInRecordedOrderThenStayOnTheLastRecording() {
+    func testRepeatedRequestsAlwaysGetTheFirstMatchingRecordingByDefault() {
         let first = makeRecordedInteraction(url: "https://api.example.com/feed", startedAt: Date(timeIntervalSince1970: 1))
         let second = makeRecordedInteraction(url: "https://api.example.com/feed", startedAt: Date(timeIntervalSince1970: 2))
         let live = liveRequest("https://api.example.com/feed")
 
         XCTAssertEqual(findMatch(for: live, recordings: [second, first], rules: pathOnlyRules, servedCounts: [:])?.id, first.id)
-        XCTAssertEqual(findMatch(for: live, recordings: [second, first], rules: pathOnlyRules, servedCounts: [first.id: 1])?.id, second.id)
+        XCTAssertEqual(findMatch(for: live, recordings: [second, first], rules: pathOnlyRules, servedCounts: [first.id: 3])?.id, first.id)
+    }
+
+    func testSequentialServingGivesEachCallTheNextRecordingThenStaysOnTheLast() {
+        let first = makeRecordedInteraction(url: "https://api.example.com/feed", startedAt: Date(timeIntervalSince1970: 1))
+        let second = makeRecordedInteraction(url: "https://api.example.com/feed", startedAt: Date(timeIntervalSince1970: 2))
+        let live = liveRequest("https://api.example.com/feed")
+
+        XCTAssertEqual(findMatch(for: live, recordings: [second, first], rules: sequentialPathOnlyRules, servedCounts: [:])?.id, first.id)
+        XCTAssertEqual(findMatch(for: live, recordings: [second, first], rules: sequentialPathOnlyRules, servedCounts: [first.id: 1])?.id, second.id)
         XCTAssertEqual(
-            findMatch(for: live, recordings: [second, first], rules: pathOnlyRules, servedCounts: [first.id: 1, second.id: 1])?.id,
+            findMatch(for: live, recordings: [second, first], rules: sequentialPathOnlyRules, servedCounts: [first.id: 1, second.id: 1])?.id,
             second.id
         )
     }
@@ -135,9 +145,9 @@ final class ReplayMatchEngineTests: XCTestCase {
         let missed = makeRecordedInteraction(url: "https://api.example.com/feed?ts=2")
         let network = makeRecordedInteraction(url: "https://api.example.com/ads")
         let liveRequests = [
-            ReplayLiveRequest(interaction: replayed, wasReplayed: true),
-            ReplayLiveRequest(interaction: missed, wasReplayed: false),
-            ReplayLiveRequest(interaction: network, wasReplayed: false)
+            ReplayLiveRequest(interaction: replayed, replayedRecordingID: recorded.id),
+            ReplayLiveRequest(interaction: missed, replayedRecordingID: nil),
+            ReplayLiveRequest(interaction: network, replayedRecordingID: nil)
         ]
         let diagnoser = ReplayLiveSessionDiagnoser(matchEngine: ReplayMatchEngine())
 
@@ -147,6 +157,7 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(diagnosis.sourcesByLiveInteractionID[missed.id], .missed)
         XCTAssertEqual(diagnosis.sourcesByLiveInteractionID[network.id], .network)
         XCTAssertEqual(diagnosis.latestMissedLiveInteractionIDByRecordedID[recorded.id], missed.id)
+        XCTAssertEqual(diagnosis.replayedRecordingDatesByLiveInteractionID, [replayed.id: recorded.startedAt])
 
         rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "ts", scope: .everywhere))
         let resolvedDiagnosis = diagnoser.diagnose(liveRequests, in: makeState(recordings: [recorded], rules: rules))
@@ -267,17 +278,6 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(ReplaySessionProgress.empty.fractionServed, 0)
     }
 
-    func testPathAlignmentComparesFromTheSharedEndOfTheLivePath() {
-        let recorded = ReplayEndpoint(method: "GET", path: "/api/v1/users/42")
-
-        let alignment = ReplayPathAlignment(recordedEndpoint: recorded, liveEndpoint: ReplayEndpoint(method: "GET", path: "/api/v2/users/42"))
-
-        XCTAssertEqual(alignment?.basePath, "/api/v1")
-        XCTAssertEqual(alignment?.route, "/users/42")
-        XCTAssertNil(ReplayPathAlignment(recordedEndpoint: recorded, liveEndpoint: ReplayEndpoint(method: "POST", path: "/api/v2/users/42")))
-        XCTAssertNil(ReplayPathAlignment(recordedEndpoint: recorded, liveEndpoint: ReplayEndpoint(method: "GET", path: "/orders")))
-    }
-
     func testCustomBaseLetsTheRecordingAnswerRequestsEndingWithItsRoute() {
         let recorded = makeRecordedInteraction(url: "https://httpbin.org/anything/profile")
         let recordedEndpoint = ReplayEndpoint(method: "GET", path: "/anything/profile")
@@ -306,10 +306,12 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertTrue(rules.endpointBases.isEmpty)
     }
 
-    func testParallelIdenticalRequestsAreServedDistinctRecordings() {
+    func testParallelIdenticalRequestsAreServedDistinctRecordingsInSequence() {
         let first = makeRecordedInteraction(url: "https://api.example.com/feed?page=1", startedAt: Date(timeIntervalSince1970: 1))
         let second = makeRecordedInteraction(url: "https://api.example.com/feed?page=1", startedAt: Date(timeIntervalSince1970: 2))
-        let state = makeState(recordings: [first, second], rules: queryRules)
+        var rules = queryRules
+        rules.servesMatchesInSequence = true
+        let state = makeState(recordings: [first, second], rules: rules)
         let engine = ReplayMatchEngine()
         let journal = ReplayServeJournal()
         let liveDescription = ReplayRequestDescription(liveRequest: URLRequest(url: URL(string: "https://api.example.com/feed?page=1")!))!
@@ -327,7 +329,7 @@ final class ReplayMatchEngineTests: XCTestCase {
         let recorded = makeRecordedInteraction(url: "https://api.example.com/feed?page=1")
         let live = makeRecordedInteraction(url: "https://api.example.com/feed?page=2")
         let diagnoser = ReplayLiveSessionDiagnoser(matchEngine: ReplayMatchEngine())
-        let liveRequests = [ReplayLiveRequest(interaction: live, wasReplayed: false)]
+        let liveRequests = [ReplayLiveRequest(interaction: live, replayedRecordingID: nil)]
         var rules = queryRules
 
         XCTAssertEqual(diagnoser.diagnose(liveRequests, in: makeState(recordings: [recorded], rules: rules)).sourcesByLiveInteractionID[live.id], .missed)
@@ -359,6 +361,7 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(rules.comparedSections, [.query])
         XCTAssertEqual(rules.ignoredFields.count, 1)
         XCTAssertTrue(rules.endpointBases.isEmpty)
+        XCTAssertFalse(rules.servesMatchesInSequence)
     }
 
     func testMissedFilterIncludesServedRecordingsThatWereLaterMissed() {
@@ -410,22 +413,10 @@ final class ReplayMatchEngineTests: XCTestCase {
         let state = makeState(recordings: [failedToken], rules: pathOnlyRules)
         let diagnoser = ReplayLiveSessionDiagnoser(matchEngine: ReplayMatchEngine())
 
-        let diagnosis = diagnoser.diagnose([ReplayLiveRequest(interaction: liveToken, wasReplayed: false)], in: state)
+        let diagnosis = diagnoser.diagnose([ReplayLiveRequest(interaction: liveToken, replayedRecordingID: nil)], in: state)
 
         XCTAssertEqual(diagnosis.sourcesByLiveInteractionID[liveToken.id], .unavailableRecording)
         XCTAssertEqual(diagnoser.unavailableRecordings(for: liveToken, in: state).map(\.availability), [.noResponse])
-    }
-
-    func testDiagnosisSuggestsComparingTheSharedEndOfADifferentPath() {
-        let recordedProfile = makeRecordedInteraction(url: "https://api.example.com/v1/users/42")
-        let liveProfile = makeRecordedInteraction(url: "https://api.example.com/v2/users/42")
-        let state = makeState(recordings: [recordedProfile], rules: pathOnlyRules)
-        let diagnoser = ReplayLiveSessionDiagnoser(matchEngine: ReplayMatchEngine())
-
-        let diagnosis = diagnoser.diagnose([ReplayLiveRequest(interaction: liveProfile, wasReplayed: false)], in: state)
-
-        XCTAssertEqual(diagnosis.sourcesByLiveInteractionID[liveProfile.id], .pathDiffers)
-        XCTAssertEqual(diagnoser.pathAlignments(for: liveProfile, in: state).map(\.basePath), ["/v1"])
     }
 
     func testCatalogToleratesRecordingsSharingTheSameIdentifier() {
@@ -445,11 +436,22 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(findMatch(for: live, recordings: [recorded], rules: .default)?.id, recorded.id)
     }
 
+    func testDiagnosisTreatsADifferentPathAsNetworkTraffic() {
+        let recordedProfile = makeRecordedInteraction(url: "https://api.example.com/v1/users/42")
+        let liveProfile = makeRecordedInteraction(url: "https://api.example.com/v2/users/42")
+        let state = makeState(recordings: [recordedProfile], rules: pathOnlyRules)
+        let diagnoser = ReplayLiveSessionDiagnoser(matchEngine: ReplayMatchEngine())
+
+        let diagnosis = diagnoser.diagnose([ReplayLiveRequest(interaction: liveProfile, replayedRecordingID: nil)], in: state)
+
+        XCTAssertEqual(diagnosis.sourcesByLiveInteractionID[liveProfile.id], .network)
+    }
+
     func testDiagnosisIsEmptyWhileReplayIsInactive() {
         let interaction = makeRecordedInteraction(url: "https://api.example.com/feed")
 
         let diagnosis = ReplayLiveSessionDiagnoser().diagnose(
-            [ReplayLiveRequest(interaction: interaction, wasReplayed: false)],
+            [ReplayLiveRequest(interaction: interaction, replayedRecordingID: nil)],
             in: .inactive
         )
 

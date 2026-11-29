@@ -99,6 +99,24 @@ struct ReplaySectionRuleRow: View {
     }
 }
 
+struct ReplayServingOrderRow: View {
+    let servesMatchesInSequence: Bool
+    let onToggle: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ReplayRuleIcon(symbolName: "list.number", tint: servesMatchesInSequence ? .purple : .gray)
+            Text(verbatim: "Serve in sequence")
+                .font(.body.weight(.semibold))
+            Spacer()
+            Toggle(verbatim: "", isOn: Binding(get: { servesMatchesInSequence }, set: onToggle))
+                .labelsHidden()
+                .accessibilityLabel(verbatim: "Serve matching recordings in sequence")
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 private struct ReplayRuleIcon: View {
     let symbolName: String
     let tint: Color
