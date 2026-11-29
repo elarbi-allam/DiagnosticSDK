@@ -19,18 +19,19 @@ struct CopiedToastView: View {
 struct FullScreenSheetActionsModifier: ViewModifier {
     let copiedText: String
     let copyAccessibilityLabel: String
+    let onSearch: (() -> Void)?
     let onDone: () -> Void
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content.toolbar {
                 copyItem.sharedBackgroundVisibility(.hidden)
-                doneItem
+                trailingItems
             }
         } else {
             content.toolbar {
                 copyItem
-                doneItem
+                trailingItems
             }
         }
     }
@@ -42,8 +43,14 @@ struct FullScreenSheetActionsModifier: ViewModifier {
         }
     }
 
-    private var doneItem: some ToolbarContent {
-        ToolbarItem(placement: .navigationBarTrailing) {
+    private var trailingItems: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigationBarTrailing) {
+            if let onSearch {
+                Button(action: onSearch) {
+                    Image(systemName: "magnifyingglass")
+                }
+                .accessibilityLabel(verbatim: "Search")
+            }
             Button(verbatim: "Done", action: onDone)
                 .font(.body.weight(.semibold))
         }

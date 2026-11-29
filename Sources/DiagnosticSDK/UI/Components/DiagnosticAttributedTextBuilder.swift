@@ -101,8 +101,12 @@ enum DiagnosticAttributedTextBuilder {
 }
 
 final class DiagnosticJSONGuideLayoutManager: NSLayoutManager {
+    var searchMatchRanges: [NSRange] = []
+    var currentSearchMatchRange: NSRange?
+
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        drawSearchMatches(forGlyphRange: glyphsToShow, at: origin)
         guard let textStorage else { return }
         enumerateLineFragments(forGlyphRange: glyphsToShow) { lineFragmentRect, _, _, lineGlyphRange, _ in
             let characterIndex = self.characterIndexForGlyph(at: lineGlyphRange.location)
@@ -117,6 +121,25 @@ final class DiagnosticJSONGuideLayoutManager: NSLayoutManager {
                     width: 1,
                     height: lineFragmentRect.height
                 ))
+            }
+        }
+    }
+
+    private func drawSearchMatches(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
+        guard !searchMatchRanges.isEmpty, let textContainer = textContainers.first else { return }
+        let visibleCharacterRange = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        for searchMatchRange in searchMatchRanges where NSIntersectionRange(searchMatchRange, visibleCharacterRange).length > 0 {
+            let highlightColor = searchMatchRange == currentSearchMatchRange
+                ? DiagnosticSearchHighlightStyle.currentMatchUIColor
+                : DiagnosticSearchHighlightStyle.matchUIColor
+            highlightColor.setFill()
+            let matchGlyphRange = glyphRange(forCharacterRange: searchMatchRange, actualCharacterRange: nil)
+            enumerateEnclosingRects(
+                forGlyphRange: matchGlyphRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: textContainer
+            ) { enclosingRect, _ in
+                UIBezierPath(roundedRect: enclosingRect.offsetBy(dx: origin.x, dy: origin.y), cornerRadius: 2).fill()
             }
         }
     }

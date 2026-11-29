@@ -1,8 +1,18 @@
 import SwiftUI
 
 extension View {
-    func fullScreenSheetActions(copying copiedText: String, copyAccessibilityLabel: String, onDone: @escaping () -> Void) -> some View {
-        modifier(FullScreenSheetActionsModifier(copiedText: copiedText, copyAccessibilityLabel: copyAccessibilityLabel, onDone: onDone))
+    func fullScreenSheetActions(
+        copying copiedText: String,
+        copyAccessibilityLabel: String,
+        onSearch: (() -> Void)? = nil,
+        onDone: @escaping () -> Void
+    ) -> some View {
+        modifier(FullScreenSheetActionsModifier(
+            copiedText: copiedText,
+            copyAccessibilityLabel: copyAccessibilityLabel,
+            onSearch: onSearch,
+            onDone: onDone
+        ))
     }
     
     @ViewBuilder

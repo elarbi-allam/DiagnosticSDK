@@ -5,6 +5,8 @@ struct DiagnosticReadOnlyTextView: UIViewRepresentable {
     private static let contentInset: CGFloat = 16
 
     let attributedText: NSAttributedString
+    var searchMatchRanges: [NSRange] = []
+    var currentSearchMatchRange: NSRange?
 
     func makeCoordinator() -> DiagnosticTextViewCoordinator {
         DiagnosticTextViewCoordinator()
@@ -21,14 +23,12 @@ struct DiagnosticReadOnlyTextView: UIViewRepresentable {
             bottom: Self.contentInset,
             right: Self.contentInset
         )
-        if #available(iOS 16.0, *) {
-            textView.isFindInteractionEnabled = true
-        }
         return textView
     }
 
     func updateUIView(_ textView: DiagnosticSelectableTextView, context: Context) {
         context.coordinator.display(attributedText)
+        context.coordinator.highlight(searchMatchRanges, currentMatchRange: currentSearchMatchRange, in: textView)
     }
 }
 
@@ -159,10 +159,12 @@ final class SelfSizingTextView: DiagnosticSelectableTextView {
 
 final class DiagnosticTextViewCoordinator {
     private let textStorage = NSTextStorage()
+    private let layoutManager = DiagnosticJSONGuideLayoutManager()
     private var displayedText: NSAttributedString?
+    private var highlightedMatchRanges: [NSRange] = []
+    private var highlightedCurrentMatchRange: NSRange?
 
     func makeTextView<TextView: UITextView>(textViewClass: TextView.Type) -> TextView {
-        let layoutManager = DiagnosticJSONGuideLayoutManager()
         textStorage.addLayoutManager(layoutManager)
         let textContainer = NSTextContainer(size: .zero)
         textContainer.widthTracksTextView = true
@@ -180,5 +182,21 @@ final class DiagnosticTextViewCoordinator {
         guard displayedText !== attributedText, displayedText?.isEqual(to: attributedText) != true else { return }
         displayedText = attributedText
         textStorage.setAttributedString(attributedText)
+        highlightedMatchRanges = []
+        highlightedCurrentMatchRange = nil
+    }
+
+    func highlight(_ matchRanges: [NSRange], currentMatchRange: NSRange?, in textView: UITextView) {
+        guard matchRanges != highlightedMatchRanges || currentMatchRange != highlightedCurrentMatchRange else { return }
+        let textLength = textStorage.length
+        layoutManager.searchMatchRanges = matchRanges.filter { NSMaxRange($0) <= textLength }
+        layoutManager.currentSearchMatchRange = currentMatchRange
+        textView.setNeedsDisplay()
+        textView.subviews.forEach { $0.setNeedsDisplay() }
+        if let currentMatchRange, currentMatchRange != highlightedCurrentMatchRange, NSMaxRange(currentMatchRange) <= textLength {
+            textView.scrollRangeToVisible(currentMatchRange)
+        }
+        highlightedMatchRanges = matchRanges
+        highlightedCurrentMatchRange = currentMatchRange
     }
 }
