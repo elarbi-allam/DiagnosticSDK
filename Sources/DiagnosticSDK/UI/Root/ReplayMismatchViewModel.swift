@@ -22,6 +22,7 @@ final class ReplayMismatchViewModel: ObservableObject {
     let liveInteractionID: String
     let liveEndpoint: ReplayEndpoint?
     let liveInteraction: NetworkInteraction?
+    let recordingOrigin: ComparedInteractionOrigin
 
     private let replayManager: ReplayManager
     private let diagnoser: ReplayLiveSessionDiagnoser
@@ -41,6 +42,7 @@ final class ReplayMismatchViewModel: ObservableObject {
         self.diagnoser = diagnoser
         self.serveJournal = serveJournal
         self.liveInteraction = store.getInteraction(byId: target.liveInteractionID)
+        self.recordingOrigin = .activeReplayRecording(replayManager: replayManager)
         self.liveEndpoint = liveInteraction.flatMap { ReplayRequestDescription(recordedRequest: $0.request)?.endpoint }
 
         reloadComparisons(in: replayManager.networkingState)

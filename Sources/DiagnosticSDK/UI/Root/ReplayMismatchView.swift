@@ -59,6 +59,7 @@ struct ReplayMismatchView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .replayIconLegendHost()
+        .interactionComparisonHost()
         .replayResizableSheetDetents(opensExpanded: true)
         .onChange(of: viewModel.matchResolutionCount) { _ in
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -95,13 +96,16 @@ struct ReplayMismatchView: View {
     private func candidateActionsSection(_ comparison: ReplayCandidateComparison) -> some View {
         Section {
             NavigationLink {
-                NetworkInteractionDetailView(archivedInteraction: comparison.recordedInteraction)
+                NetworkInteractionDetailView(archivedInteraction: comparison.recordedInteraction, comparisonOrigin: viewModel.recordingOrigin)
             } label: {
-                Label(verbatim: "View recording", systemImage: ReplayDiffSide.recorded.symbolName)
+                Label(verbatim: "View recording", systemImage: "archivebox")
             }
             if let liveInteraction = viewModel.liveInteraction {
                 NavigationLink {
-                    ReplayRequestDiffView(liveRequest: liveInteraction.request, recordedRequest: comparison.recordedInteraction.request)
+                    InteractionDiffView(comparison: InteractionComparison(
+                        top: ComparedInteraction(interaction: liveInteraction, origin: .live),
+                        bottom: ComparedInteraction(interaction: comparison.recordedInteraction, origin: viewModel.recordingOrigin)
+                    ))
                 } label: {
                     Label(verbatim: "Compare with live request", systemImage: "rectangle.split.1x2")
                 }
@@ -423,8 +427,20 @@ private struct ReplayFieldDifferenceRow: View {
     }
 }
 
+private enum ReplayFieldValueSide {
+    case live
+    case recorded
+
+    var symbolName: String {
+        switch self {
+        case .live: return "iphone"
+        case .recorded: return "archivebox"
+        }
+    }
+}
+
 private struct ReplayFieldValueLine: View {
-    let side: ReplayDiffSide
+    let side: ReplayFieldValueSide
     let value: String?
 
     var body: some View {

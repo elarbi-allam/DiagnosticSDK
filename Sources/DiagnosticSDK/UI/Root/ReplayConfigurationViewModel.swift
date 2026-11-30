@@ -53,6 +53,14 @@ final class ReplayConfigurationViewModel: ObservableObject {
         records.filter { filter.includes($0.state) }.count
     }
 
+    func comparableReference(of record: ReplayRecordItem) -> ComparableInteractionReference {
+        ComparableInteractionReference(
+            interactionID: record.id,
+            origin: .activeReplayRecording(replayManager: replayManager),
+            payload: { record.originalInteraction }
+        )
+    }
+
     var replayableRecordCount: Int {
         records.filter { $0.state.unavailability == nil }.count
     }

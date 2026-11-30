@@ -113,6 +113,15 @@ final class LiveSessionViewModel: ObservableObject {
         replayDiagnosis.sourcesByLiveInteractionID[interactionID]
     }
     
+    func comparableReference(ofInteractionID interactionID: String) -> ComparableInteractionReference {
+        let store = store
+        return ComparableInteractionReference(
+            interactionID: interactionID,
+            origin: .live,
+            payload: { store.getInteraction(byId: interactionID) }
+        )
+    }
+    
     func replayedRecordingDate(ofInteractionID interactionID: String) -> Date? {
         replayDiagnosis.replayedRecordingDatesByLiveInteractionID[interactionID]
     }

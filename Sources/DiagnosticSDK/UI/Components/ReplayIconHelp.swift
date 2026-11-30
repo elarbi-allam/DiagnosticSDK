@@ -96,7 +96,7 @@ struct ReplayIconLegendView: View {
                 legendSection(title: "Requests", iconHelps: ReplayLiveRequestSource.allCases.map(\.iconHelp))
                 legendSection(title: "Recordings", iconHelps: ReplayRecordState.legendIconHelps)
                 legendSection(title: "Match check", iconHelps: ReplaySectionStatus.allCases.map(\.iconHelp) + ReplayRuleScope.legendIconHelps)
-                legendSection(title: "Diff", iconHelps: ReplayDiffSide.allCases.map(\.iconHelp))
+                legendSection(title: "Compare", iconHelps: InteractionDiffSide.allCases.map(\.iconHelp))
             }
             .listStyle(InsetGroupedListStyle())
             .navigationBarTitle(verbatim: "Icons", displayMode: .inline)

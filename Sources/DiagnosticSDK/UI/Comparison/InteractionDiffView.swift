@@ -1,11 +1,11 @@
 import SwiftUI
 import UIKit
 
-struct ReplayRequestDiffView: View {
-    @StateObject private var viewModel: ReplayRequestDiffViewModel
+struct InteractionDiffView: View {
+    @StateObject private var viewModel: InteractionDiffViewModel
 
-    init(liveRequest: RequestDetails, recordedRequest: RequestDetails) {
-        _viewModel = StateObject(wrappedValue: ReplayRequestDiffViewModel(liveRequest: liveRequest, recordedRequest: recordedRequest))
+    init(comparison: InteractionComparison) {
+        _viewModel = StateObject(wrappedValue: InteractionDiffViewModel(comparison: comparison))
     }
 
     var body: some View {
@@ -14,13 +14,14 @@ struct ReplayRequestDiffView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ReplayDiffSectionPicker(
-                    sectionDiffs: viewModel.sectionDiffs,
+                partPicker
+                InteractionDiffSectionPicker(
+                    sectionDiffs: viewModel.visibleSectionDiffs,
                     selectedSection: $viewModel.selectedSection
                 )
                 Divider()
                 if let selectedSectionDiff = viewModel.selectedSectionDiff {
-                    ReplayDiffNavigator(
+                    InteractionDiffNavigator(
                         differenceCount: selectedSectionDiff.differenceCount,
                         focusedDifferenceIndex: viewModel.focusedDifferenceIndex,
                         onFocusDifference: viewModel.focusDifference(offsetBy:)
@@ -29,12 +30,17 @@ struct ReplayRequestDiffView: View {
                     if selectedSectionDiff.rows.isEmpty {
                         DiagnosticEmptyStateView(
                             title: selectedSectionDiff.section.emptyTitle,
-                            systemImage: selectedSectionDiff.section.symbolName,
-                            message: "Neither the live request nor the recording has any."
+                            systemImage: "tray",
+                            message: "Neither request has any."
                         )
                     } else {
-                        ReplayDiffPanes(sectionDiff: selectedSectionDiff, focus: viewModel.focus)
-                            .ignoresSafeArea(edges: .bottom)
+                        InteractionDiffPanes(
+                            sectionDiff: selectedSectionDiff,
+                            focus: viewModel.focus,
+                            topTitle: viewModel.comparison.top.caption,
+                            bottomTitle: viewModel.comparison.bottom.caption
+                        )
+                        .ignoresSafeArea(edges: .bottom)
                     }
                 }
             }
@@ -46,11 +52,41 @@ struct ReplayRequestDiffView: View {
             }
         }
     }
+
+    private var partPicker: some View {
+        HStack(spacing: 10) {
+            Picker(verbatim: "Part", selection: $viewModel.selectedPart) {
+                ForEach(InteractionDiffPart.allCases) { part in
+                    Text(verbatim: partTitle(part)).tag(part)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            Button {
+                UISelectionFeedbackGenerator().selectionChanged()
+                withAnimation(.easeInOut(duration: 0.2)) { viewModel.swapSides() }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 34, height: 30)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(verbatim: "Swap top and bottom requests")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+
+    private func partTitle(_ part: InteractionDiffPart) -> String {
+        let differenceCount = viewModel.differenceCount(in: part)
+        return differenceCount == 0 ? part.title : "\(part.title) · \(differenceCount)"
+    }
 }
 
-private struct ReplayDiffSectionPicker: View {
-    let sectionDiffs: [ReplaySectionDiff]
-    @Binding var selectedSection: ReplayDiffSection
+private struct InteractionDiffSectionPicker: View {
+    let sectionDiffs: [InteractionSectionDiff]
+    @Binding var selectedSection: InteractionDiffSection
 
     var body: some View {
         HStack(spacing: 6) {
@@ -62,7 +98,7 @@ private struct ReplayDiffSectionPicker: View {
         .padding(.vertical, 10)
     }
 
-    private func sectionTab(for sectionDiff: ReplaySectionDiff) -> some View {
+    private func sectionTab(for sectionDiff: InteractionSectionDiff) -> some View {
         let isSelected = sectionDiff.section == selectedSection
         return Button {
             withAnimation(.easeInOut(duration: 0.2)) { selectedSection = sectionDiff.section }
@@ -96,7 +132,7 @@ private struct ReplayDiffSectionPicker: View {
     }
 }
 
-private struct ReplayDiffNavigator: View {
+private struct InteractionDiffNavigator: View {
     let differenceCount: Int
     let focusedDifferenceIndex: Int?
     let onFocusDifference: (Int) -> Void

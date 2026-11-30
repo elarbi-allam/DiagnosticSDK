@@ -28,6 +28,7 @@ extension EnvironmentValues {
 struct DiagnosticRootTabView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTab = DiagnosticRootTab.live
+    @ObservedObject private var comparisonSelection = InteractionComparisonSelection.shared
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -50,6 +51,7 @@ struct DiagnosticRootTabView: View {
                 .tag(DiagnosticRootTab.replay)
         }
         .environment(\.diagnosticRootTabSelector, DiagnosticRootTabSelector { selectedTab = $0 })
+        .interactionComparisonHost()
         .onAppear {
             ReplayGlobalIndicatorCoordinator.shared.start()
         }
@@ -73,5 +75,9 @@ struct DiagnosticRootTabView: View {
                 }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            InteractionComparisonBar()
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: comparisonSelection.selectedInteraction?.id)
     }
 }

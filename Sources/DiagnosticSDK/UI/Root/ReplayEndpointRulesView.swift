@@ -66,16 +66,17 @@ struct ReplayEndpointRulesView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if let recordedInteraction = viewModel.recordedInteraction {
                         NavigationLink {
-                            NetworkInteractionDetailView(archivedInteraction: recordedInteraction)
+                            NetworkInteractionDetailView(archivedInteraction: recordedInteraction, comparisonOrigin: .activeReplayRecording())
                         } label: {
-                            Image(systemName: "doc.text.magnifyingglass")
+                            Text(verbatim: "Recording")
                         }
-                        .accessibilityLabel(verbatim: "Open recorded request details")
+                        .accessibilityHint(verbatim: "Shows the recorded request")
                     }
                 }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .interactionComparisonHost()
         .replayResizableSheetDetents(opensExpanded: true)
     }
 }

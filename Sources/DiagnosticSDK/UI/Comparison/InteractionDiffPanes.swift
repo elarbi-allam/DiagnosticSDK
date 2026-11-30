@@ -1,30 +1,33 @@
 import SwiftUI
 import UIKit
 
-struct ReplayDiffPanes: UIViewRepresentable {
-    let sectionDiff: ReplaySectionDiff
-    let focus: ReplayDiffFocus?
+struct InteractionDiffPanes: UIViewRepresentable {
+    let sectionDiff: InteractionSectionDiff
+    let focus: InteractionDiffFocus?
+    let topTitle: String
+    let bottomTitle: String
 
-    func makeUIView(context: Context) -> ReplayDiffPanesView {
-        ReplayDiffPanesView()
+    func makeUIView(context: Context) -> InteractionDiffPanesView {
+        InteractionDiffPanesView()
     }
 
-    func updateUIView(_ panesView: ReplayDiffPanesView, context: Context) {
+    func updateUIView(_ panesView: InteractionDiffPanesView, context: Context) {
+        panesView.setTitles(top: topTitle, bottom: bottomTitle)
         panesView.show(sectionDiff, focusing: focus)
     }
 }
 
-final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDelegate {
+final class InteractionDiffPanesView: UIView, UITableViewDataSource, UITableViewDelegate {
     private static let displayedLineCharacterLimit = 2_000
     private static let contentFont = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular))
     private static let characterWidth = ("0" as NSString).size(withAttributes: [.font: contentFont]).width
     private static let rowHeight = ceil(contentFont.lineHeight) + 8
     private static let focusLeadingMargin: CGFloat = 48
 
-    private let livePane = ReplayDiffPane(side: .live)
-    private let recordedPane = ReplayDiffPane(side: .recorded)
-    private var displayedSectionDiff: ReplaySectionDiff?
-    private var appliedFocus: ReplayDiffFocus?
+    private let topPane = InteractionDiffPane(side: .top)
+    private let bottomPane = InteractionDiffPane(side: .bottom)
+    private var displayedSectionDiff: InteractionSectionDiff?
+    private var appliedFocus: InteractionDiffFocus?
     private var pendingFocus: (rowIndex: Int, isAnimated: Bool)?
     private var lineNumberColumnWidth: CGFloat = 0
     private var isSynchronizingScroll = false
@@ -34,7 +37,7 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
         backgroundColor = .systemBackground
         let separator = UIView()
         separator.backgroundColor = .separator
-        let paneStack = UIStackView(arrangedSubviews: [livePane, separator, recordedPane])
+        let paneStack = UIStackView(arrangedSubviews: [topPane, separator, bottomPane])
         paneStack.axis = .vertical
         paneStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(paneStack)
@@ -44,9 +47,9 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
             paneStack.leadingAnchor.constraint(equalTo: leadingAnchor),
             paneStack.trailingAnchor.constraint(equalTo: trailingAnchor),
             separator.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
-            livePane.heightAnchor.constraint(equalTo: recordedPane.heightAnchor)
+            topPane.heightAnchor.constraint(equalTo: bottomPane.heightAnchor)
         ])
-        for pane in [livePane, recordedPane] {
+        for pane in [topPane, bottomPane] {
             pane.tableView.dataSource = self
             pane.tableView.delegate = self
             pane.tableView.rowHeight = Self.rowHeight
@@ -60,13 +63,18 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
         fatalError("init(coder:) has not been implemented")
     }
 
-    func show(_ sectionDiff: ReplaySectionDiff, focusing focus: ReplayDiffFocus?) {
+    func setTitles(top topTitle: String, bottom bottomTitle: String) {
+        topPane.setTitle(topTitle)
+        bottomPane.setTitle(bottomTitle)
+    }
+
+    func show(_ sectionDiff: InteractionSectionDiff, focusing focus: InteractionDiffFocus?) {
         let isNewContent = sectionDiff != displayedSectionDiff
         if isNewContent {
             displayedSectionDiff = sectionDiff
             lineNumberColumnWidth = Self.lineNumberColumnWidth(for: sectionDiff.rows)
             let contentWidth = Self.contentWidth(for: sectionDiff.rows, lineNumberColumnWidth: lineNumberColumnWidth)
-            for pane in [livePane, recordedPane] {
+            for pane in [topPane, bottomPane] {
                 pane.contentWidth = contentWidth
                 pane.horizontalScrollView.contentOffset = .zero
                 pane.tableView.reloadData()
@@ -84,7 +92,7 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
         super.layoutSubviews()
         guard let pendingFocus, bounds.height > 0 else { return }
         self.pendingFocus = nil
-        for pane in [livePane, recordedPane] {
+        for pane in [topPane, bottomPane] {
             pane.layoutIfNeeded()
             pane.tableView.layoutIfNeeded()
         }
@@ -96,11 +104,11 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: ReplayDiffLineCell.reuseIdentifier, for: indexPath) as! ReplayDiffLineCell
+        let cell = tableView.dequeueReusableCell(withIdentifier: InteractionDiffLineCell.reuseIdentifier, for: indexPath) as! InteractionDiffLineCell
         guard let row = displayedSectionDiff?.rows[indexPath.row] else { return cell }
-        let side: ReplayDiffSide = tableView === livePane.tableView ? .live : .recorded
+        let side: InteractionDiffSide = tableView === topPane.tableView ? .top : .bottom
         cell.configure(
-            line: side == .live ? row.newLine : row.oldLine,
+            line: side == .top ? row.newLine : row.oldLine,
             side: side,
             font: Self.contentFont,
             lineNumberColumnWidth: lineNumberColumnWidth,
@@ -114,14 +122,14 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
         isSynchronizingScroll = true
         defer { isSynchronizingScroll = false }
         switch scrollView {
-        case livePane.tableView:
-            recordedPane.tableView.contentOffset.y = scrollView.contentOffset.y
-        case recordedPane.tableView:
-            livePane.tableView.contentOffset.y = scrollView.contentOffset.y
-        case livePane.horizontalScrollView:
-            recordedPane.horizontalScrollView.contentOffset.x = scrollView.contentOffset.x
-        case recordedPane.horizontalScrollView:
-            livePane.horizontalScrollView.contentOffset.x = scrollView.contentOffset.x
+        case topPane.tableView:
+            bottomPane.tableView.contentOffset.y = scrollView.contentOffset.y
+        case bottomPane.tableView:
+            topPane.tableView.contentOffset.y = scrollView.contentOffset.y
+        case topPane.horizontalScrollView:
+            bottomPane.horizontalScrollView.contentOffset.x = scrollView.contentOffset.x
+        case bottomPane.horizontalScrollView:
+            topPane.horizontalScrollView.contentOffset.x = scrollView.contentOffset.x
         default:
             break
         }
@@ -129,7 +137,7 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
 
     private func scrollToRow(at rowIndex: Int, animated: Bool) {
         guard let rows = displayedSectionDiff?.rows, rows.indices.contains(rowIndex) else { return }
-        let tableView = livePane.tableView
+        let tableView = topPane.tableView
         let centeredOffset = CGFloat(rowIndex) * Self.rowHeight - (tableView.bounds.height - Self.rowHeight) / 2
         let maximumOffset = max(0, tableView.contentSize.height - tableView.bounds.height)
         tableView.setContentOffset(CGPoint(x: 0, y: min(max(0, centeredOffset), maximumOffset)), animated: animated)
@@ -137,8 +145,8 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
         let changedCharacterLocation = rows[rowIndex].newLine?.changedCharacterRange?.location
             ?? rows[rowIndex].oldLine?.changedCharacterRange?.location
             ?? 0
-        let horizontalScrollView = livePane.horizontalScrollView
-        let changeX = ReplayDiffLineCell.textLeadingInset(lineNumberColumnWidth: lineNumberColumnWidth) + CGFloat(changedCharacterLocation) * Self.characterWidth
+        let horizontalScrollView = topPane.horizontalScrollView
+        let changeX = InteractionDiffLineCell.textLeadingInset(lineNumberColumnWidth: lineNumberColumnWidth) + CGFloat(changedCharacterLocation) * Self.characterWidth
         let maximumHorizontalOffset = max(0, horizontalScrollView.contentSize.width - horizontalScrollView.bounds.width)
         let isChangeVisible = changeX < horizontalScrollView.bounds.width - Self.focusLeadingMargin
         let horizontalOffset = isChangeVisible ? 0 : min(changeX - Self.focusLeadingMargin, maximumHorizontalOffset)
@@ -155,22 +163,27 @@ final class ReplayDiffPanesView: UIView, UITableViewDataSource, UITableViewDeleg
             max(longestLength, row.oldLine?.text.utf16.count ?? 0, row.newLine?.text.utf16.count ?? 0)
         }
         let displayedLength = min(longestLineLength, displayedLineCharacterLimit + 1)
-        return ReplayDiffLineCell.textLeadingInset(lineNumberColumnWidth: lineNumberColumnWidth)
+        return InteractionDiffLineCell.textLeadingInset(lineNumberColumnWidth: lineNumberColumnWidth)
             + CGFloat(displayedLength) * characterWidth
-            + ReplayDiffLineCell.textTrailingInset
+            + InteractionDiffLineCell.textTrailingInset
     }
 }
 
-private final class ReplayDiffPane: UIView {
+private final class InteractionDiffPane: UIView {
     let horizontalScrollView = UIScrollView()
     let tableView = UITableView(frame: .zero, style: .plain)
     var contentWidth: CGFloat = 0 {
         didSet { setNeedsLayout() }
     }
 
-    init(side: ReplayDiffSide) {
+    private let side: InteractionDiffSide
+    private let titleLabel = UILabel()
+    private let header = UIStackView()
+
+    init(side: InteractionDiffSide) {
+        self.side = side
         super.init(frame: .zero)
-        let header = Self.makeHeader(for: side)
+        configureHeader()
         header.translatesAutoresizingMaskIntoConstraints = false
         horizontalScrollView.translatesAutoresizingMaskIntoConstraints = false
         horizontalScrollView.alwaysBounceHorizontal = false
@@ -179,7 +192,7 @@ private final class ReplayDiffPane: UIView {
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
         tableView.backgroundColor = .systemBackground
-        tableView.register(ReplayDiffLineCell.self, forCellReuseIdentifier: ReplayDiffLineCell.reuseIdentifier)
+        tableView.register(InteractionDiffLineCell.self, forCellReuseIdentifier: InteractionDiffLineCell.reuseIdentifier)
         horizontalScrollView.addSubview(tableView)
         addSubview(header)
         addSubview(horizontalScrollView)
@@ -207,29 +220,40 @@ private final class ReplayDiffPane: UIView {
         horizontalScrollView.contentSize = CGSize(width: tableWidth, height: visibleSize.height)
     }
 
-    private static func makeHeader(for side: ReplayDiffSide) -> UIView {
-        let iconView = UIImageView(image: UIImage(systemName: side.symbolName))
-        iconView.tintColor = side.changeColor
-        iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .caption1, scale: .medium)
-        let titleLabel = UILabel()
-        titleLabel.text = side.title
+    func setTitle(_ title: String) {
+        titleLabel.text = title
+        header.accessibilityLabel = "\(side.title): \(title)"
+    }
+
+    private func configureHeader() {
+        let sideLabel = UILabel()
+        sideLabel.text = side.badgeLetter
+        sideLabel.font = .preferredFont(forTextStyle: .caption1).withWeight(.bold)
+        sideLabel.textColor = .white
+        sideLabel.textAlignment = .center
+        sideLabel.backgroundColor = side.changeColor
+        sideLabel.layer.cornerRadius = 9
+        sideLabel.layer.masksToBounds = true
+        sideLabel.widthAnchor.constraint(equalToConstant: 18).isActive = true
+        sideLabel.heightAnchor.constraint(equalToConstant: 18).isActive = true
         titleLabel.font = .preferredFont(forTextStyle: .caption1).withWeight(.semibold)
         titleLabel.textColor = .secondaryLabel
-        let headerStack = UIStackView(arrangedSubviews: [iconView, titleLabel, UIView()])
-        headerStack.spacing = 6
-        headerStack.alignment = .center
-        headerStack.isLayoutMarginsRelativeArrangement = true
-        headerStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
-        headerStack.backgroundColor = .secondarySystemBackground
-        headerStack.isAccessibilityElement = true
-        headerStack.accessibilityLabel = side.title
-        headerStack.accessibilityTraits = .header
-        return headerStack
+        titleLabel.lineBreakMode = .byTruncatingMiddle
+        for arrangedSubview in [sideLabel, titleLabel] {
+            header.addArrangedSubview(arrangedSubview)
+        }
+        header.spacing = 8
+        header.alignment = .center
+        header.isLayoutMarginsRelativeArrangement = true
+        header.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
+        header.backgroundColor = .secondarySystemBackground
+        header.isAccessibilityElement = true
+        header.accessibilityTraits = .header
     }
 }
 
-private final class ReplayDiffLineCell: UITableViewCell {
-    static let reuseIdentifier = "ReplayDiffLineCell"
+private final class InteractionDiffLineCell: UITableViewCell {
+    static let reuseIdentifier = "InteractionDiffLineCell"
     static let textTrailingInset: CGFloat = 16
 
     private static let horizontalInset: CGFloat = 8
@@ -272,7 +296,7 @@ private final class ReplayDiffLineCell: UITableViewCell {
 
     func configure(
         line: TextDiffLine?,
-        side: ReplayDiffSide,
+        side: InteractionDiffSide,
         font: UIFont,
         lineNumberColumnWidth: CGFloat,
         displayedCharacterLimit: Int
@@ -287,7 +311,7 @@ private final class ReplayDiffLineCell: UITableViewCell {
             lineNumberLabel.text = nil
             markerLabel.text = nil
             lineTextLabel.attributedText = nil
-            accessibilityLabel = "No matching line in the \(side.title.lowercased())"
+            accessibilityLabel = "No matching line in \(side.title.lowercased())"
             return
         }
 
@@ -306,7 +330,7 @@ private final class ReplayDiffLineCell: UITableViewCell {
 
     private static func attributedText(
         of line: TextDiffLine,
-        side: ReplayDiffSide,
+        side: InteractionDiffSide,
         font: UIFont,
         displayedCharacterLimit: Int
     ) -> NSAttributedString {

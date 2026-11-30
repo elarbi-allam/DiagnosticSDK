@@ -155,12 +155,14 @@ struct LiveSessionView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(verbatim: "Shows what differs from the recording")
+            .comparableInteraction(viewModel.comparableReference(ofInteractionID: interaction.id))
         } else {
             NavigationLink {
                 NetworkInteractionDetailView(interactionId: interaction.id)
             } label: {
                 TraceNetworkInteractionRow(interaction: interaction, replaySource: replaySource, replayedRecordingDate: replayedRecordingDate)
             }
+            .comparableInteraction(viewModel.comparableReference(ofInteractionID: interaction.id))
         }
     }
     

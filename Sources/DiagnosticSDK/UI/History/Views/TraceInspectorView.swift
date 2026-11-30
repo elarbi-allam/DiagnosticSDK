@@ -123,12 +123,8 @@ struct TraceInspectorView: View {
                     ForEach(filteredScreens) { screen in
                         Section(header: TraceScreenSectionHeader(screen: screen)) {
                             ForEach(screen.interactions.reversed()) { interaction in
-                                NavigationLink {
-                                    archivedDetail(for: interaction.id)
-                                } label: {
-                                    TraceNetworkInteractionRow(interaction: interaction)
-                                }
-                                .id(interaction.id)
+                                interactionRow(for: interaction)
+                                    .id(interaction.id)
                             }
                         }
                     }
@@ -138,10 +134,27 @@ struct TraceInspectorView: View {
         }
     }
     
+    private var comparisonOrigin: ComparedInteractionOrigin {
+        .history(sessionTitle: file.displayFileName)
+    }
+
+    private func interactionRow(for interaction: DiagnosticSessionSnapshot.Interaction) -> some View {
+        NavigationLink {
+            archivedDetail(for: interaction.id)
+        } label: {
+            TraceNetworkInteractionRow(interaction: interaction)
+        }
+        .comparableInteraction(ComparableInteractionReference(
+            interactionID: interaction.id,
+            origin: comparisonOrigin,
+            payload: { viewModel.interaction(for: interaction.id) }
+        ))
+    }
+
     @ViewBuilder
     private func archivedDetail(for id: String) -> some View {
         if let full = viewModel.interaction(for: id) {
-            NetworkInteractionDetailView(archivedInteraction: full)
+            NetworkInteractionDetailView(archivedInteraction: full, comparisonOrigin: comparisonOrigin)
         } else {
             Text(verbatim: "Missing interaction payload.")
                 .foregroundColor(.secondary)

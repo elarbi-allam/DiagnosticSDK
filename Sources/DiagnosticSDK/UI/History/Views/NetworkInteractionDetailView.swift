@@ -8,6 +8,9 @@ struct NetworkInteractionDetailView: View {
     private static let plainTextPreviewLineLimit = 10
     
     private let interactionId: String
+    private let comparisonOrigin: ComparedInteractionOrigin
+    @ObservedObject private var comparisonSelection = InteractionComparisonSelection.shared
+    @Environment(\.interactionComparisonPresenter) private var presentComparison
     
     @StateObject private var viewModel: NetworkInteractionDetailViewModel
     @State private var selectedDecodedToken: DecodedTokenItem?
@@ -15,12 +18,14 @@ struct NetworkInteractionDetailView: View {
     
     init(interactionId: String, store: DiagnosticSessionStore = .shared) {
         self.interactionId = interactionId
+        self.comparisonOrigin = .live
         _viewModel = StateObject(wrappedValue: NetworkInteractionDetailViewModel(interactionId: interactionId, store: store))
     }
     
     /// Static detail for an archived trace (no live store subscription).
-    init(archivedInteraction: NetworkInteraction) {
+    init(archivedInteraction: NetworkInteraction, comparisonOrigin: ComparedInteractionOrigin) {
         self.interactionId = archivedInteraction.id
+        self.comparisonOrigin = comparisonOrigin
         _viewModel = StateObject(wrappedValue: NetworkInteractionDetailViewModel(archivedInteraction: archivedInteraction))
     }
     
@@ -128,6 +133,13 @@ struct NetworkInteractionDetailView: View {
             }
             .disabled(viewModel.copyableResponseBody == nil)
             Divider()
+            InteractionComparisonMenuItems(
+                reference: comparableReference(of: interaction),
+                isSelected: comparisonSelection.isSelected(comparedInteractionID: comparisonOrigin.comparedInteractionID(ofInteractionID: interaction.id)),
+                hasSelection: comparisonSelection.selectedInteraction != nil,
+                presentComparison: presentComparison
+            )
+            Divider()
             Button(action: viewModel.shareRequestReport) {
                 Label(verbatim: "Share Request", systemImage: "square.and.arrow.up")
             }
@@ -137,6 +149,14 @@ struct NetworkInteractionDetailView: View {
         .accessibilityLabel(verbatim: "Request actions")
     }
     
+    private func comparableReference(of interaction: NetworkInteraction) -> ComparableInteractionReference {
+        ComparableInteractionReference(
+            interactionID: interaction.id,
+            origin: comparisonOrigin,
+            payload: { interaction }
+        )
+    }
+
     private func copyToPasteboard(_ text: String) {
         UIPasteboard.general.string = text
         isCopiedToastVisible = true

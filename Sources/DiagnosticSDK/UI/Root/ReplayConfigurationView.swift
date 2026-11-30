@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ReplayConfigurationView: View {
     @StateObject private var viewModel = ReplayConfigurationViewModel()
+    @ObservedObject private var comparisonSelection = InteractionComparisonSelection.shared
+    @Environment(\.interactionComparisonPresenter) private var presentComparison
 
     var body: some View {
         Group {
@@ -85,6 +87,14 @@ struct ReplayConfigurationView: View {
         }
     }
 
+    private func openOrCompare(_ record: ReplayRecordItem, comparableReference: ComparableInteractionReference) {
+        guard let presentComparison, let comparison = comparisonSelection.comparison(with: comparableReference) else {
+            viewModel.open(record)
+            return
+        }
+        presentComparison(comparison)
+    }
+
     private var servingOrderSection: some View {
         Section {
             ReplayServingOrderRow(
@@ -116,13 +126,15 @@ struct ReplayConfigurationView: View {
                     .accessibilityLabel(verbatim: "No recordings in this filter")
             } else {
                 ForEach(viewModel.visibleRecords) { record in
+                    let comparableReference = viewModel.comparableReference(of: record)
                     ReplayRecordRow(
                         record: record,
-                        onOpen: { viewModel.open(record) },
+                        onOpen: { openOrCompare(record, comparableReference: comparableReference) },
                         onToggle: { isEnabled in
                             viewModel.setInteractionEnabled(record.id, isEnabled: isEnabled)
                         }
                     )
+                    .comparableInteraction(comparableReference, opensComparisonOnTap: false)
                 }
             }
         } header: {
