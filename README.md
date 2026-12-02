@@ -39,6 +39,35 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 After `start()`, the SDK captures traffic automatically. No other setup is required in the host app.
 
+### Keep it out of App Store builds
+
+The SDK does nothing until `start()` is called, so guard the import and the call with a compilation condition. Use `DEBUG`, or add your own flag (for example `DIAGNOSTICS`) to **Active Compilation Conditions** of the Debug and QA configurations only:
+
+```swift
+#if DEBUG || DIAGNOSTICS
+import DiagnosticSDK
+#endif
+
+class AppDelegate: UIResponder, UIApplicationDelegate {
+
+    #if DEBUG || DIAGNOSTICS
+    private lazy var networkInterceptor = NetworkInterceptor()
+    #endif
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        #if DEBUG || DIAGNOSTICS
+        networkInterceptor.start()
+        #endif
+        return true
+    }
+}
+```
+
+This removes every runtime effect from production. It does not remove the SDK from the binary: Xcode links a package product in every configuration of a target. To ship zero bytes of the SDK to the App Store, add the `DiagnosticSDK` product only to the targets you distribute internally (a QA or staging target), never to the App Store target.
+
 ---
 
 ## Open the dashboard

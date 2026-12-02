@@ -1,7 +1,7 @@
 import Foundation
 
 /// A high-performance, thread-safe store that manages the diagnostic session in memory.
-public final class DiagnosticSessionStore: NetworkStoreProtocol {
+public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Sendable {
     
     /// The shared singleton instance accessed by the interception engine.
     public static let shared = DiagnosticSessionStore()
@@ -16,7 +16,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol {
     
     /// Maps a screen visit id to the corresponding screen node index.
     private var screenIndexByVisitId: [Int: Int] = [:]
-    private var mockedInteractionIds: Set<String> = []
+    private var replayedRecordingIDsByInteractionID: [String: String] = [:]
     private var interactionLocationsById: [String: InteractionLocation] = [:]
     private var isUpdateNotificationScheduled = false
     private let retainedBodyByteBudget: Int
@@ -57,7 +57,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol {
             guard let self else { return }
             self.currentSession.screens.removeAll(keepingCapacity: false)
             self.screenIndexByVisitId.removeAll(keepingCapacity: false)
-            self.mockedInteractionIds.removeAll(keepingCapacity: false)
+            self.replayedRecordingIDsByInteractionID.removeAll(keepingCapacity: false)
             self.interactionLocationsById.removeAll(keepingCapacity: false)
             self.interactionIdsInEvictionOrder.removeAll(keepingCapacity: false)
             self.nextEvictionIndex = 0
@@ -66,6 +66,37 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol {
         }
     }
     
+    func clearCurrentSessionContent(startedBefore cutoffDate: Date) {
+        isolationQueue.async(flags: .barrier) { [weak self] in
+            guard let self else { return }
+            var keptScreenIndexByFormerIndex: [Int: Int] = [:]
+            var keptScreens: [ScreenNode] = []
+            for (formerScreenIndex, screen) in self.currentSession.screens.enumerated() {
+                screen.networkInteractions.removeAll { $0.startedAt < cutoffDate }
+                guard !screen.networkInteractions.isEmpty else { continue }
+                keptScreenIndexByFormerIndex[formerScreenIndex] = keptScreens.count
+                keptScreens.append(screen)
+            }
+            self.currentSession.screens = keptScreens
+            self.screenIndexByVisitId = self.screenIndexByVisitId.compactMapValues { keptScreenIndexByFormerIndex[$0] }
+
+            self.interactionLocationsById.removeAll(keepingCapacity: true)
+            for (screenIndex, screen) in keptScreens.enumerated() {
+                for (interactionIndex, interaction) in screen.networkInteractions.enumerated() {
+                    self.interactionLocationsById[interaction.id] = InteractionLocation(screenIndex: screenIndex, interactionIndex: interactionIndex)
+                }
+            }
+            self.replayedRecordingIDsByInteractionID = self.replayedRecordingIDsByInteractionID.filter { self.interactionLocationsById[$0.key] != nil }
+            self.interactionIdsInEvictionOrder = self.interactionIdsInEvictionOrder[self.nextEvictionIndex...]
+                .filter { self.interactionLocationsById[$0] != nil }
+            self.nextEvictionIndex = 0
+            self.retainedBodyByteCount = keptScreens
+                .flatMap(\.networkInteractions)
+                .reduce(0) { $0 + $1.retainedBodyByteCount }
+            self.scheduleUpdateNotification()
+        }
+    }
+
     func beginInteraction(_ interactionStart: NetworkInteractionStart) {
         isolationQueue.async(flags: .barrier) { [weak self] in
             guard let self, self.interactionLocationsById[interactionStart.id] == nil else { return }
@@ -133,8 +164,8 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol {
     
     private func storeCompletedInteraction(from event: NetworkEvent) {
         let completedInteraction = mapToInteraction(event)
-        if event.isMocked {
-            mockedInteractionIds.insert(completedInteraction.id)
+        if let replayedRecordingID = event.replayedRecordingID {
+            replayedRecordingIDsByInteractionID[completedInteraction.id] = replayedRecordingID
         }
         if let location = interactionLocationsById[completedInteraction.id] {
             let screen = currentSession.screens[location.screenIndex]
@@ -325,6 +356,7 @@ extension DiagnosticSessionStore {
             }
             let filePath = documentsPath.appendingPathComponent(fileName)
             try jsonData.write(to: filePath, options: .atomic)
+            SessionHistoryFileService.writeTraceSummary(DiagnosticTraceSummary(session: self.currentSession), toTraceFileAt: filePath)
             print("✅ [DiagnosticSDK] Session exported successfully to: \(filePath.path)")
             return filePath
         } catch let error as SessionTraceJSONCodecError {
@@ -382,6 +414,7 @@ public struct DiagnosticSessionSnapshot: Sendable, Equatable {
         public let method: String
         public let url: String
         public let status: Int?
+        public let responseBodySizeBytes: Int?
         public let isMocked: Bool
         public let responseAvailability: ResponseAvailability
 
@@ -414,6 +447,15 @@ extension DiagnosticSessionStore {
         }
     }
     
+    func makeCompletedLiveRequests() -> [ReplayLiveRequest] {
+        isolationQueue.sync {
+            currentSession.screens
+                .flatMap(\.networkInteractions)
+                .filter { $0.response != nil }
+                .map { ReplayLiveRequest(interaction: $0, replayedRecordingID: replayedRecordingIDsByInteractionID[$0.id]) }
+        }
+    }
+
     /// Produces a thread-safe snapshot for UI rendering.
     /// - Important: This executes a synchronous read on the store's isolation queue.
     public func makeSnapshot() -> DiagnosticSessionSnapshot {
@@ -422,7 +464,7 @@ extension DiagnosticSessionStore {
                 let interactions = screen.networkInteractions.map { interaction in
                     DiagnosticSessionSnapshot.Interaction(
                         interaction: interaction,
-                        isMocked: mockedInteractionIds.contains(interaction.id),
+                        isMocked: replayedRecordingIDsByInteractionID[interaction.id] != nil,
                         captureSource: .liveSession
                     )
                 }

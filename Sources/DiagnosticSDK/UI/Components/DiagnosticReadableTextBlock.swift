@@ -17,8 +17,6 @@ struct DiagnosticReadableTextBlock: View {
     @Environment(\.diagnosticFullScreenPresenter) private var fullScreenPresenter
     @State private var urlMeasuredHeight: CGFloat = 0
     
-    private let copyActionTextGutter: CGFloat = 32
-    
     private var needsFullScreen: Bool {
         !text.isEmpty && text.utf8.count >= maxCharactersBeforeFull
     }
@@ -39,7 +37,7 @@ struct DiagnosticReadableTextBlock: View {
     var body: some View {
         Group {
             if text.isEmpty {
-                Text("—")
+                Text(verbatim: "—")
                     .font(.body)
                     .foregroundColor(.secondary)
             } else {
@@ -52,13 +50,11 @@ struct DiagnosticReadableTextBlock: View {
         }
     }
     
-    // MARK: - URL (char-wrap + copy + toast, same as JSON)
+    // MARK: - URL
     
     private var urlPaddedBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Reserve trailing space so wrapped URL doesn’t run under the overlay copy control.
             urlPreviewBody
-                .padding(.trailing, copyActionTextGutter)
             if needsFullScreen, let fullScreenPresenter {
                 DiagnosticViewFullButton { fullScreenPresenter(fullScreenContent) }
             }
@@ -66,7 +62,6 @@ struct DiagnosticReadableTextBlock: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .blockChrome()
-        .copyableOverlay(text: text, accessibilityLabel: "Copy URL")
     }
     
     @ViewBuilder
@@ -122,20 +117,11 @@ struct DiagnosticReadableTextBlock: View {
         .blockChrome()
     }
     
-    @ViewBuilder
     private var plainTextContent: some View {
-        if needsFullScreen {
-            Text(previewText)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundColor(.primary)
-                .textSelection(.enabled)
-                .lineLimit(previewLineLimit)
-        } else {
-            Text(text)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundColor(.primary)
-                .textSelection(.enabled)
-        }
+        DiagnosticSelectableText(
+            attributedText: DiagnosticAttributedTextBuilder.makePlainText(previewText),
+            maximumLineCount: needsFullScreen ? previewLineLimit : 0
+        )
     }
 }
 

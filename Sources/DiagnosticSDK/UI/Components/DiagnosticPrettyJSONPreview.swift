@@ -1,56 +1,57 @@
 import SwiftUI
 
-struct DiagnosticPrettyJSONLinesView: View {
-    let lines: [String]
-    let maxValueLength: Int
+struct DiagnosticJSONDepthGuides: View {
+    let depth: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DiagnosticJSONTheme.lineSpacing) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                jsonLineView(line)
+        HStack(spacing: 0) {
+            ForEach(0..<DiagnosticJSONTheme.indentedDepth(of: depth), id: \.self) { level in
+                DiagnosticJSONTheme.guideColor(forLevel: level)
+                    .frame(width: 1)
+                    .padding(.leading, DiagnosticJSONTheme.guideInset)
+                    .padding(.trailing, DiagnosticJSONTheme.indentationWidth - DiagnosticJSONTheme.guideInset - 1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
+    }
+}
+
+struct DiagnosticJSONFieldMenu: View {
+    let path: DiagnosticJSONPath
+    let value: DiagnosticJSONValue
+    let replayFieldEndpoint: ReplayEndpoint?
+
+    private var isReplayIgnorable: Bool {
+        replayFieldEndpoint != nil && ReplayManager.shared.isReplayActive && (value.childCount ?? 0) == 0
     }
 
-    @ViewBuilder
-    private func jsonLineView(_ line: String) -> some View {
-        let indentation = DiagnosticJSONTheme.indentation(for: line)
-        switch DiagnosticJSONLineParser.classify(line) {
-        case .keyValue(let keyValueLine):
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(keyValueLine.quotedKey)
-                    .font(DiagnosticJSONTheme.font(weight: .bold))
-                    .foregroundColor(DiagnosticJSONTheme.keyColor)
-                Text(":")
-                    .font(DiagnosticJSONTheme.font(weight: .semibold))
-                    .foregroundColor(.secondary)
-                Text(truncatedPreviewText(keyValueLine.displayedValue))
-                    .font(DiagnosticJSONTheme.font())
-                    .foregroundColor(.primary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.leading, indentation)
-        case .structural:
-            Text(line)
-                .font(DiagnosticJSONTheme.font(weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.leading, indentation)
-                .textSelection(.enabled)
-        case .value:
-            Text(truncatedPreviewText(line))
-                .font(DiagnosticJSONTheme.font())
-                .foregroundColor(.primary)
-                .padding(.leading, indentation)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = DiagnosticJSONPrinter.copyableText(of: value)
+        } label: {
+            Label(verbatim: "Copy Value", systemImage: "doc.on.doc")
         }
-    }
-
-    private func truncatedPreviewText(_ text: String) -> String {
-        guard text.count > maxValueLength else { return text }
-        return String(text.prefix(maxValueLength)) + "…"
+        if path != .root {
+            Button {
+                UIPasteboard.general.string = path.displayText
+            } label: {
+                Label(verbatim: "Copy Path", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                Text(path.displayText)
+            }
+        }
+        if isReplayIgnorable, let replayFieldEndpoint {
+            Menu {
+                ForEach(ReplayRuleScopeChoice.allCases, id: \.self) { scopeChoice in
+                    Button {
+                        ReplayManager.shared.ignore(.bodyField(at: path, scope: scopeChoice == .everywhere ? .everywhere : .endpoint(replayFieldEndpoint)))
+                    } label: {
+                        Label(verbatim: scopeChoice.title, systemImage: scopeChoice.symbolName)
+                    }
+                }
+            } label: {
+                Label(verbatim: "Ignore for Replay", systemImage: "eye.slash")
+            }
+        }
     }
 }
 
@@ -60,26 +61,16 @@ struct DiagnosticJSONPreviewBlock: View {
 
     @Environment(\.diagnosticFullScreenPresenter) private var fullScreenPresenter
 
-    private let copyActionTextGutter: CGFloat = 32
-
     init(document: DiagnosticJSONDocument, sheetTitle: String = "JSON") {
         self.document = document
         self.sheetTitle = sheetTitle
     }
 
-    init(prettyJSON: String, sheetTitle: String = "JSON") {
-        self.init(document: DiagnosticJSONDocument(prettyJSON: prettyJSON), sheetTitle: sheetTitle)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiagnosticPrettyJSONLinesView(
-                lines: document.previewLines,
-                maxValueLength: DiagnosticJSONDocument.previewValueLengthLimit
-            )
-            .padding(.trailing, copyActionTextGutter)
+            DiagnosticSelectableText(attributedText: document.previewStyledText())
 
-            if document.requiresFullScreen, let fullScreenPresenter {
+            if document.offersFullScreen, let fullScreenPresenter {
                 DiagnosticViewFullButton {
                     fullScreenPresenter(DiagnosticFullScreenContent(title: sheetTitle, kind: .text(.json(document))))
                 }
@@ -95,6 +86,5 @@ struct DiagnosticJSONPreviewBlock: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(Color.secondary.opacity(0.22), lineWidth: 0.5)
         )
-        .copyableOverlay(text: document.prettyJSON, accessibilityLabel: "Copy JSON")
     }
 }

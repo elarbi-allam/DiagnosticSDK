@@ -1,9 +1,9 @@
 import SwiftUI
 import UIKit
 
-private struct CopiedToastView: View {
+struct CopiedToastView: View {
     var body: some View {
-        Text("Copied")
+        Text(verbatim: "Copied")
             .font(.subheadline.weight(.semibold))
             .foregroundColor(.white)
             .padding(.horizontal, 16)
@@ -16,41 +16,43 @@ private struct CopiedToastView: View {
     }
 }
 
-struct CopyToastModifier: ViewModifier {
+struct FullScreenSheetActionsModifier: ViewModifier {
     let copiedText: String
-    let accessibilityLabel: String
-    
-    @State private var showCopied = false
-    
+    let copyAccessibilityLabel: String
+    let onSearch: (() -> Void)?
+    let onDone: () -> Void
+
     func body(content: Content) -> some View {
-        ZStack(alignment: .topTrailing) {
-            content
-            
-            Button {
-                UIPasteboard.general.string = copiedText
-                withAnimation { showCopied = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-                    withAnimation { showCopied = false }
-                }
-            } label: {
-                Image(systemName: "doc.on.doc")
-                    .imageScale(.medium)
-                    .foregroundColor(.accentColor)
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                copyItem.sharedBackgroundVisibility(.hidden)
+                trailingItems
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(accessibilityLabel)
-            .padding(12)
-            
-            if showCopied {
-                VStack {
-                    CopiedToastView()
-                    Spacer()
-                }
-                .padding(.top, 8)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+        } else {
+            content.toolbar {
+                copyItem
+                trailingItems
             }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: showCopied)
+    }
+
+    private var copyItem: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            DiagnosticCopyButton(text: copiedText)
+                .accessibilityLabel(verbatim: copyAccessibilityLabel)
+        }
+    }
+
+    private var trailingItems: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigationBarTrailing) {
+            if let onSearch {
+                Button(action: onSearch) {
+                    Image(systemName: "magnifyingglass")
+                }
+                .accessibilityLabel(verbatim: "Search")
+            }
+            Button(verbatim: "Done", action: onDone)
+                .font(.body.weight(.semibold))
+        }
     }
 }
-

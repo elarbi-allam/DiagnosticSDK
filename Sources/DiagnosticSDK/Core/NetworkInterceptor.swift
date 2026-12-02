@@ -30,6 +30,7 @@ public final class NetworkInterceptor: NSObject, NetworkInterceptorProtocol {
         DiagnosticSDKBootstrapper.start()
         DiagnosticSDKNetworkHooks.eventObserver = NetworkTaskObserver(recorder: trafficRecorder)
         URLProtocol.registerClass(ReplayURLProtocol.self)
+        restorePersistedReplay()
 
         installFloatingButtonIfNeeded(configuration)
 
@@ -44,6 +45,16 @@ public final class NetworkInterceptor: NSObject, NetworkInterceptorProtocol {
 
         Task { @MainActor in
             DiagnosticFloatingButtonCoordinator.shared.stop()
+        }
+    }
+
+    private func restorePersistedReplay() {
+        guard Thread.isMainThread else {
+            Task { @MainActor in ReplaySessionRestoreScheduler.shared.restoreNowAndWhenApplicationBecomesActive() }
+            return
+        }
+        MainActor.assumeIsolated {
+            ReplaySessionRestoreScheduler.shared.restoreNowAndWhenApplicationBecomesActive()
         }
     }
 

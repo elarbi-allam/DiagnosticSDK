@@ -7,6 +7,13 @@ enum FormattedHTTPBody {
     case notCaptured(String)
 }
 
+extension FormattedHTTPBody {
+    func withReplayFieldEndpoint(_ replayFieldEndpoint: ReplayEndpoint?) -> FormattedHTTPBody {
+        guard case .json(let document) = self else { return self }
+        return .json(document.withReplayFieldEndpoint(replayFieldEndpoint))
+    }
+}
+
 enum FormattedHTTPHeaders {
     case empty
     case json(DiagnosticJSONDocument)
@@ -21,23 +28,6 @@ enum DiagnosticJSONFormatting {
         }
         return String(data: prettyData, encoding: .utf8)
     }
-
-    static func prettyString(from data: Data) -> String? {
-        guard let jsonObject = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
-        return prettyString(fromJSONObject: jsonObject)
-    }
-
-    static func prettyString(from raw: String) -> String? {
-        prettyString(from: Data(raw.utf8))
-    }
-
-    static func prettyString(parsing possibleJSON: String) -> String? {
-        if let prettyJSON = prettyString(from: possibleJSON) { return prettyJSON }
-        guard let base64Data = Data(base64Encoded: possibleJSON) else { return nil }
-        if let prettyJSON = prettyString(from: base64Data) { return prettyJSON }
-        guard let decodedText = String(data: base64Data, encoding: .utf8) else { return nil }
-        return prettyString(from: decodedText)
-    }
 }
 
 enum HTTPPayloadFormatter {
@@ -50,8 +40,8 @@ enum HTTPPayloadFormatter {
         if contentKind == .xml, let indentedXML = StructuredBodyFormatter.indentedXML(from: bodyData) {
             return .plain(indentedXML)
         }
-        if let prettyJSON = DiagnosticJSONFormatting.prettyString(from: bodyData) {
-            return .json(DiagnosticJSONDocument(prettyJSON: prettyJSON))
+        if let document = DiagnosticJSONDocument(jsonData: bodyData) {
+            return .json(document)
         }
         let textEncoding = NetworkContentType.textEncoding(of: contentType) ?? .utf8
         guard let text = String(data: bodyData, encoding: textEncoding) ?? String(data: bodyData, encoding: .utf8) else {
@@ -61,7 +51,9 @@ enum HTTPPayloadFormatter {
         case .formURLEncoded:
             return .plain(StructuredBodyFormatter.formFields(from: text) ?? text)
         case .jsonLines:
-            return StructuredBodyFormatter.jsonLinesArray(from: text).map { .json(DiagnosticJSONDocument(prettyJSON: $0)) } ?? .plain(text)
+            return StructuredBodyFormatter.jsonLinesArray(from: text)
+                .flatMap(DiagnosticJSONDocument.init(jsonText:))
+                .map(FormattedHTTPBody.json) ?? .plain(text)
         default:
             return .plain(text)
         }
@@ -69,13 +61,33 @@ enum HTTPPayloadFormatter {
 
     static func format(text: String?) -> FormattedHTTPBody {
         guard let text, !text.isEmpty else { return .empty }
-        guard let prettyJSON = DiagnosticJSONFormatting.prettyString(parsing: text) else { return .plain(text) }
-        return .json(DiagnosticJSONDocument(prettyJSON: prettyJSON))
+        guard let document = DiagnosticJSONDocument(jsonText: text)
+                ?? Data(base64Encoded: text).flatMap(DiagnosticJSONDocument.init(jsonData:)) else { return .plain(text) }
+        return .json(document)
     }
 
     static func format(headers: [String: String]?) -> FormattedHTTPHeaders {
         guard let headers, !headers.isEmpty else { return .empty }
-        guard let prettyJSON = DiagnosticJSONFormatting.prettyString(fromJSONObject: headers) else { return .unavailable }
-        return .json(DiagnosticJSONDocument(prettyJSON: prettyJSON))
+        guard let document = DiagnosticJSONFormatting.prettyString(fromJSONObject: headers).flatMap(DiagnosticJSONDocument.init(jsonText:)) else {
+            return .unavailable
+        }
+        return .json(document)
+    }
+}
+
+extension FormattedHTTPBody {
+    var copyableText: String? {
+        switch self {
+        case .json(let document): return document.prettyJSON
+        case .plain(let text): return text
+        case .empty, .notCaptured: return nil
+        }
+    }
+}
+
+extension FormattedHTTPHeaders {
+    var copyableText: String? {
+        guard case .json(let document) = self else { return nil }
+        return document.prettyJSON
     }
 }

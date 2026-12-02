@@ -32,11 +32,12 @@ final class SessionHistoryViewModel: ObservableObject {
     @Published var replayErrorMessage: String?
     @Published var isReplayPasswordPromptPresented = false
     @Published private(set) var isActivatingReplay = false
+    @Published private(set) var pendingDeletionFile: DiagnosticTraceFileInfo?
 
     private var pendingReplayFile: DiagnosticTraceFileInfo?
-    private var pendingReplayMode: ReplayQueryMatchingMode?
     private var replayActivationTask: Task<Void, Never>?
     private var replayActivationGeneration: UInt64 = 0
+    private var pendingDeletionTask: Task<Void, Never>?
     private let fileManager: SessionHistoryFileManaging
     private let replayCoordinator: SessionReplayCoordinating
 
@@ -49,13 +50,14 @@ final class SessionHistoryViewModel: ObservableObject {
     }
     
     var visibleFiles: [DiagnosticTraceFileInfo] {
+        let undeletedFiles = files.filter { $0.id != pendingDeletionFile?.id }
         switch sourceFilter {
         case .all:
-            return files
+            return undeletedFiles
         case .thisPhone:
-            return files.filter { $0.source == .session }
+            return undeletedFiles.filter { $0.source == .session }
         case .imported:
-            return files.filter { $0.source == .imported }
+            return undeletedFiles.filter { $0.source == .imported }
         }
     }
     
@@ -85,10 +87,31 @@ final class SessionHistoryViewModel: ObservableObject {
     }
     
     func delete(file: DiagnosticTraceFileInfo) {
-        delete([file])
+        commitPendingDeletion()
+        pendingDeletionFile = file
+        pendingDeletionTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: DiagnosticUndoToast.undoWindowNanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.commitPendingDeletion()
+        }
+    }
+    
+    func undoDeletion() {
+        pendingDeletionTask?.cancel()
+        pendingDeletionTask = nil
+        pendingDeletionFile = nil
+    }
+    
+    func commitPendingDeletion() {
+        guard let pendingDeletionFile else { return }
+        pendingDeletionTask?.cancel()
+        pendingDeletionTask = nil
+        self.pendingDeletionFile = nil
+        delete([pendingDeletionFile])
     }
     
     func clearAllFiles() {
+        commitPendingDeletion()
         let filesToDelete = files
         delete(filesToDelete)
     }
@@ -120,7 +143,6 @@ final class SessionHistoryViewModel: ObservableObject {
 
     func activateReplay(
         for file: DiagnosticTraceFileInfo,
-        queryMode: ReplayQueryMatchingMode,
         password: String? = nil
     ) {
         replayActivationTask?.cancel()
@@ -146,7 +168,6 @@ final class SessionHistoryViewModel: ObservableObject {
                 try Task.checkCancellation()
                 try await self.replayCoordinator.activateReplay(
                     for: file,
-                    queryMode: queryMode,
                     password: password
                 )
                 self.replayErrorMessage = nil
@@ -155,7 +176,6 @@ final class SessionHistoryViewModel: ObservableObject {
                 if let loaderError = error as? TraceSessionFileLoaderError,
                    case .passwordRequired = loaderError {
                     self.pendingReplayFile = file
-                    self.pendingReplayMode = queryMode
                     self.replayErrorMessage = nil
                     self.isReplayPasswordPromptPresented = true
                     return
@@ -166,11 +186,11 @@ final class SessionHistoryViewModel: ObservableObject {
     }
 
     func resumeReplayActivation(with password: String) {
-        guard let file = pendingReplayFile, let queryMode = pendingReplayMode else { return }
+        guard let file = pendingReplayFile else { return }
         let normalized = password.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return }
         clearPendingReplay()
-        activateReplay(for: file, queryMode: queryMode, password: normalized)
+        activateReplay(for: file, password: normalized)
     }
 
     func cancelReplayPasswordPrompt() {
@@ -180,7 +200,6 @@ final class SessionHistoryViewModel: ObservableObject {
 
     private func clearPendingReplay() {
         pendingReplayFile = nil
-        pendingReplayMode = nil
     }
 
     func stopReplay() {

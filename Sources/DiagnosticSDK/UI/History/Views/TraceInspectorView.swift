@@ -14,13 +14,20 @@ struct TraceInspectorView: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            if viewModel.snapshot != nil {
+            if let snapshot = viewModel.snapshot {
                 historySummaryBar
+                if !snapshot.screens.isEmpty {
+                    TraceListSearchBar(
+                        searchText: $viewModel.searchText,
+                        filters: $viewModel.filters,
+                        availableHosts: viewModel.availableHosts
+                    )
+                }
             }
             
             Group {
                 if viewModel.isLoading && viewModel.snapshot == nil {
-                    ProgressView("Loading trace…")
+                    ProgressView(verbatim: "Loading trace…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let message = viewModel.errorMessage {
                     DiagnosticEmptyStateView(
@@ -76,7 +83,7 @@ struct TraceInspectorView: View {
     
     private var historySummaryBar: some View {
         HStack(spacing: 12) {
-            Label("Total Requests: \(viewModel.totalRequests)", systemImage: "network")
+            Label(verbatim: "Total Requests: \(viewModel.totalRequests)", systemImage: "network")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.primary)
             
@@ -102,10 +109,6 @@ struct TraceInspectorView: View {
     private var traceList: some View {
         if let snapshot = viewModel.snapshot {
             List {
-                Section {
-                    TraceSearchField(text: $viewModel.searchText)
-                }
-
                 TraceSessionHeaderSection(
                     sessionTitle: "Recorded trace",
                     sessionId: snapshot.sessionId,
@@ -113,27 +116,15 @@ struct TraceInspectorView: View {
                     metadata: snapshot.metadata
                 )
                 
-                TraceSessionFilterBarSection(
-                    statusFilter: $viewModel.statusFilter,
-                    methodFilter: $viewModel.methodFilter
-                )
-                
-                if viewModel.filteredScreens.isEmpty {
-                    Section {
-                        Text("No requests match the current filters or search.")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
+                let filteredScreens = viewModel.filteredScreens
+                if filteredScreens.isEmpty {
+                    TraceNoMatchingRequestsSection(onReset: viewModel.resetSearchAndFilters)
                 } else {
-                    ForEach(viewModel.filteredScreens) { screen in
+                    ForEach(filteredScreens) { screen in
                         Section(header: TraceScreenSectionHeader(screen: screen)) {
                             ForEach(screen.interactions.reversed()) { interaction in
-                                NavigationLink {
-                                    archivedDetail(for: interaction.id)
-                                } label: {
-                                    TraceNetworkInteractionRow(interaction: interaction)
-                                }
-                                .id(interaction.id)
+                                interactionRow(for: interaction)
+                                    .id(interaction.id)
                             }
                         }
                     }
@@ -143,14 +134,31 @@ struct TraceInspectorView: View {
         }
     }
     
+    private var comparisonOrigin: ComparedInteractionOrigin {
+        .history(sessionTitle: file.displayFileName)
+    }
+
+    private func interactionRow(for interaction: DiagnosticSessionSnapshot.Interaction) -> some View {
+        NavigationLink {
+            archivedDetail(for: interaction.id)
+        } label: {
+            TraceNetworkInteractionRow(interaction: interaction)
+        }
+        .comparableInteraction(ComparableInteractionReference(
+            interactionID: interaction.id,
+            origin: comparisonOrigin,
+            payload: { viewModel.interaction(for: interaction.id) }
+        ))
+    }
+
     @ViewBuilder
     private func archivedDetail(for id: String) -> some View {
         if let full = viewModel.interaction(for: id) {
-            NetworkInteractionDetailView(archivedInteraction: full)
+            NetworkInteractionDetailView(archivedInteraction: full, comparisonOrigin: comparisonOrigin)
         } else {
-            Text("Missing interaction payload.")
+            Text(verbatim: "Missing interaction payload.")
                 .foregroundColor(.secondary)
-                .navigationBarTitle("Request Detail", displayMode: .inline)
+                .navigationBarTitle(verbatim: "Request Detail", displayMode: .inline)
         }
     }
     

@@ -5,7 +5,7 @@
 static const void *DiagnosticSDKCaptureChannelKey = &DiagnosticSDKCaptureChannelKey;
 static const void *DiagnosticSDKUploadBodyKey = &DiagnosticSDKUploadBodyKey;
 static const void *DiagnosticSDKExcludedTaskKey = &DiagnosticSDKExcludedTaskKey;
-static const void *DiagnosticSDKReplayedTaskKey = &DiagnosticSDKReplayedTaskKey;
+static const void *DiagnosticSDKReplayedRecordingIDKey = &DiagnosticSDKReplayedRecordingIDKey;
 static const void *DiagnosticSDKExcludedSessionKey = &DiagnosticSDKExcludedSessionKey;
 static const void *DiagnosticSDKProxiedSessionKey = &DiagnosticSDKProxiedSessionKey;
 static const void *DiagnosticSDKRelayOriginTaskKey = &DiagnosticSDKRelayOriginTaskKey;
@@ -87,16 +87,16 @@ static BOOL DiagnosticSDKHasFlag(id object, const void *key) {
     return DiagnosticSDKHasFlag(session, DiagnosticSDKExcludedSessionKey);
 }
 
-+ (void)markTaskAsReplayed:(NSURLSessionTask *)task {
-    DiagnosticSDKSetFlag(task, DiagnosticSDKReplayedTaskKey);
++ (void)markTask:(NSURLSessionTask *)task asReplayedFromRecordingWithID:(NSString *)recordingID {
+    objc_setAssociatedObject(task, DiagnosticSDKReplayedRecordingIDKey, recordingID, OBJC_ASSOCIATION_COPY);
     NSURLSessionTask *relayOriginTask = [self relayOriginTaskForTask:task];
     if (relayOriginTask) {
-        DiagnosticSDKSetFlag(relayOriginTask, DiagnosticSDKReplayedTaskKey);
+        objc_setAssociatedObject(relayOriginTask, DiagnosticSDKReplayedRecordingIDKey, recordingID, OBJC_ASSOCIATION_COPY);
     }
 }
 
-+ (BOOL)isTaskReplayed:(NSURLSessionTask *)task {
-    return DiagnosticSDKHasFlag(task, DiagnosticSDKReplayedTaskKey);
++ (NSString *)replayedRecordingIDForTask:(NSURLSessionTask *)task {
+    return objc_getAssociatedObject(task, DiagnosticSDKReplayedRecordingIDKey);
 }
 
 + (void)markTask:(NSURLSessionTask *)task asDeliveredByURLProtocolClass:(Class)protocolClass {

@@ -1,8 +1,18 @@
 import SwiftUI
 
 extension View {
-    func copyableOverlay(text: String, accessibilityLabel: String) -> some View {
-        modifier(CopyToastModifier(copiedText: text, accessibilityLabel: accessibilityLabel))
+    func fullScreenSheetActions(
+        copying copiedText: String,
+        copyAccessibilityLabel: String,
+        onSearch: (() -> Void)? = nil,
+        onDone: @escaping () -> Void
+    ) -> some View {
+        modifier(FullScreenSheetActionsModifier(
+            copiedText: copiedText,
+            copyAccessibilityLabel: copyAccessibilityLabel,
+            onSearch: onSearch,
+            onDone: onDone
+        ))
     }
     
     @ViewBuilder

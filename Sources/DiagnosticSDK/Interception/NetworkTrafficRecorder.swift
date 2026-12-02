@@ -9,7 +9,7 @@ protocol NetworkTrafficRecording: AnyObject {
         responseBody: Data?,
         receivedResponseByteCount: Int,
         error: Error?,
-        isMocked: Bool
+        replayedRecordingID: String?
     )
 
     func recordLateMetrics(_ metrics: TaskMetricsSnapshot, for timingContext: FinishedCaptureTimingContext)
@@ -44,7 +44,7 @@ final class NetworkTrafficRecorder: NetworkTrafficRecording {
         responseBody: Data?,
         receivedResponseByteCount: Int,
         error: Error?,
-        isMocked: Bool
+        replayedRecordingID: String?
     ) {
         processingQueue.async { [store, sessionStore] in
             let pendingCapture = completedCapture.pendingCapture
@@ -66,7 +66,8 @@ final class NetworkTrafficRecorder: NetworkTrafficRecording {
                 screenVisitId: pendingCapture.screenVisitId,
                 error: error
             )
-            event.isMocked = isMocked
+            event.isMocked = replayedRecordingID != nil
+            event.replayedRecordingID = replayedRecordingID
 
             sessionStore.save(event: event)
             store.save(event: event)

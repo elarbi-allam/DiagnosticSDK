@@ -31,6 +31,7 @@ extension DiagnosticSessionSnapshot.Interaction {
             method: interaction.request.method,
             url: interaction.request.url,
             status: responseAvailability == .received ? interaction.response?.status : nil,
+            responseBodySizeBytes: responseAvailability == .received ? interaction.response?.bodySizeBytes : nil,
             isMocked: isMocked,
             responseAvailability: responseAvailability
         )
@@ -48,5 +49,50 @@ extension DiagnosticSessionSnapshot.Metadata {
                 isSimulator: traceMetadata.isSimulator ?? false
             )
         )
+    }
+}
+
+extension DiagnosticSessionSnapshot {
+    func keepingInteractions(startedFrom cutoffDate: Date) -> DiagnosticSessionSnapshot {
+        DiagnosticSessionSnapshot(
+            sessionId: sessionId,
+            startedAt: startedAt,
+            metadata: metadata,
+            screens: screens.compactMap { screen in
+                let keptInteractions = screen.interactions.filter { $0.startedAt >= cutoffDate }
+                guard !keptInteractions.isEmpty else { return nil }
+                return Screen(
+                    id: screen.id,
+                    name: screen.name,
+                    enteredAt: screen.enteredAt,
+                    exitedAt: screen.exitedAt,
+                    interactions: keptInteractions
+                )
+            }
+        )
+    }
+}
+
+enum TraceDurationSeverity: Equatable {
+    case regular
+    case slow
+    case verySlow
+
+    private static let slowThresholdMs = 1_000
+    private static let verySlowThresholdMs = 3_000
+
+    init(durationMs: Int) {
+        switch durationMs {
+        case Self.verySlowThresholdMs...: self = .verySlow
+        case Self.slowThresholdMs...: self = .slow
+        default: self = .regular
+        }
+    }
+}
+
+enum TraceDurationFormatting {
+    static func formattedDuration(_ durationMs: Int) -> String {
+        guard durationMs >= 1_000 else { return "\(durationMs) ms" }
+        return String(format: "%.1f s", locale: Locale(identifier: "en_US_POSIX"), Double(durationMs) / 1_000)
     }
 }

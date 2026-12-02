@@ -2,7 +2,7 @@ import Foundation
 
 @MainActor
 protocol SessionReplayCoordinating {
-    func activateReplay(for file: DiagnosticTraceFileInfo, queryMode: ReplayQueryMatchingMode, password: String?) async throws
+    func activateReplay(for file: DiagnosticTraceFileInfo, password: String?) async throws
     func stopReplay()
     func isReplaySelected(_ file: DiagnosticTraceFileInfo) -> Bool
     func deactivateReplayIfNeeded(for filesToDelete: [DiagnosticTraceFileInfo])
@@ -16,7 +16,7 @@ struct SessionReplayCoordinator: SessionReplayCoordinating {
         self.replayManager = replayManager
     }
 
-    func activateReplay(for file: DiagnosticTraceFileInfo, queryMode: ReplayQueryMatchingMode, password: String?) async throws {
+    func activateReplay(for file: DiagnosticTraceFileInfo, password: String?) async throws {
         let decodedURL = file.url
         let traceFileID = file.id
 
@@ -28,7 +28,6 @@ struct SessionReplayCoordinator: SessionReplayCoordinating {
 
         try Task.checkCancellation()
 
-        replayManager.queryMatchingMode = queryMode
         try replayManager.activate(with: trace, traceFileId: traceFileID)
     }
 

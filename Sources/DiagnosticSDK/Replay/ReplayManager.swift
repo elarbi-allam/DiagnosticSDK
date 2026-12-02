@@ -1,11 +1,6 @@
 import Foundation
 import Combine
 
-public enum ReplayQueryMatchingMode {
-    case strict
-    case ignore
-}
-
 public enum ReplayError: LocalizedError {
     case emptyTrace
 
@@ -26,11 +21,19 @@ public final class ReplayManager: ObservableObject {
     @Published public var isReplayActive: Bool = false {
         didSet { publishNetworkingState() }
     }
-    @Published public var queryMatchingMode: ReplayQueryMatchingMode = .strict {
-        didSet { publishNetworkingState() }
+    @Published public private(set) var matchingRules: ReplayMatchingRules {
+        didSet {
+            persistenceStore.matchingRules = matchingRules
+            publishNetworkingState()
+        }
     }
     @Published public var disabledInteractionIDs: Set<String> = [] {
-        didSet { publishNetworkingState() }
+        didSet {
+            if let activeTraceFileName {
+                persistenceStore.setDisabledInteractionIDs(disabledInteractionIDs, forTraceFileName: activeTraceFileName)
+            }
+            publishNetworkingState()
+        }
     }
 
     /// Active trace loaded from selected history JSON.
@@ -39,17 +42,48 @@ public final class ReplayManager: ObservableObject {
     }
 
     /// Identifier of the trace file used for the current replay session (history selection / deletion logic).
-    @Published public var activeReplayTraceFileId: String?
+    @Published public var activeReplayTraceFileId: String? {
+        didSet {
+            persistenceStore.activeTraceFileName = activeTraceFileName
+        }
+    }
 
-    private init() {}
+    @Published private(set) var restorationFailure: ReplayRestorationFailure?
+
+    nonisolated static func traceTitle(ofTraceFileID traceFileID: String?) -> String? {
+        traceFileID.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+    }
+
+    private var activeTraceFileName: String? {
+        activeReplayTraceFileId.map { URL(fileURLWithPath: $0).lastPathComponent }
+    }
+
+    private let persistenceStore: ReplayPersistenceStore
+    private let serveJournal: ReplayServeJournal
+
+    private init(
+        persistenceStore: ReplayPersistenceStore = ReplayPersistenceStore(),
+        serveJournal: ReplayServeJournal = .shared
+    ) {
+        self.persistenceStore = persistenceStore
+        self.serveJournal = serveJournal
+        self.matchingRules = persistenceStore.matchingRules
+        publishNetworkingState()
+    }
 
     public func activate(with trace: SessionTrace, traceFileId: String? = nil) throws {
         guard !trace.screens.isEmpty else { throw ReplayError.emptyTrace }
 
-        disabledInteractionIDs.removeAll()
-        activeTrace = trace
+        serveJournal.reset()
         activeReplayTraceFileId = traceFileId
+        disabledInteractionIDs = activeTraceFileName.map { persistenceStore.disabledInteractionIDs(forTraceFileName: $0) } ?? []
+        activeTrace = trace
         isReplayActive = true
+        restorationFailure = nil
+    }
+
+    func reportRestorationFailure(_ failure: ReplayRestorationFailure) {
+        restorationFailure = failure
     }
 
     public func deactivate() {
@@ -64,21 +98,52 @@ public final class ReplayManager: ObservableObject {
         }
     }
 
+    public func setInteractionsEnabled(_ interactionIDs: Set<String>, isEnabled: Bool) {
+        if isEnabled {
+            disabledInteractionIDs.subtract(interactionIDs)
+        } else {
+            disabledInteractionIDs.formUnion(interactionIDs)
+        }
+    }
+
+    public func setSection(_ section: ReplayMatchingSection, isCompared: Bool) {
+        matchingRules.setSection(section, isCompared: isCompared)
+    }
+
+    public func ignore(_ ignoredField: ReplayIgnoredField) {
+        matchingRules.ignoredFields.insert(ignoredField)
+    }
+
+    public func stopIgnoring(_ ignoredField: ReplayIgnoredField) {
+        matchingRules.ignoredFields.remove(ignoredField)
+    }
+
+    public func setBasePath(_ basePath: String, of endpoint: ReplayEndpoint) {
+        matchingRules.setBasePath(basePath, of: endpoint)
+    }
+
+    public func setServesMatchesInSequence(_ servesMatchesInSequence: Bool) {
+        matchingRules.servesMatchesInSequence = servesMatchesInSequence
+    }
+
     private func resetReplayState() {
+        serveJournal.reset()
         activeTrace = nil
         activeReplayTraceFileId = nil
-        disabledInteractionIDs.removeAll()
+        disabledInteractionIDs = []
         isReplayActive = false
     }
 
     private func publishNetworkingState() {
-        ReplayStateMirror.current.update(
-            ReplayNetworkingState(
-                isReplayActive: isReplayActive,
-                activeTrace: activeTrace,
-                disabledInteractionIDs: disabledInteractionIDs,
-                queryMatchingMode: queryMatchingMode
-            )
+        ReplayStateMirror.current.update(networkingState)
+    }
+
+    var networkingState: ReplayNetworkingState {
+        ReplayNetworkingState(
+            isReplayActive: isReplayActive,
+            activeTrace: activeTrace,
+            disabledInteractionIDs: disabledInteractionIDs,
+            matchingRules: matchingRules
         )
     }
 }
@@ -99,7 +164,22 @@ extension ReplayManager: ReplaySessionStatusProviding {
             .eraseToAnyPublisher()
     }
 
+    var replayNetworkingStatePublisher: AnyPublisher<ReplayNetworkingState, Never> {
+        Publishers.CombineLatest4($isReplayActive, $activeTrace, $disabledInteractionIDs, $matchingRules)
+            .map { isReplayActive, activeTrace, disabledInteractionIDs, matchingRules in
+                ReplayNetworkingState(
+                    isReplayActive: isReplayActive,
+                    activeTrace: activeTrace,
+                    disabledInteractionIDs: disabledInteractionIDs,
+                    matchingRules: matchingRules
+                )
+            }
+            .receive(on: RunLoop.main)
+            .eraseToAnyPublisher()
+    }
+
     nonisolated private static func isRunning(isReplayActive: Bool, activeTrace: SessionTrace?) -> Bool {
         isReplayActive && activeTrace != nil
     }
 }
+

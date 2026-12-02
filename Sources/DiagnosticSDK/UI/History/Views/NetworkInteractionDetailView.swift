@@ -8,120 +8,177 @@ struct NetworkInteractionDetailView: View {
     private static let plainTextPreviewLineLimit = 10
     
     private let interactionId: String
+    private let comparisonOrigin: ComparedInteractionOrigin
+    @ObservedObject private var comparisonSelection = InteractionComparisonSelection.shared
+    @Environment(\.interactionComparisonPresenter) private var presentComparison
     
     @StateObject private var viewModel: NetworkInteractionDetailViewModel
-    @State private var isImagePreviewPresented = false
-    @StateObject private var imagePreviewLoader = NonInterceptedImageLoader()
     @State private var selectedDecodedToken: DecodedTokenItem?
+    @State private var isCopiedToastVisible = false
     
     init(interactionId: String, store: DiagnosticSessionStore = .shared) {
         self.interactionId = interactionId
+        self.comparisonOrigin = .live
         _viewModel = StateObject(wrappedValue: NetworkInteractionDetailViewModel(interactionId: interactionId, store: store))
     }
     
     /// Static detail for an archived trace (no live store subscription).
-    init(archivedInteraction: NetworkInteraction) {
+    init(archivedInteraction: NetworkInteraction, comparisonOrigin: ComparedInteractionOrigin) {
         self.interactionId = archivedInteraction.id
+        self.comparisonOrigin = comparisonOrigin
         _viewModel = StateObject(wrappedValue: NetworkInteractionDetailViewModel(archivedInteraction: archivedInteraction))
     }
     
     var body: some View {
-        ZStack {
-            Form {
-                if let interaction = viewModel.interaction {
-                    previewSection(interaction)
+        Form {
+            if let interaction = viewModel.interaction {
+                switch viewModel.selectedTab {
+                case .summary:
                     overviewSection(interaction)
-                    timingSection(content: viewModel.content)
+                case .request:
                     requestSection(content: viewModel.content)
+                case .response:
                     responseSection(
                         responseAvailability: viewModel.responseAvailability(of: interaction),
                         content: viewModel.content
                     )
-                } else {
-                    Section("Interaction") {
-                        Text("Unable to load details for this request.")
-                            .foregroundColor(.secondary)
-                    }
+                case .timing:
+                    timingSection(content: viewModel.content)
+                }
+            } else {
+                Section(verbatim: "Interaction") {
+                    Text(verbatim: "Unable to load details for this request.")
+                        .foregroundColor(.secondary)
                 }
             }
-            .navigationBarTitle("Request Detail", displayMode: .inline)
-            .onAppear {
-                viewModel.start()
-            }
-            .onChange(of: interactionId) { _ in
-                imagePreviewLoader.reset()
-            }
-            if isImagePreviewPresented, let live = viewModel.interaction, NetworkImagePreviewEligibility.canPreviewRequestImage(live) {
-                ImagePreviewToastOverlay(
-                    image: imagePreviewLoader.image,
-                    errorMessage: imagePreviewLoader.errorMessage,
-                    urlString: live.request.url,
-                    isPresented: $isImagePreviewPresented
-                )
-                .transition(AnyTransition.opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
-                .zIndex(1000)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if viewModel.interaction != nil {
+                tabPicker
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: isImagePreviewPresented)
+        .navigationBarTitle(verbatim: "Request Detail", displayMode: .inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if let interaction = viewModel.interaction {
+                    actionsMenu(for: interaction)
+                }
+            }
+        }
+        .overlay(alignment: .top) {
+            if isCopiedToastVisible {
+                CopiedToastView()
+                    .padding(.top, 56)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isCopiedToastVisible)
+        .onAppear {
+            viewModel.start()
+        }
         .presentsDiagnosticFullScreenContent()
         .sheet(item: $selectedDecodedToken) { token in
             DecodedTokenPreviewSheet(token: token)
         }
+        .sheet(item: $viewModel.shareItem) { item in
+            DiagnosticActivityView(activityItems: [item.url])
+        }
+        .alert(
+            Text(verbatim: "Share failed"),
+            isPresented: Binding(
+                get: { viewModel.shareErrorMessage != nil },
+                set: { if !$0 { viewModel.shareErrorMessage = nil } }
+            ),
+            actions: {
+                Button(verbatim: "OK", role: .cancel) {
+                    viewModel.shareErrorMessage = nil
+                }
+            },
+            message: {
+                Text(viewModel.shareErrorMessage ?? "")
+            }
+        )
     }
     
-    private func previewSection(_ interaction: NetworkInteraction) -> some View {
-        Section("Preview") {
-            if NetworkImagePreviewEligibility.canPreviewRequestImage(interaction) {
-                PressablePreviewCard(
-                    title: "Tap to preview image",
-                    subtitle: "Shows a system-style image toast",
-                    image: imagePreviewLoader.image,
-                    isLoading: imagePreviewLoader.isLoading,
-                    hasError: imagePreviewLoader.errorMessage != nil
-                ) {
-                    imagePreviewLoader.loadIfNeeded(from: interaction.request.url)
-                    isImagePreviewPresented = true
-                }
-                .onAppear {
-                    imagePreviewLoader.loadIfNeeded(from: interaction.request.url)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Preview unavailable")
-                        .font(.subheadline.weight(.semibold))
-                    Text("This request is not an image GET request.")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.vertical, 4)
+    private var tabPicker: some View {
+        Picker(verbatim: "Section", selection: $viewModel.selectedTab) {
+            ForEach(NetworkInteractionDetailTab.allCases) { tab in
+                Text(tab.rawValue).tag(tab)
             }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+    
+    private func actionsMenu(for interaction: NetworkInteraction) -> some View {
+        Menu {
+            if let curlCommand = viewModel.curlCommand {
+                Button {
+                    copyToPasteboard(curlCommand)
+                } label: {
+                    Label(verbatim: "Copy as cURL", systemImage: "terminal")
+                }
+            }
+            Button {
+                copyToPasteboard(interaction.request.url)
+            } label: {
+                Label(verbatim: "Copy URL", systemImage: "link")
+            }
+            Button {
+                viewModel.copyableResponseBody.map(copyToPasteboard)
+            } label: {
+                Label(verbatim: "Copy Response Body", systemImage: "doc.on.doc")
+            }
+            .disabled(viewModel.copyableResponseBody == nil)
+            Divider()
+            InteractionComparisonMenuItems(
+                reference: comparableReference(of: interaction),
+                isSelected: comparisonSelection.isSelected(comparedInteractionID: comparisonOrigin.comparedInteractionID(ofInteractionID: interaction.id)),
+                hasSelection: comparisonSelection.selectedInteraction != nil,
+                presentComparison: presentComparison
+            )
+            Divider()
+            Button(action: viewModel.shareRequestReport) {
+                Label(verbatim: "Share Request", systemImage: "square.and.arrow.up")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel(verbatim: "Request actions")
+    }
+    
+    private func comparableReference(of interaction: NetworkInteraction) -> ComparableInteractionReference {
+        ComparableInteractionReference(
+            interactionID: interaction.id,
+            origin: comparisonOrigin,
+            payload: { interaction }
+        )
+    }
+
+    private func copyToPasteboard(_ text: String) {
+        UIPasteboard.general.string = text
+        isCopiedToastVisible = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            isCopiedToastVisible = false
         }
     }
     
     private func overviewSection(_ interaction: NetworkInteraction) -> some View {
-        Section("Overview") {
-            detailRow(
-                title: "Screen",
-                value: interaction.screenName ?? "Background",
-                titleStyle: .overview,
-                valueStyle: .overview
+        Section {
+            NetworkInteractionSummaryHeader(
+                method: interaction.request.method,
+                responseAvailability: viewModel.responseAvailability(of: interaction),
+                status: interaction.response?.status,
+                statusReasonPhrase: viewModel.statusReasonPhrase(of: interaction),
+                durationMs: interaction.durationMs,
+                responseSize: viewModel.displayedResponseSize(of: interaction)
             )
             urlOverviewRow(urlString: interaction.request.url)
             detailRow(
-                title: "Method",
-                value: interaction.request.method.uppercased(),
-                titleStyle: .overview,
-                valueStyle: .overview
-            )
-            detailRow(
-                title: "Status",
-                value: viewModel.displayedStatus(of: interaction),
-                titleStyle: .overview,
-                valueStyle: .overview
-            )
-            detailRow(
-                title: "Duration",
-                value: interaction.durationMs.map { "\($0) ms" } ?? TraceValuePlaceholder.unavailable,
+                title: "Screen",
+                value: interaction.screenName ?? "Background",
                 titleStyle: .overview,
                 valueStyle: .overview
             )
@@ -136,26 +193,28 @@ struct NetworkInteractionDetailView: View {
     
     private func urlOverviewRow(urlString: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("URL")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
-            DiagnosticReadableTextBlock(
-                text: urlString,
-                kind: .url,
-                sheetTitle: "URL",
-                maxCharactersBeforeFull: 500,
-                previewLineLimit: 8
-            )
+            if let requestURLParts = viewModel.requestURLParts {
+                RequestURLBlock(parts: requestURLParts, onCopy: copyToPasteboard)
+            } else {
+                DiagnosticContentHeader(title: "URL", copiedText: urlString)
+                DiagnosticReadableTextBlock(
+                    text: urlString,
+                    kind: .url,
+                    sheetTitle: "URL",
+                    maxCharactersBeforeFull: 500,
+                    previewLineLimit: 8
+                )
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
     }
     
     private func timingSection(content: NetworkInteractionDetailContent?) -> some View {
-        Section("Timing") {
+        Section {
             if let content {
                 if content.timingRows.isEmpty {
-                    Text("No timing captured.")
+                    Text(verbatim: "No timing captured.")
                         .foregroundColor(.secondary)
                 } else {
                     ForEach(content.timingRows) { row in
@@ -169,7 +228,7 @@ struct NetworkInteractionDetailView: View {
     }
     
     private func requestSection(content: NetworkInteractionDetailContent?) -> some View {
-        Section("Request") {
+        Section {
             if let content {
                 headersBlock(title: "Headers", headers: content.requestHeaders)
                 bodyBlock(title: "Body", formattedBody: content.requestBody, notice: content.requestBodyNotice)
@@ -184,7 +243,7 @@ struct NetworkInteractionDetailView: View {
         responseAvailability: ResponseAvailability,
         content: NetworkInteractionDetailContent?
     ) -> some View {
-        Section("Response") {
+        Section {
             switch responseAvailability {
             case .received:
                 if let content {
@@ -198,7 +257,7 @@ struct NetworkInteractionDetailView: View {
             case .awaiting:
                 progressRow(message: "Waiting for response…")
             case .neverReceived:
-                Text("No response received before the session ended.")
+                Text(verbatim: "No response received before the session ended.")
                     .foregroundColor(.secondary)
             }
         }
@@ -210,11 +269,11 @@ struct NetworkInteractionDetailView: View {
         case .empty:
             detailRow(title: "Error", value: "None", titleStyle: .sectionLabel, valueStyle: .standard)
         case .json(let document):
-            errorContainer {
+            errorContainer(copiedText: document.prettyJSON) {
                 DiagnosticJSONPreviewBlock(document: document, sheetTitle: "Error")
             }
         case .plain(let errorText), .notCaptured(let errorText):
-            errorContainer {
+            errorContainer(copiedText: errorText) {
                 DiagnosticReadableTextBlock(
                     text: errorText,
                     kind: .plain,
@@ -226,11 +285,9 @@ struct NetworkInteractionDetailView: View {
         }
     }
     
-    private func errorContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func errorContainer<Content: View>(copiedText: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Error")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
+            DiagnosticContentHeader(title: "Error", copiedText: copiedText)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -304,11 +361,11 @@ struct NetworkInteractionDetailView: View {
                 .foregroundColor(.secondary)
 
             if decodedTokens.isEmpty {
-                Text("No decodable JWT token found.")
+                Text(verbatim: "No decodable JWT token found.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } else {
-                Text("Detected tokens: \(decodedTokens.count)")
+                Text(verbatim: "Detected tokens: \(decodedTokens.count)")
                     .font(.footnote)
                     .foregroundColor(.secondary)
 
@@ -344,19 +401,17 @@ struct NetworkInteractionDetailView: View {
     
     private func headersBlock(title: String, headers: FormattedHTTPHeaders) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
+            DiagnosticContentHeader(title: title, copiedText: headers.copyableText)
             
             switch headers {
             case .empty:
-                Text("No headers")
+                Text(verbatim: "No headers")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             case .json(let document):
                 DiagnosticJSONPreviewBlock(document: document, sheetTitle: title)
             case .unavailable:
-                Text("Unable to display headers")
+                Text(verbatim: "Unable to display headers")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
@@ -366,9 +421,7 @@ struct NetworkInteractionDetailView: View {
     
     private func bodyBlock(title: String, formattedBody: FormattedHTTPBody, notice: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
+            DiagnosticContentHeader(title: title, copiedText: formattedBody.copyableText)
             
             if let notice {
                 Label(notice, systemImage: "scissors")
@@ -378,7 +431,7 @@ struct NetworkInteractionDetailView: View {
             
             switch formattedBody {
             case .empty:
-                Text("No body")
+                Text(verbatim: "No body")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             case .json(let document):
@@ -408,7 +461,7 @@ private struct DecodedTokenPreviewSheet: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Detected Value") {
+                Section {
                     DiagnosticReadableTextBlock(
                         text: token.rawToken,
                         kind: .plain,
@@ -416,24 +469,97 @@ private struct DecodedTokenPreviewSheet: View {
                         maxCharactersBeforeFull: 280,
                         previewLineLimit: 2
                     )
+                } header: {
+                    DiagnosticContentHeader(title: "Detected Value", copiedText: token.rawToken)
+                        .textCase(nil)
                 }
 
-                Section("Decoded Token") {
-                    DiagnosticJSONPreviewBlock(
-                        prettyJSON: token.decodedJSON,
-                        sheetTitle: "\(token.source) Decoded Token"
-                    )
+                Section {
+                    if let decodedTokenDocument = DiagnosticJSONDocument(jsonText: token.decodedJSON) {
+                        DiagnosticJSONPreviewBlock(document: decodedTokenDocument, sheetTitle: "\(token.source) Decoded Token")
+                    } else {
+                        DiagnosticReadableTextBlock(text: token.decodedJSON, sheetTitle: "\(token.source) Decoded Token")
+                    }
+                } header: {
+                    DiagnosticContentHeader(title: "Decoded Token", copiedText: token.decodedJSON)
+                        .textCase(nil)
                 }
             }
             .navigationBarTitle(token.source, displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
+                    Button(verbatim: "Done") {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
             }
             .presentsDiagnosticFullScreenContent()
+        }
+    }
+}
+
+private struct NetworkInteractionSummaryHeader: View {
+    let method: String
+    let responseAvailability: ResponseAvailability
+    let status: Int?
+    let statusReasonPhrase: String?
+    let durationMs: Int?
+    let responseSize: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                ReplayMethodBadge(method: method)
+                statusView
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 16) {
+                durationLabel
+                Label(verbatim: responseSize, systemImage: "arrow.down.circle")
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .font(.subheadline.weight(.medium))
+            .monospacedDigit()
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var statusView: some View {
+        switch responseAvailability {
+        case .received:
+            TraceStatusPill(status: status)
+            if let statusReasonPhrase {
+                Text(verbatim: statusReasonPhrase)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+        case .awaiting:
+            ProgressView()
+                .controlSize(.small)
+            Text(verbatim: "Waiting for response")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        case .neverReceived:
+            Text(verbatim: "No response")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var durationLabel: some View {
+        if let durationMs {
+            let durationSeverity = TraceDurationSeverity(durationMs: durationMs)
+            Label(verbatim: TraceDurationFormatting.formattedDuration(durationMs), systemImage: "timer")
+                .foregroundStyle(durationSeverity.tint)
+                .font(.subheadline.weight(durationSeverity == .regular ? .medium : .bold))
+        } else {
+            Label(verbatim: TraceValuePlaceholder.unavailable, systemImage: "timer")
+                .foregroundStyle(.secondary)
         }
     }
 }

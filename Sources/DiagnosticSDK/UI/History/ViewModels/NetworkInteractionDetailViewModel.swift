@@ -17,7 +17,7 @@ struct NetworkInteractionDetailContent {
         let request = interaction.request
         let response = interaction.response
         requestHeaders = HTTPPayloadFormatter.format(headers: request.headers)
-        requestBody = request.formattedBody
+        requestBody = request.formattedBody.withReplayFieldEndpoint(ReplayEndpoint(recordedRequest: request))
         requestBodyNotice = request.bodyTruncationNotice
         requestTokens = DecodedTokenExtractor.extract(
             headers: request.headers,
@@ -35,12 +35,30 @@ struct NetworkInteractionDetailContent {
     }
 }
 
+enum NetworkInteractionDetailTab: String, CaseIterable, Identifiable {
+    case summary = "Summary"
+    case request = "Request"
+    case response = "Response"
+    case timing = "Timing"
+
+    var id: Self { self }
+}
+
+struct NetworkInteractionShareItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 @MainActor
 final class NetworkInteractionDetailViewModel: ObservableObject {
     private static let synchronousFormattingByteLimit = 16 * 1024
 
     @Published private(set) var interaction: NetworkInteraction?
     @Published private(set) var content: NetworkInteractionDetailContent?
+    @Published private(set) var requestURLParts: RequestURLParts?
+    @Published var selectedTab: NetworkInteractionDetailTab = .summary
+    @Published var shareItem: NetworkInteractionShareItem?
+    @Published var shareErrorMessage: String?
 
     private let interactionId: String
     private let store: DiagnosticSessionStore?
@@ -48,6 +66,7 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
     private var storeUpdateCancellable: AnyCancellable?
     private var contentFormattingTask: Task<Void, Never>?
     private var hasStarted = false
+    private var hasSelectedInitialTab = false
 
     init(interactionId: String, store: DiagnosticSessionStore) {
         self.interactionId = interactionId
@@ -60,6 +79,8 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
         self.store = nil
         self.captureSource = .archivedTrace
         self.interaction = archivedInteraction
+        self.requestURLParts = RequestURLParts(urlString: archivedInteraction.request.url)
+        selectInitialTabIfNeeded(for: archivedInteraction)
     }
 
     func responseAvailability(of interaction: NetworkInteraction) -> ResponseAvailability {
@@ -70,7 +91,43 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
         guard responseAvailability(of: interaction) == .received, let response = interaction.response else {
             return TraceValuePlaceholder.unavailable
         }
-        return "\(response.status)"
+        return SessionReportStatus(response: response).reasonPhrase.map { "\(response.status) \($0)" } ?? "\(response.status)"
+    }
+
+    func displayedResponseSize(of interaction: NetworkInteraction) -> String {
+        guard responseAvailability(of: interaction) == .received, let response = interaction.response else {
+            return TraceValuePlaceholder.unavailable
+        }
+        return CapturedBodyPresentation.formattedByteCount(response.bodySizeBytes)
+    }
+
+    func statusReasonPhrase(of interaction: NetworkInteraction) -> String? {
+        guard responseAvailability(of: interaction) == .received else { return nil }
+        return SessionReportStatus(response: interaction.response).reasonPhrase
+    }
+
+    var curlCommand: String? {
+        interaction.map { CurlCommandBuilder.command(for: $0.request) }
+    }
+
+    var copyableResponseBody: String? {
+        content?.responseBody.copyableText
+    }
+
+    func shareRequestReport() {
+        guard let interaction else { return }
+        shareErrorMessage = nil
+        Task { [weak self] in
+            let reportResult = await Task.detached(priority: .userInitiated) {
+                Result { try SessionReportWriter.writeRequestReport(of: interaction) }
+            }.value
+            switch reportResult {
+            case .success(let reportURL):
+                self?.shareItem = NetworkInteractionShareItem(url: reportURL)
+            case .failure:
+                self?.shareErrorMessage = "The request could not be prepared for sharing."
+            }
+        }
     }
 
     func start() {
@@ -97,7 +154,11 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
     private func refreshFromStore() {
         guard let store, let latestInteraction = store.getInteraction(byId: interactionId) else { return }
         guard interaction.map(NetworkInteractionCaptureSignature.init) != NetworkInteractionCaptureSignature(latestInteraction) else { return }
+        if interaction?.request.url != latestInteraction.request.url {
+            requestURLParts = RequestURLParts(urlString: latestInteraction.request.url)
+        }
         interaction = latestInteraction
+        selectInitialTabIfNeeded(for: latestInteraction)
         formatContent(for: latestInteraction)
         if latestInteraction.response != nil {
             storeUpdateCancellable = nil
@@ -117,6 +178,17 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
             }.value
             guard !Task.isCancelled else { return }
             self?.content = formattedContent
+        }
+    }
+
+    private func selectInitialTabIfNeeded(for interaction: NetworkInteraction) {
+        guard !hasSelectedInitialTab else { return }
+        hasSelectedInitialTab = true
+        switch SessionReportStatus(response: interaction.response) {
+        case .clientError, .serverError, .transportFailure:
+            selectedTab = .response
+        case .success, .redirection, .noResponse:
+            selectedTab = .summary
         }
     }
 
