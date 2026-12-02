@@ -24,7 +24,8 @@ let package = Package(
             // 2. The Swift module
             .target(
                 name: "DiagnosticSDK",
-                dependencies: ["DiagnosticSDKObjC"] // ⚠️ THE MAGIC LINE: links the Swift target to the Obj-C target
+                dependencies: ["DiagnosticSDKObjC"], // ⚠️ THE MAGIC LINE: links the Swift target to the Obj-C target
+                resources: [.copy("PrivacyInfo.xcprivacy")]
             )
         ]
 )
