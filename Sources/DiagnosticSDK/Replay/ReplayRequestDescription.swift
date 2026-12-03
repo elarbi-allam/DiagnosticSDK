@@ -7,6 +7,7 @@ struct ReplayRequestDescription: Equatable {
     let queryFields: [String: String]
     let headerFields: [String: String]
     let bodyFields: [String: String]?
+    let bodyFingerprintSource: ReplayBodyFingerprintSource?
 
     func fields(in section: ReplayMatchingSection) -> [String: String]? {
         switch section {
@@ -46,11 +47,14 @@ extension ReplayRequestDescription {
         } else {
             capturedBody = liveRequest.httpBodyStream == nil ? .absent : .unobservable
         }
+        let liveBody = liveRequest.httpBody.flatMap { $0.isEmpty ? nil : $0 }
+        let contentType = NetworkContentType.contentTypeHeader(in: liveRequest.allHTTPHeaderFields)
         self.init(
             url: liveRequest.url,
             method: liveRequest.httpMethod,
             headers: liveRequest.allHTTPHeaderFields,
-            capturedBody: capturedBody
+            capturedBody: capturedBody,
+            bodyFingerprintSource: { _ in liveBody.map { .body($0, contentType: contentType) } }
         )
     }
 
@@ -67,11 +71,21 @@ extension ReplayRequestDescription {
             url: URL(string: recordedRequest.url),
             method: recordedRequest.method,
             headers: recordedRequest.headers,
-            capturedBody: capturedBody
+            capturedBody: capturedBody,
+            bodyFingerprintSource: { bodyFields in
+                guard bodyFields == nil else { return nil }
+                return recordedRequest.knownBodyFingerprint.map(ReplayBodyFingerprintSource.known)
+            }
         )
     }
 
-    private init?(url: URL?, method: String?, headers: [String: String]?, capturedBody: ReplayCapturedBody) {
+    private init?(
+        url: URL?,
+        method: String?,
+        headers: [String: String]?,
+        capturedBody: ReplayCapturedBody,
+        bodyFingerprintSource: ([String: String]?) -> ReplayBodyFingerprintSource?
+    ) {
         guard let url, let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
 
         endpoint = ReplayEndpoint(method: method, path: components.path)
@@ -84,6 +98,7 @@ extension ReplayRequestDescription {
             of: capturedBody,
             contentType: NetworkContentType.contentTypeHeader(in: headers)
         )
+        self.bodyFingerprintSource = bodyFingerprintSource(bodyFields)
     }
 
     fileprivate static func fields(from queryItems: [URLQueryItem]?) -> [String: String] {
@@ -113,6 +128,20 @@ extension ReplayIgnoredField {
             fieldPattern: ReplayRequestDescription.fieldPattern(of: path.replayFieldKey),
             scope: scope
         )
+    }
+}
+
+enum ReplayBodyFingerprintSource: Equatable {
+    case known(String)
+    case body(Data, contentType: String?)
+
+    var fingerprint: String {
+        switch self {
+        case .known(let fingerprint):
+            return fingerprint
+        case .body(let body, let contentType):
+            return RequestBodyFingerprint.make(of: body, contentType: contentType)
+        }
     }
 }
 
@@ -158,16 +187,11 @@ enum ReplayBodyFieldExtractor {
         let queryItems = body.split(separator: "&").map { pair -> URLQueryItem in
             let nameAndValue = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             return URLQueryItem(
-                name: decodedFormComponent(nameAndValue[0]),
-                value: nameAndValue.count > 1 ? decodedFormComponent(nameAndValue[1]) : nil
+                name: FormURLEncodedComponent.decoded(nameAndValue[0]),
+                value: nameAndValue.count > 1 ? FormURLEncodedComponent.decoded(nameAndValue[1]) : nil
             )
         }
         return ReplayRequestDescription.fields(from: queryItems)
-    }
-
-    private static func decodedFormComponent(_ component: Substring) -> String {
-        let componentWithSpaces = component.replacingOccurrences(of: "+", with: " ")
-        return componentWithSpaces.removingPercentEncoding ?? componentWithSpaces
     }
 
     private static func wholeBodyFields(of data: Data) -> [String: String]? {

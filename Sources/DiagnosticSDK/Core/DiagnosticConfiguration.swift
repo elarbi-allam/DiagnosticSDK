@@ -75,6 +75,8 @@ public struct DiagnosticConfiguration {
     /// must still show it.
     public var allowsFloatingButtonInReleaseBuilds: Bool
 
+    public var exportRedaction: DiagnosticExportRedaction
+
     public init(
         triggers: DiagnosticTrigger = .all,
         floatingButtonColor: UIColor = DiagnosticConfiguration.defaultFloatingButtonColor,
@@ -84,7 +86,8 @@ public struct DiagnosticConfiguration {
         floatingButtonSize: CGFloat = 52,
         floatingButtonInitialPosition: CGPoint? = nil,
         floatingButtonPersistsPosition: Bool = true,
-        allowsFloatingButtonInReleaseBuilds: Bool = false
+        allowsFloatingButtonInReleaseBuilds: Bool = false,
+        exportRedaction: DiagnosticExportRedaction = .standard
     ) {
         self.triggers = triggers
         self.floatingButtonColor = floatingButtonColor
@@ -95,6 +98,7 @@ public struct DiagnosticConfiguration {
         self.floatingButtonInitialPosition = floatingButtonInitialPosition
         self.floatingButtonPersistsPosition = floatingButtonPersistsPosition
         self.allowsFloatingButtonInReleaseBuilds = allowsFloatingButtonInReleaseBuilds
+        self.exportRedaction = exportRedaction
     }
 }
 

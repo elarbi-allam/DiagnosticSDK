@@ -66,6 +66,14 @@ public final class ScreenNode: Codable {
         self.enteredAt = Date()
         self.networkInteractions = []
     }
+
+    init(copying screen: ScreenNode, networkInteractions: [NetworkInteraction]) {
+        self.id = screen.id
+        self.name = screen.name
+        self.enteredAt = screen.enteredAt
+        self.exitedAt = screen.exitedAt
+        self.networkInteractions = networkInteractions
+    }
 }
 
 // MARK: - Network Tracking
@@ -94,6 +102,16 @@ public struct NetworkInteraction: Codable {
     }
 }
 
+extension NetworkInteraction {
+    func replacing(request: RequestDetails, response: ResponseDetails?) -> NetworkInteraction {
+        var interaction = NetworkInteraction(id: id, request: request, screenName: screenName, startedAt: startedAt)
+        interaction.durationMs = durationMs
+        interaction.response = response
+        interaction.timing = timing
+        return interaction
+    }
+}
+
 /// Details of the outgoing HTTP request.
 public struct RequestDetails: Codable {
     public let url: String
@@ -104,6 +122,7 @@ public struct RequestDetails: Codable {
     public let bodyEncoding: CapturedBodyEncoding?
     public let isBodyTruncated: Bool?
     public let bodyOmission: CapturedBodyOmission?
+    public let bodyFingerprint: String?
     
     public init(
         url: String,
@@ -113,7 +132,8 @@ public struct RequestDetails: Codable {
         bodySizeBytes: Int,
         bodyEncoding: CapturedBodyEncoding? = nil,
         isBodyTruncated: Bool? = nil,
-        bodyOmission: CapturedBodyOmission? = nil
+        bodyOmission: CapturedBodyOmission? = nil,
+        bodyFingerprint: String? = nil
     ) {
         self.url = url
         self.method = method
@@ -123,6 +143,7 @@ public struct RequestDetails: Codable {
         self.bodyEncoding = bodyEncoding
         self.isBodyTruncated = isBodyTruncated
         self.bodyOmission = bodyOmission
+        self.bodyFingerprint = bodyFingerprint
     }
 }
 

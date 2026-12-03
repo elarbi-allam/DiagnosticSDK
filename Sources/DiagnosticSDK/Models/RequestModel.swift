@@ -10,6 +10,7 @@ public struct RequestModel: Codable {
     public let bodyEncoding: CapturedBodyEncoding?
     public let isBodyTruncated: Bool?
     public let bodyOmission: CapturedBodyOmission?
+    public let bodyFingerprint: String?
     
     /// Screen associated with the request at dispatch time.
     public let screenName: String?
@@ -27,7 +28,8 @@ public struct RequestModel: Codable {
         bodySizeBytes: Int? = nil,
         bodyEncoding: CapturedBodyEncoding? = nil,
         isBodyTruncated: Bool? = nil,
-        bodyOmission: CapturedBodyOmission? = nil
+        bodyOmission: CapturedBodyOmission? = nil,
+        bodyFingerprint: String? = nil
     ) {
         self.url = url
         self.method = method
@@ -39,5 +41,6 @@ public struct RequestModel: Codable {
         self.bodyEncoding = bodyEncoding
         self.isBodyTruncated = isBodyTruncated
         self.bodyOmission = bodyOmission
+        self.bodyFingerprint = bodyFingerprint
     }
 }

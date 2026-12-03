@@ -105,6 +105,10 @@ private final class RecordingHistoryFileManager: SessionHistoryFileManaging, @un
     func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL {
         throw CocoaError(.featureUnsupported)
     }
+
+    func createShareableTraceFile(from traceFileURL: URL) throws -> URL {
+        throw CocoaError(.featureUnsupported)
+    }
 }
 
 private struct InertReplayCoordinator: SessionReplayCoordinating {

@@ -17,13 +17,17 @@ final class ReplayMatchEngine {
     ) -> NetworkInteraction? {
         guard let trace = state.activeTrace else { return nil }
 
-        let lazilyMatchingInteractions = enabledCandidates(at: liveDescription.endpoint, in: trace, state: state)
+        let matchingCandidates = enabledCandidates(at: liveDescription.endpoint, in: trace, state: state)
             .lazy
             .filter { ReplayRequestComparator.matches(live: liveDescription, recorded: $0.description, rules: state.matchingRules) }
-            .map(\.interaction)
+        let bodyVerification = ReplayBodyVerification(live: liveDescription, rules: state.matchingRules)
 
-        guard state.matchingRules.servesMatchesInSequence else { return lazilyMatchingInteractions.first }
-        let matchingInteractions = Array(lazilyMatchingInteractions)
+        guard state.matchingRules.servesMatchesInSequence else {
+            return (matchingCandidates.first(where: bodyVerification.isVerified) ?? matchingCandidates.first)?.interaction
+        }
+        let candidates = Array(matchingCandidates)
+        let verifiedCandidates = candidates.filter(bodyVerification.isVerified)
+        let matchingInteractions = (verifiedCandidates.isEmpty ? candidates : verifiedCandidates).map(\.interaction)
         return matchingInteractions.first { servedCountsByInteractionID[$0.id] == nil } ?? matchingInteractions.last
     }
 
@@ -120,6 +124,23 @@ final class ReplayMatchEngine {
         cachedCandidatesByInteractionID = Dictionary(candidates.map { ($0.interaction.id, $0) }, uniquingKeysWith: { firstCandidate, _ in firstCandidate })
         cachedUnavailableRecordingsByEndpoint = unavailableRecordingsByEndpoint
         cachedTraceIdentity = traceIdentity
+    }
+}
+
+private final class ReplayBodyVerification {
+    private let liveDescription: ReplayRequestDescription
+    private let comparesBody: Bool
+    private lazy var liveBodyFingerprint = liveDescription.bodyFingerprintSource?.fingerprint
+
+    init(live liveDescription: ReplayRequestDescription, rules: ReplayMatchingRules) {
+        self.liveDescription = liveDescription
+        comparesBody = rules.isCompared(.body)
+    }
+
+    func isVerified(_ candidate: ReplayCandidate) -> Bool {
+        guard comparesBody, liveDescription.bodyFields == nil || candidate.description.bodyFields == nil else { return true }
+        guard let recordedBodyFingerprint = candidate.description.bodyFingerprintSource?.fingerprint else { return false }
+        return recordedBodyFingerprint == liveBodyFingerprint
     }
 }
 

@@ -47,6 +47,17 @@ enum DiagnosticJSONPrinter {
         }
     }
 
+    static func compactText(of value: DiagnosticJSONValue) -> String {
+        switch value {
+        case .object(let members):
+            return "{" + members.map { quotedKeyToken($0.key).text + ":" + compactText(of: $0.value) }.joined(separator: ",") + "}"
+        case .array(let elements):
+            return "[" + elements.map(compactText(of:)).joined(separator: ",") + "]"
+        case .string, .number, .bool, .null:
+            return scalarToken(of: value)?.text ?? "null"
+        }
+    }
+
     static func scalarToken(of value: DiagnosticJSONValue) -> DiagnosticJSONToken? {
         switch value {
         case .string(let text): return DiagnosticJSONToken(text: "\"\(escaped(text))\"", kind: .string)

@@ -8,40 +8,49 @@ struct CapturedBody {
     let sizeBytes: Int
     let isTruncated: Bool
     let omission: CapturedBodyOmission?
+    let kind: NetworkContentKind?
 
     init(data: Data?, receivedByteCount: Int? = nil, contentType: String?) {
         let sizeBytes = max(receivedByteCount ?? 0, data?.count ?? 0)
 
         guard sizeBytes > 0 else {
-            self.init(storedValue: nil, encoding: nil, sizeBytes: 0, isTruncated: false, omission: nil)
+            self.init(storedValue: nil, encoding: nil, sizeBytes: 0, isTruncated: false, omission: nil, kind: nil)
             return
         }
 
         let kind = NetworkContentType.kind(ofContentType: contentType, sniffing: data)
         guard kind.isCapturable else {
-            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, isTruncated: false, omission: .binaryContent)
+            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, isTruncated: false, omission: .binaryContent, kind: kind)
             return
         }
         guard let data, !data.isEmpty else {
-            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, isTruncated: false, omission: .notObservableForTaskType)
+            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, isTruncated: false, omission: .notObservableForTaskType, kind: kind)
             return
         }
 
         let storedData = data.prefix(Self.maximumStoredByteCount)
         let isTruncated = sizeBytes > storedData.count
         if kind.isTextual, let text = Self.decodeText(storedData, contentType: contentType, toleratingCutCharacter: isTruncated) {
-            self.init(storedValue: text, encoding: .text, sizeBytes: sizeBytes, isTruncated: isTruncated, omission: nil)
+            self.init(storedValue: text, encoding: .text, sizeBytes: sizeBytes, isTruncated: isTruncated, omission: nil, kind: kind)
         } else {
-            self.init(storedValue: storedData.base64EncodedString(), encoding: .base64, sizeBytes: sizeBytes, isTruncated: isTruncated, omission: nil)
+            self.init(storedValue: storedData.base64EncodedString(), encoding: .base64, sizeBytes: sizeBytes, isTruncated: isTruncated, omission: nil, kind: kind)
         }
     }
 
-    private init(storedValue: String?, encoding: CapturedBodyEncoding?, sizeBytes: Int, isTruncated: Bool, omission: CapturedBodyOmission?) {
+    private init(
+        storedValue: String?,
+        encoding: CapturedBodyEncoding?,
+        sizeBytes: Int,
+        isTruncated: Bool,
+        omission: CapturedBodyOmission?,
+        kind: NetworkContentKind?
+    ) {
         self.storedValue = storedValue
         self.encoding = encoding
         self.sizeBytes = sizeBytes
         self.isTruncated = isTruncated
         self.omission = omission
+        self.kind = kind
     }
 
     static func data(fromStoredValue storedValue: String?, encoding: CapturedBodyEncoding?, contentType: String?) -> Data? {

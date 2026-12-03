@@ -170,7 +170,7 @@ final class LiveSessionViewModel: ObservableObject {
     
     func exportCurrentSession() {
         commitPendingClear()
-        store.saveSessionToHistory { [weak self] exportedURL in
+        store.exportSessionForSharing { [weak self] exportedURL in
             guard let exportedURL else { return }
             self?.shareItem = LiveSessionShareItem(url: exportedURL)
         }

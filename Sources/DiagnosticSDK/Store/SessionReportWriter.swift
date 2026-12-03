@@ -14,8 +14,9 @@ enum SessionReportFormat {
 
 enum SessionReportWriter {
 
-    static func writeReport(of session: SessionTrace, format: SessionReportFormat) throws -> URL {
+    static func writeReport(of session: SessionTrace, format: SessionReportFormat, redaction: DiagnosticExportRedaction) throws -> URL {
         let renderer = format.renderer
+        let redactor = SessionTraceRedactor(redaction: redaction)
         let reportURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(reportFileName(for: session, fileExtension: renderer.fileExtension))
         FileManager.default.createFile(atPath: reportURL.path, contents: nil)
@@ -29,7 +30,7 @@ enum SessionReportWriter {
             for interaction in screen.networkInteractions {
                 entryNumber += 1
                 try autoreleasepool {
-                    try write(renderer.renderEntry(SessionReportEntry(number: entryNumber, interaction: interaction)), to: fileHandle)
+                    try write(renderer.renderEntry(SessionReportEntry(number: entryNumber, interaction: redactor.redacting(interaction))), to: fileHandle)
                 }
             }
             try write(renderer.renderScreenEnd(), to: fileHandle)
@@ -39,9 +40,9 @@ enum SessionReportWriter {
         return reportURL
     }
 
-    static func writeRequestReport(of interaction: NetworkInteraction) throws -> URL {
+    static func writeRequestReport(of interaction: NetworkInteraction, redaction: DiagnosticExportRedaction) throws -> URL {
         let renderer = PlainTextSessionReportRenderer()
-        let entry = SessionReportEntry(number: 1, interaction: interaction)
+        let entry = SessionReportEntry(number: 1, interaction: SessionTraceRedactor(redaction: redaction).redacting(interaction))
         let reportURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(requestReportFileName(for: entry, fileExtension: renderer.fileExtension))
         try Data(renderer.renderEntry(entry).utf8).write(to: reportURL, options: .atomic)

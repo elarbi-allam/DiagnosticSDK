@@ -119,7 +119,12 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
         shareErrorMessage = nil
         Task { [weak self] in
             let reportResult = await Task.detached(priority: .userInitiated) {
-                Result { try SessionReportWriter.writeRequestReport(of: interaction) }
+                Result {
+                    try SessionReportWriter.writeRequestReport(
+                        of: interaction,
+                        redaction: DiagnosticConfiguration.current.exportRedaction
+                    )
+                }
             }.value
             switch reportResult {
             case .success(let reportURL):
