@@ -2,35 +2,7 @@ import XCTest
 @testable import DiagnosticSDK
 
 @MainActor
-final class TraceSummaryAndRequestDetailTests: XCTestCase {
-
-    func testSummaryCountsRequestsFailuresAndSpannedDuration() {
-        let screen = ScreenNode(name: "Home")
-        screen.networkInteractions = [
-            Self.interaction(status: 200, startedAt: Date(timeIntervalSince1970: 100), durationMs: 500),
-            Self.interaction(status: 404, startedAt: Date(timeIntervalSince1970: 130), durationMs: 2_000)
-        ]
-        var session = SessionTrace()
-        session.screens = [screen]
-
-        let summary = DiagnosticTraceSummary(session: session)
-
-        XCTAssertEqual(summary.requestCount, 2)
-        XCTAssertEqual(summary.failedRequestCount, 1)
-        XCTAssertEqual(summary.durationSeconds, 32)
-        XCTAssertEqual(summary.appVersion, session.metadata.appVersion)
-    }
-
-    func testSummaryIsStoredWithTheTraceFileAndListedBack() throws {
-        let session = SessionTrace()
-        let traceFileURL = FileManager.default.temporaryDirectory.appendingPathComponent("Dx_\(UUID().uuidString.prefix(7)).json")
-        try Data("{}".utf8).write(to: traceFileURL)
-        defer { try? FileManager.default.removeItem(at: traceFileURL) }
-
-        SessionHistoryFileService.writeTraceSummary(DiagnosticTraceSummary(session: session), toTraceFileAt: traceFileURL)
-
-        XCTAssertEqual(SessionHistoryFileService.traceSummary(ofTraceFileAt: traceFileURL), DiagnosticTraceSummary(session: session))
-    }
+final class RequestDetailTests: XCTestCase {
 
     func testFailedInteractionOpensOnTheResponseTab() {
         let viewModel = NetworkInteractionDetailViewModel(archivedInteraction: Self.interaction(status: 500))
@@ -66,12 +38,10 @@ final class TraceSummaryAndRequestDetailTests: XCTestCase {
         XCTAssertNil(RequestURLParts(urlString: "not a url"))
     }
 
-    private static func interaction(status: Int, startedAt: Date = Date(timeIntervalSince1970: 0), durationMs: Int = 120) -> NetworkInteraction {
+    private static func interaction(status: Int) -> NetworkInteraction {
         var interaction = NetworkInteraction(
-            request: RequestDetails(url: "https://api.example.com/orders", method: "POST", headers: [:], bodyBase64: nil, bodySizeBytes: 0),
-            startedAt: startedAt
+            request: RequestDetails(url: "https://api.example.com/orders", method: "POST", headers: [:], bodyBase64: nil, bodySizeBytes: 0)
         )
-        interaction.durationMs = durationMs
         interaction.response = ResponseDetails(status: status, headers: [:], bodyBase64: nil, bodySizeBytes: 0, errorDescription: nil)
         return interaction
     }

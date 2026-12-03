@@ -138,7 +138,7 @@
 		9AE0EBFA2DE13BA3D2DE13C3 /* SessionStoreBodyBudgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 388AF5F56CBCC8FE3BB6601C /* SessionStoreBodyBudgetTests.swift */; };
 		AB441AB20A506387EA3E9AD9 /* DiagnosticTextSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 645F50C8BF53CF17A3D9C2BF /* DiagnosticTextSearchTests.swift */; };
 		94E3FEFDD0C4009817E63B8E /* DiagnosticJSONTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3E1BA5C73F73565986BFA6 /* DiagnosticJSONTests.swift */; };
-		69E1DE2E3721977AB55BA03B /* TraceSummaryAndRequestDetailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62E711A7D94611AECB6451E3 /* TraceSummaryAndRequestDetailTests.swift */; };
+		69E1DE2E3721977AB55BA03B /* RequestDetailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62E711A7D94611AECB6451E3 /* RequestDetailTests.swift */; };
 		8148FDD76035BEE7BB72386B /* UndoableRemovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE6713C8182A4836D8FDCAE5 /* UndoableRemovalTests.swift */; };
 		B61259E63306C38B7EF124BE /* TraceSessionListFilteringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B66FC8BF516B5CCA9A760D0 /* TraceSessionListFilteringTests.swift */; };
 		E10335C2E0CC78D823483E9E /* TraceEncryptionServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E571BD67749404FF24618AD /* TraceEncryptionServiceTests.swift */; };
@@ -387,7 +387,7 @@
 		388AF5F56CBCC8FE3BB6601C /* SessionStoreBodyBudgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStoreBodyBudgetTests.swift; sourceTree = "<group>"; };
 		645F50C8BF53CF17A3D9C2BF /* DiagnosticTextSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticTextSearchTests.swift; sourceTree = "<group>"; };
 		AD3E1BA5C73F73565986BFA6 /* DiagnosticJSONTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticJSONTests.swift; sourceTree = "<group>"; };
-		62E711A7D94611AECB6451E3 /* TraceSummaryAndRequestDetailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSummaryAndRequestDetailTests.swift; sourceTree = "<group>"; };
+		62E711A7D94611AECB6451E3 /* RequestDetailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestDetailTests.swift; sourceTree = "<group>"; };
 		EE6713C8182A4836D8FDCAE5 /* UndoableRemovalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UndoableRemovalTests.swift; sourceTree = "<group>"; };
 		6B66FC8BF516B5CCA9A760D0 /* TraceSessionListFilteringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSessionListFilteringTests.swift; sourceTree = "<group>"; };
 		4E571BD67749404FF24618AD /* TraceEncryptionServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceEncryptionServiceTests.swift; sourceTree = "<group>"; };
@@ -659,7 +659,7 @@
 				388AF5F56CBCC8FE3BB6601C /* SessionStoreBodyBudgetTests.swift */,
 				645F50C8BF53CF17A3D9C2BF /* DiagnosticTextSearchTests.swift */,
 				AD3E1BA5C73F73565986BFA6 /* DiagnosticJSONTests.swift */,
-				62E711A7D94611AECB6451E3 /* TraceSummaryAndRequestDetailTests.swift */,
+				62E711A7D94611AECB6451E3 /* RequestDetailTests.swift */,
 				EE6713C8182A4836D8FDCAE5 /* UndoableRemovalTests.swift */,
 				6B66FC8BF516B5CCA9A760D0 /* TraceSessionListFilteringTests.swift */,
 				45E9A51700BCF9C4690D19EB /* CapturedBodyTests.swift */,
@@ -1193,7 +1193,7 @@
 				9AE0EBFA2DE13BA3D2DE13C3 /* SessionStoreBodyBudgetTests.swift in Sources */,
 				AB441AB20A506387EA3E9AD9 /* DiagnosticTextSearchTests.swift in Sources */,
 				94E3FEFDD0C4009817E63B8E /* DiagnosticJSONTests.swift in Sources */,
-				69E1DE2E3721977AB55BA03B /* TraceSummaryAndRequestDetailTests.swift in Sources */,
+				69E1DE2E3721977AB55BA03B /* RequestDetailTests.swift in Sources */,
 				8148FDD76035BEE7BB72386B /* UndoableRemovalTests.swift in Sources */,
 				B61259E63306C38B7EF124BE /* TraceSessionListFilteringTests.swift in Sources */,
 				5E422C37FB03604F08FB88ED /* CapturedBodyTests.swift in Sources */,
