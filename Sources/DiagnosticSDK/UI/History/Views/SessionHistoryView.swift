@@ -400,13 +400,9 @@ private struct SessionHistoryRow: View {
                 }
             }
             
-            if let summary = file.summary {
-                SessionHistorySummaryLine(summary: summary)
-            } else {
-                Text(verbatim: file.source == .imported ? "Imported trace file" : "Recorded session trace")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
+            Text(verbatim: file.source == .imported ? "Imported trace file" : "Recorded session trace")
+                .font(.caption2)
+                .foregroundColor(.secondary)
             
             HStack(spacing: 6) {
                 Text(
@@ -415,60 +411,11 @@ private struct SessionHistoryRow: View {
                 Text(verbatim: "·")
                     .foregroundColor(.secondary)
                 Text(file.formattedByteCount)
-                if let appVersion = file.summary?.appVersion {
-                    Text(verbatim: "·")
-                        .foregroundColor(.secondary)
-                    Text(verbatim: "v\(appVersion)")
-                }
             }
             .font(.caption)
             .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct SessionHistorySummaryLine: View {
-    private static let durationFormatter: DateComponentsFormatter = {
-        var englishCalendar = Calendar(identifier: .gregorian)
-        englishCalendar.locale = Locale(identifier: "en_US_POSIX")
-        let formatter = DateComponentsFormatter()
-        formatter.calendar = englishCalendar
-        formatter.unitsStyle = .short
-        formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.maximumUnitCount = 1
-        return formatter
-    }()
-
-    let summary: DiagnosticTraceSummary
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(SessionReportCountFormatting.text(count: summary.requestCount, noun: "request"))
-                .foregroundColor(.primary)
-            if summary.failedRequestCount > 0 {
-                Text(verbatim: "·")
-                Label(SessionReportCountFormatting.text(count: summary.failedRequestCount, noun: "error"), systemImage: "exclamationmark.circle.fill")
-                    .labelStyle(SessionHistoryCompactLabelStyle())
-                    .foregroundColor(.red)
-            }
-            if summary.durationSeconds > 0, let formattedDuration = Self.durationFormatter.string(from: TimeInterval(summary.durationSeconds)) {
-                Text(verbatim: "·")
-                Text(formattedDuration)
-            }
-        }
-        .font(.caption.weight(.medium))
-        .foregroundColor(.secondary)
-        .lineLimit(1)
-    }
-}
-
-private struct SessionHistoryCompactLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) {
-            configuration.icon
-            configuration.title
-        }
     }
 }
 

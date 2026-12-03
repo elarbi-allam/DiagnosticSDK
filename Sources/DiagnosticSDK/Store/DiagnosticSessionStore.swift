@@ -386,7 +386,6 @@ extension DiagnosticSessionStore {
             }
             let filePath = documentsPath.appendingPathComponent(fileName)
             try jsonData.write(to: filePath, options: .atomic)
-            SessionHistoryFileService.writeTraceSummary(DiagnosticTraceSummary(session: self.currentSession), toTraceFileAt: filePath)
             print("✅ [DiagnosticSDK] Session exported successfully to: \(filePath.path)")
             return filePath
         } catch let error as SessionTraceJSONCodecError {

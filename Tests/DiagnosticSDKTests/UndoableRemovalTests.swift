@@ -66,8 +66,7 @@ final class UndoableRemovalTests: XCTestCase {
         fileName: "Dx_ABC.json",
         recordingDate: Date(timeIntervalSince1970: 0),
         byteCount: 0,
-        source: .session,
-        summary: nil
+        source: .session
     )
 
     private static func event(captureId: String) -> NetworkEvent {

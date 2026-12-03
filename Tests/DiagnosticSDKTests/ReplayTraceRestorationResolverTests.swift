@@ -69,8 +69,7 @@ final class ReplayTraceRestorationResolverTests: XCTestCase {
             fileName: fileName,
             recordingDate: Date(timeIntervalSince1970: 0),
             byteCount: 0,
-            source: .session,
-            summary: nil
+            source: .session
         )
     }
 }
