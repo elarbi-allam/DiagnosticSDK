@@ -458,6 +458,151 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(diagnosis, .empty)
     }
 
+    func testRecordingWithTheSameBodyFingerprintIsServedWhenBodiesCannotBeCompared() {
+        let passport = Data("passport-scan".utf8)
+        let invoice = Data("invoice-scan".utf8)
+        let passportUpload = makeRecordedInteraction(
+            url: "https://api.example.com/documents",
+            method: "POST",
+            requestBodyOmission: .binaryContent,
+            requestBodyFingerprint: RequestBodyFingerprint.make(of: passport, contentType: "application/octet-stream")
+        )
+        let invoiceUpload = makeRecordedInteraction(
+            url: "https://api.example.com/documents",
+            method: "POST",
+            requestBodyOmission: .binaryContent,
+            requestBodyFingerprint: RequestBodyFingerprint.make(of: invoice, contentType: "application/octet-stream")
+        )
+
+        let match = findMatch(
+            for: binaryLiveRequest("https://api.example.com/documents", body: invoice),
+            recordings: [passportUpload, invoiceUpload],
+            rules: bodyRules
+        )
+
+        XCTAssertEqual(match?.id, invoiceUpload.id)
+    }
+
+    func testFieldComparedRecordingIsPreferredOverOneWhoseBodyCannotBeVerified() {
+        let evictedRecording = makeRecordedInteraction(
+            url: "https://api.example.com/graphql",
+            method: "POST",
+            requestBodyOmission: .memoryBudget
+        )
+        let comparedRecording = makeRecordedInteraction(
+            url: "https://api.example.com/graphql",
+            method: "POST",
+            requestBody: #"{"operationName":"Orders"}"#
+        )
+
+        let match = findMatch(
+            for: liveRequest("https://api.example.com/graphql", method: "POST", body: #"{"operationName":"Orders"}"#),
+            recordings: [evictedRecording, comparedRecording],
+            rules: bodyRules
+        )
+
+        XCTAssertEqual(match?.id, comparedRecording.id)
+    }
+
+    func testRecordingOrderStillDecidesWhenNoFingerprintConfirmsTheBody() {
+        let firstUpload = makeRecordedInteraction(
+            url: "https://api.example.com/documents",
+            method: "POST",
+            requestBodyOmission: .binaryContent,
+            requestBodyFingerprint: RequestBodyFingerprint.make(of: Data("first".utf8), contentType: nil)
+        )
+        let secondUpload = makeRecordedInteraction(
+            url: "https://api.example.com/documents",
+            method: "POST",
+            requestBodyOmission: .binaryContent
+        )
+
+        let match = findMatch(
+            for: binaryLiveRequest("https://api.example.com/documents", body: Data("unrecorded".utf8)),
+            recordings: [firstUpload, secondUpload],
+            rules: bodyRules
+        )
+
+        XCTAssertEqual(match?.id, firstUpload.id)
+    }
+
+    func testSequenceServesOnlyRecordingsWithTheSameBodyFingerprint() {
+        let body = Data("same-scan".utf8)
+        let fingerprint = RequestBodyFingerprint.make(of: body, contentType: "application/octet-stream")
+        let otherUpload = makeRecordedInteraction(
+            url: "https://api.example.com/documents",
+            method: "POST",
+            requestBodyOmission: .binaryContent,
+            requestBodyFingerprint: RequestBodyFingerprint.make(of: Data("other".utf8), contentType: nil)
+        )
+        let firstSameUpload = makeRecordedInteraction(
+            url: "https://api.example.com/documents",
+            method: "POST",
+            requestBodyOmission: .binaryContent,
+            requestBodyFingerprint: fingerprint
+        )
+        let secondSameUpload = makeRecordedInteraction(
+            url: "https://api.example.com/documents",
+            method: "POST",
+            requestBodyOmission: .binaryContent,
+            requestBodyFingerprint: fingerprint
+        )
+        var rules = bodyRules
+        rules.servesMatchesInSequence = true
+
+        let match = findMatch(
+            for: binaryLiveRequest("https://api.example.com/documents", body: body),
+            recordings: [otherUpload, firstSameUpload, secondSameUpload],
+            rules: rules,
+            servedCounts: [firstSameUpload.id: 1]
+        )
+
+        XCTAssertEqual(match?.id, secondSameUpload.id)
+    }
+
+    func testMultipartFingerprintIgnoresTheRandomBoundary() {
+        func multipartBody(boundary: String) -> Data {
+            Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\ninvoice\r\n--\(boundary)--\r\n".utf8)
+        }
+
+        let firstFingerprint = RequestBodyFingerprint.make(
+            of: multipartBody(boundary: "Boundary-A1"),
+            contentType: "multipart/form-data; boundary=Boundary-A1"
+        )
+        let secondFingerprint = RequestBodyFingerprint.make(
+            of: multipartBody(boundary: "Boundary-B2"),
+            contentType: "multipart/form-data; boundary=Boundary-B2"
+        )
+
+        XCTAssertEqual(firstFingerprint, secondFingerprint)
+    }
+
+    func testCaptureRecordsAFingerprintOnlyForBodiesThatCannotBeComparedFieldByField() {
+        var binaryUpload = URLRequest(url: URL(string: "https://api.example.com/documents")!)
+        binaryUpload.httpMethod = "POST"
+        binaryUpload.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        binaryUpload.httpBody = Data("scan".utf8)
+        let jsonRequest = liveRequest("https://api.example.com/cart", method: "POST", body: #"{"id":1}"#)
+
+        let binaryModel = NetworkEventBuilder.makeRequestModel(from: binaryUpload, screenName: nil, screenVisitId: nil)
+        let jsonModel = NetworkEventBuilder.makeRequestModel(from: jsonRequest, screenName: nil, screenVisitId: nil)
+
+        XCTAssertEqual(binaryModel.bodyFingerprint, RequestBodyFingerprint.make(of: Data("scan".utf8), contentType: "application/octet-stream"))
+        XCTAssertNil(jsonModel.bodyFingerprint)
+    }
+
+    private var bodyRules: ReplayMatchingRules {
+        ReplayMatchingRules(comparedSections: [.body], ignoredFields: [])
+    }
+
+    private func binaryLiveRequest(_ url: String, body: Data) -> URLRequest {
+        var request = URLRequest(url: URL(string: url)!)
+        request.httpMethod = "POST"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        return request
+    }
+
     private func findMatch(
         for request: URLRequest,
         recordings: [NetworkInteraction],
@@ -521,6 +666,7 @@ final class ReplayMatchEngineTests: XCTestCase {
         requestHeaders: [String: String] = [:],
         requestBody: String? = nil,
         requestBodyOmission: CapturedBodyOmission? = nil,
+        requestBodyFingerprint: String? = nil,
         startedAt: Date = Date()
     ) -> NetworkInteraction {
         var headers = requestHeaders
@@ -535,7 +681,8 @@ final class ReplayMatchEngineTests: XCTestCase {
                 bodyBase64: requestBody,
                 bodySizeBytes: requestBody?.utf8.count ?? (requestBodyOmission == nil ? 0 : 512),
                 bodyEncoding: requestBody == nil ? nil : .text,
-                bodyOmission: requestBodyOmission
+                bodyOmission: requestBodyOmission,
+                bodyFingerprint: requestBodyFingerprint
             ),
             startedAt: startedAt
         )

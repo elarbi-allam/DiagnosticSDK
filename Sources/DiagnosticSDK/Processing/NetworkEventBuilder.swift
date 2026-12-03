@@ -48,10 +48,11 @@ enum NetworkEventBuilder {
 
     static func makeRequestModel(from request: URLRequest, screenName: String?, screenVisitId: Int?) -> RequestModel {
         let requestHeaders = request.allHTTPHeaderFields ?? [:]
-        let requestBody = CapturedBody(
-            data: request.httpBody,
-            contentType: NetworkContentType.contentTypeHeader(in: requestHeaders)
-        )
+        let requestContentType = NetworkContentType.contentTypeHeader(in: requestHeaders)
+        let requestBody = CapturedBody(data: request.httpBody, contentType: requestContentType)
+        let requestBodyFingerprint = request.httpBody.flatMap { body in
+            RequestBodyFingerprint.isRecorded(for: requestBody) ? RequestBodyFingerprint.make(of: body, contentType: requestContentType) : nil
+        }
 
         return RequestModel(
             url: request.url?.absoluteString ?? "",
@@ -63,7 +64,8 @@ enum NetworkEventBuilder {
             bodySizeBytes: requestBody.sizeBytes,
             bodyEncoding: requestBody.encoding,
             isBodyTruncated: requestBody.isTruncated ? true : nil,
-            bodyOmission: requestBody.omission
+            bodyOmission: requestBody.omission,
+            bodyFingerprint: requestBodyFingerprint
         )
     }
 }

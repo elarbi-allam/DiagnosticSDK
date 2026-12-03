@@ -266,7 +266,8 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
             bodySizeBytes: request.bodySizeBytes ?? request.body?.utf8.count ?? 0,
             bodyEncoding: request.bodyEncoding,
             isBodyTruncated: request.isBodyTruncated,
-            bodyOmission: request.bodyOmission
+            bodyOmission: request.bodyOmission,
+            bodyFingerprint: request.bodyFingerprint
         )
     }
 }
@@ -292,6 +293,15 @@ extension DiagnosticSessionStore {
         return exportedURL
     }
 
+    func exportSessionForSharing(completion: @escaping (URL?) -> Void) {
+        isolationQueue.async { [weak self] in
+            let sharedURL = self?.writeShareableCurrentSession()
+            DispatchQueue.main.async {
+                completion(sharedURL)
+            }
+        }
+    }
+
     func saveSessionToHistory(completion: @escaping (URL?) -> Void) {
         isolationQueue.async { [weak self] in
             let savedURL = self?.writeCurrentSessionToDocuments()
@@ -314,7 +324,13 @@ extension DiagnosticSessionStore {
 
     func exportSessionReport(format: SessionReportFormat, completion: @escaping (URL?) -> Void) {
         isolationQueue.async { [weak self] in
-            let reportURL = self.flatMap { try? SessionReportWriter.writeReport(of: $0.currentSession, format: format) }
+            let reportURL = self.flatMap { store in
+                try? SessionReportWriter.writeReport(
+                    of: store.currentSession,
+                    format: format,
+                    redaction: DiagnosticConfiguration.current.exportRedaction
+                )
+            }
             DispatchQueue.main.async {
                 completion(reportURL)
             }
@@ -345,6 +361,20 @@ extension DiagnosticSessionStore {
         }
     }
     
+    private func writeShareableCurrentSession() -> URL? {
+        guard let savedURL = writeCurrentSessionToDocuments() else { return nil }
+        do {
+            return try RedactedTraceFileWriter.shareableFile(
+                for: currentSession,
+                savedAt: savedURL,
+                redaction: DiagnosticConfiguration.current.exportRedaction
+            )
+        } catch {
+            print("❌ [DiagnosticSDK] Shareable export failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     /// Single encode + write to Documents. Call only on `isolationQueue`.
     private func writeCurrentSessionToDocuments() -> URL? {
         do {
@@ -498,16 +528,7 @@ private extension NetworkInteraction {
     }
 
     func discardingStoredBodies() -> NetworkInteraction {
-        var interaction = NetworkInteraction(
-            id: id,
-            request: request.discardingStoredBody(),
-            screenName: screenName,
-            startedAt: startedAt
-        )
-        interaction.durationMs = durationMs
-        interaction.response = response?.discardingStoredBody()
-        interaction.timing = timing
-        return interaction
+        replacing(request: request.discardingStoredBody(), response: response?.discardingStoredBody())
     }
 }
 
@@ -520,7 +541,8 @@ private extension RequestDetails {
             headers: headers,
             bodyBase64: nil,
             bodySizeBytes: bodySizeBytes,
-            bodyOmission: .memoryBudget
+            bodyOmission: .memoryBudget,
+            bodyFingerprint: knownBodyFingerprint
         )
     }
 }

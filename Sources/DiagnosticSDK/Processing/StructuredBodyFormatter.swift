@@ -7,8 +7,8 @@ enum StructuredBodyFormatter {
             .split(separator: "&", omittingEmptySubsequences: true)
             .map { field -> String in
                 let keyAndValue = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-                let key = decodedFormComponent(keyAndValue[0])
-                let value = keyAndValue.count > 1 ? decodedFormComponent(keyAndValue[1]) : ""
+                let key = FormURLEncodedComponent.decoded(keyAndValue[0])
+                let value = keyAndValue.count > 1 ? FormURLEncodedComponent.decoded(keyAndValue[1]) : ""
                 return "\(key) = \(value)"
             }
         return fields.isEmpty ? nil : fields.joined(separator: "\n")
@@ -56,12 +56,7 @@ enum StructuredBodyFormatter {
         return summaries.isEmpty ? nil : summaries.joined(separator: "\n\n")
     }
 
-    private static func decodedFormComponent(_ component: Substring) -> String {
-        let spacedComponent = component.replacingOccurrences(of: "+", with: " ")
-        return spacedComponent.removingPercentEncoding ?? spacedComponent
-    }
-
-    private static func multipartBoundary(of contentType: String?) -> String? {
+    static func multipartBoundary(of contentType: String?) -> String? {
         guard let contentType else { return nil }
         let boundary = contentType
             .split(separator: ";")

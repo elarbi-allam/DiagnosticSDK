@@ -97,4 +97,8 @@ private struct StubTraceFileService: SessionHistoryFileServicing {
     func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL {
         throw CocoaError(.featureUnsupported)
     }
+
+    func createShareableTraceFile(from traceFileURL: URL) throws -> URL {
+        throw CocoaError(.featureUnsupported)
+    }
 }

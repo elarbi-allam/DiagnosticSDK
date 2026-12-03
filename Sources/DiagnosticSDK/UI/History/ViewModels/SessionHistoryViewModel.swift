@@ -211,7 +211,20 @@ final class SessionHistoryViewModel: ObservableObject {
     }
 
     func prepareShare(for file: DiagnosticTraceFileInfo) {
-        shareItem = SessionHistoryShareItem(url: file.url)
+        exportErrorMessage = nil
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let result = Result { try self.fileManager.createShareableTraceFile(from: file.url) }
+
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let shareableURL):
+                    self.shareItem = SessionHistoryShareItem(url: shareableURL)
+                case .failure(let error):
+                    self.exportErrorMessage = error.localizedDescription
+                }
+            }
+        }
     }
     
     func prepareReadableReportShare(for file: DiagnosticTraceFileInfo, format: SessionReportFormat) {

@@ -114,7 +114,7 @@ final class TraceInspectorViewModel: ObservableObject {
                         case .wrongPasswordOrCorruptedFile, .invalidEncryptedFile:
                             self.unlockErrorMessage = loaderError.localizedDescription
                             self.requestPasswordPrompt()
-                        case .fileReadFailed, .unsupportedFormat, .passwordRequired:
+                        case .fileReadFailed, .unsupportedFormat, .passwordRequired, .newerEncryptionFormat:
                             self.errorMessage = loaderError.localizedDescription
                             self.needsPassword = false
                         }

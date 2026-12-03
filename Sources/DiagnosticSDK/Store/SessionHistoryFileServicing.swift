@@ -6,6 +6,7 @@ protocol SessionHistoryFileServicing: Sendable {
     func copyImportedJSONToDocuments(from sourceURL: URL) throws -> URL
     func createSafeExportTemporaryFile(from traceFileURL: URL, password: String) throws -> URL
     func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL
+    func createShareableTraceFile(from traceFileURL: URL) throws -> URL
 }
 
 struct LiveSessionHistoryFileService: SessionHistoryFileServicing {
@@ -26,6 +27,17 @@ struct LiveSessionHistoryFileService: SessionHistoryFileServicing {
     }
 
     func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL {
-        try SessionHistoryFileService.createReadableReportTemporaryFile(from: traceFileURL, format: format)
+        try SessionHistoryFileService.createReadableReportTemporaryFile(
+            from: traceFileURL,
+            format: format,
+            redaction: DiagnosticConfiguration.current.exportRedaction
+        )
+    }
+
+    func createShareableTraceFile(from traceFileURL: URL) throws -> URL {
+        try SessionHistoryFileService.createShareableTraceFile(
+            from: traceFileURL,
+            redaction: DiagnosticConfiguration.current.exportRedaction
+        )
     }
 }

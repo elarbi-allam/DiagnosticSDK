@@ -197,8 +197,17 @@ enum SessionHistoryFileService {
         return tempURL
     }
     
-    static func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL {
-        try SessionReportWriter.writeReport(of: SessionTraceJSONCodec.decodeFile(at: traceFileURL), format: format)
+    static func createReadableReportTemporaryFile(
+        from traceFileURL: URL,
+        format: SessionReportFormat,
+        redaction: DiagnosticExportRedaction
+    ) throws -> URL {
+        try SessionReportWriter.writeReport(of: SessionTraceJSONCodec.decodeFile(at: traceFileURL), format: format, redaction: redaction)
+    }
+
+    static func createShareableTraceFile(from traceFileURL: URL, redaction: DiagnosticExportRedaction) throws -> URL {
+        guard redaction.isEnabled, let session = try? SessionTraceJSONCodec.decodeFile(at: traceFileURL) else { return traceFileURL }
+        return try RedactedTraceFileWriter.shareableFile(for: session, savedAt: traceFileURL, redaction: redaction)
     }
     
     private static func isDiagnosticTraceFileName(_ name: String) -> Bool {

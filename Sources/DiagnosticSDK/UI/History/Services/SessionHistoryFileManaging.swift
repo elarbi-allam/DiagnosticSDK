@@ -6,6 +6,7 @@ protocol SessionHistoryFileManaging {
     func copyImportedTrace(from sourceURL: URL) throws -> URL
     func createSafeExportTemporaryFile(from traceFileURL: URL, password: String) throws -> URL
     func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL
+    func createShareableTraceFile(from traceFileURL: URL) throws -> URL
 }
 
 struct SessionHistoryFileManager: SessionHistoryFileManaging {
@@ -33,5 +34,9 @@ struct SessionHistoryFileManager: SessionHistoryFileManaging {
 
     func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL {
         try fileService.createReadableReportTemporaryFile(from: traceFileURL, format: format)
+    }
+
+    func createShareableTraceFile(from traceFileURL: URL) throws -> URL {
+        try fileService.createShareableTraceFile(from: traceFileURL)
     }
 }

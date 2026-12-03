@@ -1,0 +1,17 @@
+name: Idea
+description: Suggest an improvement or a new feature.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: details
+    attributes:
+      label: Your idea
+      description: The problem you want to solve and how you see the solution.
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Sent from
+      description: Filled in automatically when you come from the website.
