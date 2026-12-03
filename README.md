@@ -117,6 +117,7 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 | `floatingButtonInitialPosition` | `CGPoint?` | `nil` | `nil` = last position used, else bottom-trailing |
 | `floatingButtonPersistsPosition` | `Bool` | `true` | Remember where the user dragged it |
 | `allowsFloatingButtonInReleaseBuilds` | `Bool` | `false` | Kept for source compatibility; the button now honours `triggers` in every configuration |
+| `exportRedaction` | `DiagnosticExportRedaction` | `.standard` | Values masked in shared session files and readable reports; `.disabled` keeps everything |
 
 **About the floating button**
 
@@ -128,6 +129,13 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
   appears, but the SDK logs a loud warning — never ship such a build to end users.
 - Its accessibility identifier is `diagnostic.floatingButton` (useful to exclude it from UI tests).
 - The SDK's own screens are excluded from screen tracking, so they never pollute a trace.
+
+**About shared files**
+
+- **Export** and readable reports mask tokens, cookies and passwords with `***`: `Authorization`, `Cookie`, `Set-Cookie`, API key headers, and query or JSON/form fields such as `access_token`, `refresh_token`, `password` or `client_secret`. Names match whatever their case, with or without `_` and `-`.
+- Live, History and Safe export keep the real values, so inspection and replay work as before.
+- Set your own lists with `DiagnosticExportRedaction(headerNames:queryParameterNames:bodyFieldNames:)`, or turn masking off with `.disabled`.
+- Safe export encrypts with AES-256-GCM and a PBKDF2-SHA256 key (600,000 iterations). Any non-empty password works, and files from earlier versions still open.
 
 ---
 
@@ -146,3 +154,9 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 ## Tips
 
 - If replay does not match, try **Ignore query** mode in History.
+
+---
+
+## License
+
+DiagnosticSDK is available under the MIT license. See [LICENSE](LICENSE).
