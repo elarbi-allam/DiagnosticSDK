@@ -54,9 +54,11 @@ enum TraceSessionFileLoader {
             decryptedData = try TraceEncryptionService.decryptWrappedTrace(wrapper, password: password)
         } catch let error as TraceEncryptionServiceError {
             switch error {
-            case .invalidSaltEncoding, .invalidEncryptedDataEncoding, .wrapperNotEncrypted:
+            case .invalidSaltEncoding, .invalidEncryptedDataEncoding, .wrapperNotEncrypted, .invalidKeyDerivation:
                 throw TraceSessionFileLoaderError.invalidEncryptedFile
-            case .emptyPassword, .decryptionFailed, .combinedCiphertextUnavailable:
+            case .unsupportedFormatVersion:
+                throw TraceSessionFileLoaderError.newerEncryptionFormat
+            case .emptyPassword, .decryptionFailed, .combinedCiphertextUnavailable, .keyDerivationFailed:
                 throw TraceSessionFileLoaderError.wrongPasswordOrCorruptedFile
             }
         } catch {

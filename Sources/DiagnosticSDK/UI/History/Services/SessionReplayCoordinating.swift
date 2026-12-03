@@ -22,7 +22,7 @@ struct SessionReplayCoordinator: SessionReplayCoordinating {
 
         try Task.checkCancellation()
 
-        let trace = try await Task(priority: .userInitiated) {
+        let trace = try await Task.detached(priority: .userInitiated) {
             try TraceSessionFileLoader.loadTrace(from: decodedURL, password: password)
         }.value
 
