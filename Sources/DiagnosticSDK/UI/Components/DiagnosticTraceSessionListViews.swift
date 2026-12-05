@@ -115,8 +115,7 @@ struct TraceNetworkInteractionRow: View {
                 case .received:
                     TraceStatusPill(status: interaction.status)
                 case .awaiting:
-                    ProgressView()
-                        .controlSize(.small)
+                    DiagnosticPendingIndicator()
                         .accessibilityLabel(verbatim: "Request in progress")
                 case .neverReceived:
                     EmptyView()

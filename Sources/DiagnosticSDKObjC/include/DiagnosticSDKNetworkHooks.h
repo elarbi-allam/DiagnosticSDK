@@ -32,9 +32,17 @@ typedef NS_ENUM(NSInteger, DiagnosticSDKTaskCaptureChannel) {
 
 @end
 
+@protocol DiagnosticSDKTaskResumeGating <NSObject>
+
+- (BOOL)holdResumeOfTask:(NSURLSessionTask *)task performingResumeWhenReleased:(void (^)(void))performResume
+    NS_SWIFT_NAME(holdResume(of:performingResumeWhenReleased:));
+
+@end
+
 @interface DiagnosticSDKNetworkHooks : NSObject
 
 @property (class, nullable, strong) id<DiagnosticSDKNetworkEventObserving> eventObserver;
+@property (class, nullable, strong) id<DiagnosticSDKTaskResumeGating> taskResumeGate;
 
 + (void)installHooks;
 

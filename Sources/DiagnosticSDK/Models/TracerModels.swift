@@ -9,6 +9,7 @@ public struct SessionTrace: Codable {
     public let startedAt: Date
     public let metadata: TraceMetadata
     public var screens: [ScreenNode]
+    public var responseOverrides: [String: ReplayResponseOverride]?
     
     public init() {
         self.sessionId = UUID().uuidString
@@ -157,6 +158,8 @@ public struct ResponseDetails: Codable {
     public let bodyEncoding: CapturedBodyEncoding?
     public let isBodyTruncated: Bool?
     public let bodyOmission: CapturedBodyOmission?
+    public let networkError: CapturedNetworkError?
+    public let finalURL: String?
     
     public init(
         status: Int,
@@ -166,7 +169,9 @@ public struct ResponseDetails: Codable {
         errorDescription: String?,
         bodyEncoding: CapturedBodyEncoding? = nil,
         isBodyTruncated: Bool? = nil,
-        bodyOmission: CapturedBodyOmission? = nil
+        bodyOmission: CapturedBodyOmission? = nil,
+        networkError: CapturedNetworkError? = nil,
+        finalURL: String? = nil
     ) {
         self.status = status
         self.headers = headers
@@ -176,6 +181,8 @@ public struct ResponseDetails: Codable {
         self.bodyEncoding = bodyEncoding
         self.isBodyTruncated = isBodyTruncated
         self.bodyOmission = bodyOmission
+        self.networkError = networkError
+        self.finalURL = finalURL
     }
 }
 

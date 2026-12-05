@@ -32,7 +32,9 @@ enum NetworkEventBuilder {
             errorDescription: error?.localizedDescription,
             bodyEncoding: responseBody.encoding,
             isBodyTruncated: responseBody.isTruncated ? true : nil,
-            bodyOmission: responseBody.omission
+            bodyOmission: responseBody.omission,
+            networkError: CapturedNetworkError(capturing: error),
+            finalURL: finalURL(of: httpResponse, requestedURL: request.url)
         )
 
         return NetworkEvent(
@@ -44,6 +46,11 @@ enum NetworkEventBuilder {
             startedAt: startedAt,
             timing: timing
         )
+    }
+
+    private static func finalURL(of response: HTTPURLResponse?, requestedURL: URL?) -> String? {
+        guard let responseURL = response?.url, responseURL != requestedURL else { return nil }
+        return responseURL.absoluteString
     }
 
     static func makeRequestModel(from request: URLRequest, screenName: String?, screenVisitId: Int?) -> RequestModel {

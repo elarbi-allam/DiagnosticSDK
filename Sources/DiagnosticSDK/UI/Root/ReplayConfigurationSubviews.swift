@@ -172,6 +172,8 @@ struct ReplayRecordRow: View {
     let record: ReplayRecordItem
     let onOpen: () -> Void
     let onToggle: (Bool) -> Void
+    let onEditResponse: (ReplayResponseEditorMode) -> Void
+    let onRestoreOriginalResponse: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -190,6 +192,12 @@ struct ReplayRecordRow: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                                 .truncationMode(.middle)
+                            if record.isResponseModified {
+                                Image(systemName: "pencil.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                                    .accessibilityLabel(verbatim: "Modified response")
+                            }
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             ReplayMethodBadge(method: record.endpoint.method)
@@ -224,6 +232,22 @@ struct ReplayRecordRow: View {
         .opacity(record.isEnabled ? 1 : 0.5)
         .animation(.easeInOut(duration: 0.2), value: record.isEnabled)
         .listRowBackground(ReplayRecordGroupStyle.background(forGroupIndex: record.groupIndex))
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button(action: { onEditResponse(.response) }) {
+                Label(verbatim: "Edit", systemImage: "pencil")
+            }
+            .tint(.orange)
+            Button(action: { onEditResponse(.networkFailure) }) {
+                Label(verbatim: "Error", systemImage: "exclamationmark.icloud")
+            }
+            .tint(.red)
+            if record.isResponseModified {
+                Button(action: onRestoreOriginalResponse) {
+                    Label(verbatim: "Original", systemImage: "arrow.uturn.backward")
+                }
+                .tint(.gray)
+            }
+        }
     }
 }
 

@@ -31,6 +31,19 @@ final class ReplayMatchEngine {
         return matchingInteractions.first { servedCountsByInteractionID[$0.id] == nil } ?? matchingInteractions.last
     }
 
+    func hasEnabledCandidates(at liveEndpoint: ReplayEndpoint, in state: ReplayNetworkingState) -> Bool {
+        guard let trace = state.activeTrace else { return false }
+        return !enabledCandidates(at: liveEndpoint, in: trace, state: state).isEmpty
+    }
+
+    func prepareCandidatesInBackground(for trace: SessionTrace) {
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            cacheLock.lock()
+            defer { cacheLock.unlock() }
+            prepareCandidatesIfNeeded(for: trace)
+        }
+    }
+
     func comparisons(
         for liveDescription: ReplayRequestDescription,
         in state: ReplayNetworkingState

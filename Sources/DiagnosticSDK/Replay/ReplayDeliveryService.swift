@@ -1,5 +1,10 @@
 import Foundation
 
+enum ReplayDelivery {
+    case response(ReplayMockPayload)
+    case networkFailure(NSError, delay: TimeInterval)
+}
+
 final class ReplayDeliveryService {
     private let responseFactory: ReplayResponseFactory
 
@@ -7,11 +12,19 @@ final class ReplayDeliveryService {
         self.responseFactory = responseFactory
     }
 
-    func makePayload(
+    func makeDelivery(
         request: URLRequest,
         interaction: NetworkInteraction
-    ) -> ReplayMockPayload? {
-        responseFactory.makePayload(for: request, from: interaction)
+    ) -> ReplayDelivery? {
+        if ReplayRecordingAvailability(of: interaction) == .replayableNetworkFailure,
+           let response = interaction.response,
+           let networkError = response.networkError {
+            return .networkFailure(
+                networkError.replayedError(localizedDescription: response.errorDescription),
+                delay: TimeInterval(interaction.durationMs ?? 0) / 1000
+            )
+        }
+        return responseFactory.makePayload(for: request, from: interaction).map(ReplayDelivery.response)
     }
 
     func deliver(

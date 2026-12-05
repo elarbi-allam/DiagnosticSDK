@@ -248,7 +248,9 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
                 errorDescription: response.errorDescription,
                 bodyEncoding: response.bodyEncoding,
                 isBodyTruncated: response.isBodyTruncated,
-                bodyOmission: response.bodyOmission
+                bodyOmission: response.bodyOmission,
+                networkError: response.networkError,
+                finalURL: response.finalURL
             )
             
             interaction.durationMs = event.durationMs
@@ -555,7 +557,9 @@ private extension ResponseDetails {
             bodyBase64: nil,
             bodySizeBytes: bodySizeBytes,
             errorDescription: errorDescription,
-            bodyOmission: .memoryBudget
+            bodyOmission: .memoryBudget,
+            networkError: networkError,
+            finalURL: finalURL
         )
     }
 }

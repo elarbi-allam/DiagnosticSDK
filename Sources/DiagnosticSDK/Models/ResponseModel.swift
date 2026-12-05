@@ -9,6 +9,8 @@ public struct ResponseModel: Codable {
     public let bodyEncoding: CapturedBodyEncoding?
     public let isBodyTruncated: Bool?
     public let bodyOmission: CapturedBodyOmission?
+    public let networkError: CapturedNetworkError?
+    public let finalURL: String?
     
     public init(
         statusCode: Int,
@@ -18,7 +20,9 @@ public struct ResponseModel: Codable {
         errorDescription: String?,
         bodyEncoding: CapturedBodyEncoding? = nil,
         isBodyTruncated: Bool? = nil,
-        bodyOmission: CapturedBodyOmission? = nil
+        bodyOmission: CapturedBodyOmission? = nil,
+        networkError: CapturedNetworkError? = nil,
+        finalURL: String? = nil
     ) {
         self.statusCode = statusCode
         self.headers = headers
@@ -28,5 +32,7 @@ public struct ResponseModel: Codable {
         self.bodyEncoding = bodyEncoding
         self.isBodyTruncated = isBodyTruncated
         self.bodyOmission = bodyOmission
+        self.networkError = networkError
+        self.finalURL = finalURL
     }
 }

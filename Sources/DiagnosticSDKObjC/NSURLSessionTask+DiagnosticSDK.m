@@ -18,8 +18,14 @@ typedef void (*DiagnosticSDKResumeImplementation)(id, SEL);
                                            withBlockFactory:^id(IMP originalImplementation) {
             return ^(NSURLSessionTask *task) {
                 [DiagnosticSDKNetworkHooks linkRelayTaskToLoadingURLProtocolTaskIfNeeded:task];
-                [DiagnosticSDKNetworkHooks.eventObserver networkTaskWillResume:task];
-                ((DiagnosticSDKResumeImplementation)originalImplementation)(task, resumeSelector);
+                void (^performResume)(void) = ^{
+                    [DiagnosticSDKNetworkHooks.eventObserver networkTaskWillResume:task];
+                    ((DiagnosticSDKResumeImplementation)originalImplementation)(task, resumeSelector);
+                };
+                if ([DiagnosticSDKNetworkHooks.taskResumeGate holdResumeOfTask:task performingResumeWhenReleased:performResume]) {
+                    return;
+                }
+                performResume();
             };
         }];
     }

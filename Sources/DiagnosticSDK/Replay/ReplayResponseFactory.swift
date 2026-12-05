@@ -22,13 +22,13 @@ public final class ReplayResponseFactory {
     }
 
     public func makePayload(for request: URLRequest, from interaction: NetworkInteraction) -> ReplayMockPayload? {
-        guard let requestURL = request.url else { return nil }
+        guard let responseURL = interaction.response?.finalURL.flatMap(URL.init(string:)) ?? request.url else { return nil }
 
         let statusCode = interaction.response?.status ?? 200
         let bodyData = interaction.response?.bodyData
         guard
             let response = HTTPURLResponse(
-                url: requestURL,
+                url: responseURL,
                 statusCode: statusCode,
                 httpVersion: "HTTP/1.1",
                 headerFields: Self.replayedHeaders(from: interaction.response?.headers, bodyByteCount: bodyData?.count ?? 0)

@@ -4,6 +4,7 @@ struct ReplayConfigurationView: View {
     @StateObject private var viewModel = ReplayConfigurationViewModel()
     @ObservedObject private var comparisonSelection = InteractionComparisonSelection.shared
     @Environment(\.interactionComparisonPresenter) private var presentComparison
+    @State private var isConfirmingOriginalSessionRestore = false
 
     var body: some View {
         Group {
@@ -15,6 +16,9 @@ struct ReplayConfigurationView: View {
                         replayableRecordCount: viewModel.replayableRecordCount,
                         onStop: viewModel.stopReplay
                     )
+                    if viewModel.modifiedResponseCount > 0 {
+                        modifiedResponsesSection
+                    }
                     matchingRulesSection
                     servingOrderSection
                     recordsSection
@@ -51,6 +55,38 @@ struct ReplayConfigurationView: View {
         }
         .sheet(item: $viewModel.fieldPickerSection) { section in
             ReplayFieldPickerView(section: section, viewModel: viewModel)
+        }
+        .sheet(item: $viewModel.responseEditorTarget) { target in
+            ReplayResponseEditorView(target: target)
+        }
+    }
+
+    private var modifiedResponsesSection: some View {
+        Section {
+            Label {
+                Text(verbatim: viewModel.modifiedResponseCount == 1 ? "1 modified response" : "\(viewModel.modifiedResponseCount) modified responses")
+            } icon: {
+                Image(systemName: "pencil.circle.fill")
+                    .foregroundStyle(.orange)
+            }
+            Button(role: .destructive) {
+                isConfirmingOriginalSessionRestore = true
+            } label: {
+                Label(verbatim: "Restore Original Session", systemImage: "arrow.uturn.backward")
+            }
+            .confirmationDialog(
+                Text(verbatim: "Restore the original session?"),
+                isPresented: $isConfirmingOriginalSessionRestore,
+                titleVisibility: .visible
+            ) {
+                Button(role: .destructive, action: viewModel.restoreOriginalSession) {
+                    Text(verbatim: "Restore Original Session")
+                }
+            } message: {
+                Text(verbatim: "Every modified response goes back to what was recorded, in this session file too.")
+            }
+        } footer: {
+            Text(verbatim: "Modified responses are saved in the session file, so they travel with it when you share it.")
         }
     }
 
@@ -132,7 +168,9 @@ struct ReplayConfigurationView: View {
                         onOpen: { openOrCompare(record, comparableReference: comparableReference) },
                         onToggle: { isEnabled in
                             viewModel.setInteractionEnabled(record.id, isEnabled: isEnabled)
-                        }
+                        },
+                        onEditResponse: { mode in viewModel.editResponse(of: record, in: mode) },
+                        onRestoreOriginalResponse: { viewModel.restoreOriginalResponse(of: record) }
                     )
                     .comparableInteraction(comparableReference, opensComparisonOnTap: false)
                 }

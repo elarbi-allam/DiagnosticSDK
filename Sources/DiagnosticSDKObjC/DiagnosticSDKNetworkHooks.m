@@ -15,6 +15,8 @@ static const NSUInteger DiagnosticSDKMaximumRelayDepth = 8;
 
 static os_unfair_lock DiagnosticSDKEventObserverLock = OS_UNFAIR_LOCK_INIT;
 static id<DiagnosticSDKNetworkEventObserving> DiagnosticSDKCurrentEventObserver = nil;
+static os_unfair_lock DiagnosticSDKTaskResumeGateLock = OS_UNFAIR_LOCK_INIT;
+static id<DiagnosticSDKTaskResumeGating> DiagnosticSDKCurrentTaskResumeGate = nil;
 
 static void DiagnosticSDKSetFlag(id object, const void *key) {
     objc_setAssociatedObject(object, key, @YES, OBJC_ASSOCIATION_RETAIN);
@@ -39,6 +41,21 @@ static BOOL DiagnosticSDKHasFlag(id object, const void *key) {
     replacedEventObserver = DiagnosticSDKCurrentEventObserver;
     DiagnosticSDKCurrentEventObserver = eventObserver;
     os_unfair_lock_unlock(&DiagnosticSDKEventObserverLock);
+}
+
++ (id<DiagnosticSDKTaskResumeGating>)taskResumeGate {
+    os_unfair_lock_lock(&DiagnosticSDKTaskResumeGateLock);
+    id<DiagnosticSDKTaskResumeGating> taskResumeGate = DiagnosticSDKCurrentTaskResumeGate;
+    os_unfair_lock_unlock(&DiagnosticSDKTaskResumeGateLock);
+    return taskResumeGate;
+}
+
++ (void)setTaskResumeGate:(id<DiagnosticSDKTaskResumeGating>)taskResumeGate {
+    __attribute__((objc_precise_lifetime)) id<DiagnosticSDKTaskResumeGating> replacedTaskResumeGate = nil;
+    os_unfair_lock_lock(&DiagnosticSDKTaskResumeGateLock);
+    replacedTaskResumeGate = DiagnosticSDKCurrentTaskResumeGate;
+    DiagnosticSDKCurrentTaskResumeGate = taskResumeGate;
+    os_unfair_lock_unlock(&DiagnosticSDKTaskResumeGateLock);
 }
 
 + (void)installHooks {

@@ -9,6 +9,11 @@ import UIKit
 /// 2. The overlay window only accepts touches inside the button frame; every other
 ///    touch falls through to the application.
 /// 3. The window is never made key, so the host keyboard and first responder are untouched.
+enum DiagnosticFloatingButtonPresence {
+    case always
+    case whileReplaying
+}
+
 @MainActor
 final class DiagnosticFloatingButtonCoordinator {
 
@@ -21,6 +26,7 @@ final class DiagnosticFloatingButtonCoordinator {
     private var isStarted = false
     private var isSuspended = false
     private var isReplaySessionRunning = false
+    private var presence = DiagnosticFloatingButtonPresence.always
     private lazy var hostWindowStackObserver = HostWindowStackObserver { [weak self] in
         self?.restackOverlayWindow()
     }
@@ -36,9 +42,10 @@ final class DiagnosticFloatingButtonCoordinator {
     // MARK: - Lifecycle
 
     /// Installs the button. Safe to call several times.
-    func start() {
+    func start(presence: DiagnosticFloatingButtonPresence) {
         guard !isStarted else { return }
         isStarted = true
+        self.presence = presence
         observeReplaySession()
         hostWindowStackObserver.start()
 
@@ -104,11 +111,19 @@ final class DiagnosticFloatingButtonCoordinator {
     /// the application frozen behind an invisible overlay.
     func setSuspended(_ suspended: Bool) {
         isSuspended = suspended
-        window?.rootViewController?.view.isHidden = suspended
-        if suspended {
-            window?.interactiveFrame = .zero
-        } else {
+        refreshButtonVisibility()
+    }
+
+    private var isButtonShown: Bool {
+        !isSuspended && (presence == .always || isReplaySessionRunning)
+    }
+
+    private func refreshButtonVisibility() {
+        window?.rootViewController?.view.isHidden = !isButtonShown
+        if isButtonShown {
             buttonController?.refreshInteractiveFrame()
+        } else {
+            window?.interactiveFrame = .zero
         }
     }
 
@@ -122,6 +137,7 @@ final class DiagnosticFloatingButtonCoordinator {
     private func updateReplayIndicator(isReplaySessionRunning: Bool) {
         self.isReplaySessionRunning = isReplaySessionRunning
         buttonController?.setReplayIndicatorVisible(isReplaySessionRunning)
+        refreshButtonVisibility()
     }
 
     // MARK: - Window management
@@ -156,7 +172,7 @@ final class DiagnosticFloatingButtonCoordinator {
         overlay.backgroundColor = .clear
         overlay.stackAboveHostWindows(using: .floatingButton)
 
-        let controller = DiagnosticFloatingButtonViewController(configuration: configuration)
+        let controller = DiagnosticFloatingButtonViewController(configuration: configuration, pulsesWhileReplaying: presence == .whileReplaying)
         controller.onInteractiveFrameChange = { [weak overlay] frame in
             overlay?.interactiveFrame = frame
         }
@@ -167,9 +183,9 @@ final class DiagnosticFloatingButtonCoordinator {
         overlay.rootViewController = controller
         // Deliberately not `makeKeyAndVisible`: the host keeps key window status.
         overlay.isHidden = false
-        controller.view.isHidden = isSuspended
-        controller.setReplayIndicatorVisible(isReplaySessionRunning)
         window = overlay
+        controller.setReplayIndicatorVisible(isReplaySessionRunning)
+        refreshButtonVisibility()
 
         print("✅ [DiagnosticSDK] Floating button installed — level \(overlay.windowLevel.rawValue), "
               + "frame \(overlay.frame), scene \(String(describing: overlay.windowScene))")
@@ -201,7 +217,7 @@ final class DiagnosticFloatingButtonWindow: UIWindow, DiagnosticOverlayWindow {
     var interactiveFrame: CGRect = .zero
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard !isHidden, !interactiveFrame.isEmpty else { return false }
+        guard !isHidden, rootViewController?.view.isHidden == false, !interactiveFrame.isEmpty else { return false }
         return interactiveFrame.contains(point)
     }
 }
@@ -225,6 +241,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     var onInteractiveFrameChange: ((CGRect) -> Void)?
 
     private let configuration: DiagnosticConfiguration
+    private let pulsesWhileReplaying: Bool
     private var hasPositionedButton = false
 
     private var initialPosition: CGPoint? { configuration.floatingButtonInitialPosition }
@@ -268,6 +285,8 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         return indicator
     }()
 
+    private lazy var replayPulse = DiagnosticReplayPulseView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+
     /// Falls back through a chain of symbols so an unknown name never yields an empty button.
     private static func resolveIcon(named name: String) -> UIImage? {
         let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
@@ -279,8 +298,9 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         return nil
     }
 
-    init(configuration: DiagnosticConfiguration) {
+    init(configuration: DiagnosticConfiguration, pulsesWhileReplaying: Bool) {
         self.configuration = configuration
+        self.pulsesWhileReplaying = pulsesWhileReplaying
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -298,6 +318,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.addSubview(button)
+        button.insertSubview(replayPulse, at: 0)
         button.addSubview(replayIndicator)
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
@@ -318,6 +339,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
 
     func setReplayIndicatorVisible(_ isVisible: Bool) {
         replayIndicator.isActive = isVisible
+        replayPulse.isActive = isVisible && pulsesWhileReplaying
         button.accessibilityValue = isVisible ? Self.replaySessionAccessibilityValue : nil
     }
 

@@ -264,7 +264,7 @@ final class SessionHistoryViewModel: ObservableObject {
 
     private func delete(_ filesToDelete: [DiagnosticTraceFileInfo]) {
         guard !filesToDelete.isEmpty else { return }
-        replayCoordinator.deactivateReplayIfNeeded(for: filesToDelete)
+        replayCoordinator.releaseReplay(of: filesToDelete)
 
         let idsToDelete = Set(filesToDelete.map(\.id))
         files.removeAll { idsToDelete.contains($0.id) }

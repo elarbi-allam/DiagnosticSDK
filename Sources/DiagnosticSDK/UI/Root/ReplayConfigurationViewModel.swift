@@ -14,6 +14,8 @@ final class ReplayConfigurationViewModel: ObservableObject {
     @Published var endpointRulesTarget: ReplayEndpointRulesTarget?
     @Published var mismatchTarget: ReplayMismatchTarget?
     @Published var fieldPickerSection: ReplayMatchingSection?
+    @Published var responseEditorTarget: ReplayResponseEditorTarget?
+    @Published private(set) var modifiedResponseCount = 0
 
     private let replayManager: ReplayManager
     private let store: DiagnosticSessionStore
@@ -67,6 +69,18 @@ final class ReplayConfigurationViewModel: ObservableObject {
 
     func stopReplay() {
         replayManager.deactivate()
+    }
+
+    func editResponse(of record: ReplayRecordItem, in mode: ReplayResponseEditorMode) {
+        responseEditorTarget = ReplayResponseEditorTarget(interactionID: record.id, initialMode: mode)
+    }
+
+    func restoreOriginalResponse(of record: ReplayRecordItem) {
+        replayManager.setResponseOverride(nil, forInteractionID: record.id)
+    }
+
+    func restoreOriginalSession() {
+        replayManager.removeAllResponseOverrides()
     }
 
     func setSection(_ section: ReplayMatchingSection, isCompared: Bool) {
@@ -202,6 +216,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
             )
         }
         servesMatchesInSequence = replayState.matchingRules.servesMatchesInSequence
+        modifiedResponseCount = replayManager.activeTrace?.responseOverrides?.count ?? 0
         endpointRuleGroups = ReplayEndpointRuleSummary.groups(of: replayState.matchingRules)
         reloadRecordingEntriesIfNeeded()
         reloadRecords()
@@ -258,6 +273,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
             isEquivalentToPreviousRecord: entry.isEquivalentToPreviousEntry,
             state: state,
             isEnabled: !replayState.disabledInteractionIDs.contains(entry.interaction.id),
+            isResponseModified: replayManager.responseOverride(forInteractionID: entry.interaction.id) != nil,
             originalInteraction: entry.interaction
         )
     }

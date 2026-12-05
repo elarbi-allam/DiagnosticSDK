@@ -90,6 +90,74 @@ final class ReplayURLProtocolTests: XCTestCase {
         XCTAssertTrue(ReplayURLProtocol.canInit(with: task))
     }
 
+    func testRecordedNetworkFailureIsReplayedAsTheSameError() {
+        var recorded = makeRecordedInteraction(url: "https://api.example.com/payment")
+        recorded.durationMs = 20
+        recorded.response = ResponseDetails(
+            status: 0,
+            headers: nil,
+            bodyBase64: nil,
+            bodySizeBytes: 0,
+            errorDescription: "The request timed out.",
+            networkError: CapturedNetworkError(domain: NSURLErrorDomain, code: URLError.timedOut.rawValue)
+        )
+        activateReplay(of: [recorded], rules: ReplayMatchingRules(comparedSections: [], ignoredFields: []))
+
+        let result = loadResult(URLRequest(url: URL(string: "https://api.example.com/payment")!))
+
+        guard case .failure(let error as URLError) = result else { return XCTFail("Expected the recorded network error") }
+        XCTAssertEqual(error.code, .timedOut)
+        XCTAssertEqual(ReplayServeJournal.shared.servedCountsByInteractionID, [recorded.id: 1])
+    }
+
+    func testReplayedResponseCarriesTheRecordedFinalURL() throws {
+        var recorded = makeRecordedInteraction(url: "https://auth.example.com/authorize")
+        recorded.response = ResponseDetails(
+            status: 200,
+            headers: ["Content-Type": "application/json"],
+            bodyBase64: Self.recordedResponseBody,
+            bodySizeBytes: Self.recordedResponseBody.utf8.count,
+            errorDescription: nil,
+            bodyEncoding: .text,
+            finalURL: "https://app.example.com/callback?code=42"
+        )
+        activateReplay(of: [recorded], rules: ReplayMatchingRules(comparedSections: [], ignoredFields: []))
+
+        let (_, response) = try load(URLRequest(url: URL(string: "https://auth.example.com/authorize")!))
+
+        XCTAssertEqual(response.url?.absoluteString, "https://app.example.com/callback?code=42")
+    }
+
+    func testModifiedResponseIsServedInsteadOfTheRecording() throws {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/profile")
+        var trace = SessionTrace()
+        let screen = ScreenNode(name: "Profile")
+        screen.networkInteractions = [recorded]
+        trace.screens = [screen]
+        trace = trace.settingResponseOverride(
+            ReplayResponseOverride(status: 503, headers: ["Content-Type": "application/json"], body: #"{"isPremium":true}"#),
+            forInteractionID: recorded.id
+        )
+        ReplayStateMirror.current.update(ReplayNetworkingState(
+            isReplayActive: true,
+            activeTrace: trace.applyingResponseOverrides(),
+            disabledInteractionIDs: [],
+            matchingRules: ReplayMatchingRules(comparedSections: [], ignoredFields: [])
+        ))
+
+        let (data, response) = try load(URLRequest(url: URL(string: "https://api.example.com/profile")!))
+
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 503)
+        XCTAssertEqual(data, Data(#"{"isPremium":true}"#.utf8))
+    }
+
+    func testRequestOnAnEndpointWithoutRecordingIsNeverClaimed() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/feed")
+        activateReplay(of: [recorded], rules: ReplayMatchingRules(comparedSections: [.body], ignoredFields: []))
+
+        XCTAssertFalse(ReplayURLProtocol.canInit(with: makeJSONPostRequest(url: "https://api.example.com/upload", body: #"{"photo":"..."}"#)))
+    }
+
     private func makeJSONPostRequest(url: String, body: String) -> URLRequest {
         var request = URLRequest(url: URL(string: url)!)
         request.httpMethod = "POST"

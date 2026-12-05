@@ -538,8 +538,7 @@ private struct NetworkInteractionSummaryHeader: View {
                     .lineLimit(1)
             }
         case .awaiting:
-            ProgressView()
-                .controlSize(.small)
+            DiagnosticPendingIndicator()
             Text(verbatim: "Waiting for response")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

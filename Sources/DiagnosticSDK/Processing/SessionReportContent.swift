@@ -95,10 +95,14 @@ enum SessionReportStatus {
     var reasonPhrase: String? {
         switch self {
         case .success(let code), .redirection(let code), .clientError(let code), .serverError(let code):
-            return Self.reasonPhrases[code]
+            return Self.reasonPhrase(ofStatusCode: code)
         case .transportFailure, .noResponse:
             return nil
         }
+    }
+
+    static func reasonPhrase(ofStatusCode statusCode: Int) -> String? {
+        reasonPhrases[statusCode]
     }
 
     private static let reasonPhrases: [Int: String] = [

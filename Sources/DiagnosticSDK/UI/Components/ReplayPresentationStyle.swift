@@ -140,6 +140,8 @@ extension ReplayRestorationFailure {
             return "“\(traceTitle)” is encrypted. Swipe it in History and tap Replay to enter its password."
         case .traceFileDeleted:
             return "“\(traceTitle)” is no longer in History. Swipe a session in History, then tap Replay."
+        case .traceFileUnreadable:
+            return "“\(traceTitle)” can't be read anymore. Swipe a session in History, then tap Replay."
         }
     }
 }
@@ -148,21 +150,55 @@ extension ReplayRecordingAvailability {
     var title: String {
         switch self {
         case .replayable: return "Ready to replay"
+        case .replayableNetworkFailure: return "Network failure, replayed as recorded"
         case .noResponse: return "No response was recorded"
+        case .cancelledByApplication: return "Cancelled by the app while recording"
         case .missingResponseHeaders: return "Response headers are missing"
-        case .incompleteResponseBody: return "Response body is incomplete"
-        case .unsupportedResponseBody: return "Response body format is not supported"
+        case .responseBodyOverCaptureLimit(let bodySizeBytes):
+            return "Response of \(Self.formattedByteCount(bodySizeBytes)) is over the \(Self.formattedByteCount(CapturedBody.maximumStoredByteCount)) capture limit"
+        case .responseBodyDroppedForMemoryBudget: return "Body removed to stay within the memory budget"
+        case .responseBodyNotObservable: return "Body can't be observed for this kind of task"
+        case .binaryResponseBodyNotCaptured(let isImage): return isImage ? "Image not captured" : "Binary response not captured"
+        }
+    }
+
+    var guidance: String {
+        switch self {
+        case .replayable:
+            return "The recorded response is served."
+        case .replayableNetworkFailure:
+            return "The recorded error is returned after the recorded duration."
+        case .noResponse, .missingResponseHeaders:
+            return "Record this flow again to replay it."
+        case .cancelledByApplication:
+            return "Nothing was received, so this request uses the network."
+        case .responseBodyOverCaptureLimit:
+            return "Larger bodies are never stored, so this request uses the network."
+        case .responseBodyDroppedForMemoryBudget:
+            return "Save the session to History sooner to keep its bodies."
+        case .responseBodyNotObservable:
+            return "Download and stream tasks don't expose their body, so this request uses the network."
+        case .binaryResponseBodyNotCaptured:
+            return "Images and binary files are never stored, so this request uses the network."
         }
     }
 
     var symbolName: String {
         switch self {
         case .replayable: return "checkmark.circle"
+        case .replayableNetworkFailure: return "exclamationmark.icloud"
         case .noResponse: return "wifi.slash"
+        case .cancelledByApplication: return "xmark.circle"
         case .missingResponseHeaders: return "list.bullet.rectangle"
-        case .incompleteResponseBody: return "scissors"
-        case .unsupportedResponseBody: return "doc.badge.ellipsis"
+        case .responseBodyOverCaptureLimit: return "scissors"
+        case .responseBodyDroppedForMemoryBudget: return "memorychip"
+        case .responseBodyNotObservable: return "eye.slash"
+        case .binaryResponseBodyNotCaptured(let isImage): return isImage ? "photo" : "doc.badge.ellipsis"
         }
+    }
+
+    private static func formattedByteCount(_ byteCount: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(byteCount), countStyle: .binary)
     }
 }
 

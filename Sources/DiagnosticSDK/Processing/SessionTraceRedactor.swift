@@ -52,7 +52,9 @@ struct SessionTraceRedactor {
             errorDescription: response.errorDescription,
             bodyEncoding: response.bodyEncoding,
             isBodyTruncated: response.isBodyTruncated,
-            bodyOmission: response.bodyOmission
+            bodyOmission: response.bodyOmission,
+            networkError: response.networkError,
+            finalURL: response.finalURL.map { redactingQuery(of: $0) }
         )
     }
 

@@ -114,5 +114,5 @@ private struct InertReplayCoordinator: SessionReplayCoordinating {
     func activateReplay(for file: DiagnosticTraceFileInfo, password: String?) async throws {}
     func stopReplay() {}
     func isReplaySelected(_ file: DiagnosticTraceFileInfo) -> Bool { false }
-    func deactivateReplayIfNeeded(for filesToDelete: [DiagnosticTraceFileInfo]) {}
+    func releaseReplay(of deletedFiles: [DiagnosticTraceFileInfo]) {}
 }
