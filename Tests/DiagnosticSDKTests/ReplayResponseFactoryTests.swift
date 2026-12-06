@@ -43,7 +43,7 @@ final class ReplayResponseFactoryTests: XCTestCase {
 
     func testOnlyCompleteRecordedResponsesAreReplayable() {
         XCTAssertTrue(ReplayResponseFactory.canReplay(makeInteraction(response: textResponse())))
-        XCTAssertFalse(ReplayResponseFactory.canReplay(makeInteraction(response: textResponse(isBodyTruncated: true))))
+        XCTAssertFalse(ReplayResponseFactory.canReplay(makeInteraction(response: textResponse(bodyOmission: .sizeLimitExceeded))))
         XCTAssertFalse(ReplayResponseFactory.canReplay(makeInteraction(response: ResponseDetails(
             status: 200,
             headers: ["Content-Type": "application/pdf"],
@@ -81,15 +81,15 @@ final class ReplayResponseFactoryTests: XCTestCase {
         XCTAssertTrue(ReplayResponseFactory.canReplay(makeInteraction(response: legacyJSONResponse)))
     }
 
-    private func textResponse(isBodyTruncated: Bool? = nil) -> ResponseDetails {
+    private func textResponse(bodyOmission: CapturedBodyOmission? = nil) -> ResponseDetails {
         ResponseDetails(
             status: 200,
             headers: ["Content-Type": "text/plain"],
-            bodyBase64: "hello",
+            bodyBase64: bodyOmission == nil ? "hello" : nil,
             bodySizeBytes: 5,
             errorDescription: nil,
             bodyEncoding: .text,
-            isBodyTruncated: isBodyTruncated
+            bodyOmission: bodyOmission
         )
     }
 

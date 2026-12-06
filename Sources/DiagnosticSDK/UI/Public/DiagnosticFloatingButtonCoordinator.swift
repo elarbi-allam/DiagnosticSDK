@@ -123,6 +123,7 @@ final class DiagnosticFloatingButtonCoordinator {
     }
 
     private func hideUntilDashboardIsDismissed() {
+        guard !isReplaySessionRunning else { return }
         isHiddenByUser = true
         refreshButtonVisibility()
     }
@@ -145,6 +146,9 @@ final class DiagnosticFloatingButtonCoordinator {
 
     private func updateReplayIndicator(isReplaySessionRunning: Bool) {
         self.isReplaySessionRunning = isReplaySessionRunning
+        if isReplaySessionRunning {
+            isHiddenByUser = false
+        }
         buttonController?.setReplayIndicatorVisible(isReplaySessionRunning)
         refreshButtonVisibility()
     }
@@ -263,6 +267,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     private let configuration: DiagnosticConfiguration
     private let style: DiagnosticFloatingButtonStyle
     private var hasPositionedButton = false
+    private var isReplaySessionRunning = false
     private var dragStartCenter: CGPoint?
     private let hideTarget = DiagnosticFloatingButtonHideTargetView(frame: .zero)
     private let hideTargetFeedback = UIImpactFeedbackGenerator(style: .medium)
@@ -392,6 +397,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     }
 
     func setReplayIndicatorVisible(_ isVisible: Bool) {
+        isReplaySessionRunning = isVisible
         replayIndicator.isActive = isVisible && style.showsReplayDot
         replayPulse.isActive = isVisible && style.pulsesWhileReplaying
         button.accessibilityValue = isVisible ? Self.replaySessionAccessibilityValue : nil
@@ -421,15 +427,19 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         }
     }
 
+    private var canBeHiddenByDragging: Bool {
+        style.canBeHiddenByDragging && !isReplaySessionRunning
+    }
+
     private func beginDrag() {
         dragStartCenter = button.center
-        guard style.canBeHiddenByDragging else { return }
+        guard canBeHiddenByDragging else { return }
         hideTargetFeedback.prepare()
         hideTarget.setVisible(true)
     }
 
     private func updateHideTargetHighlight() {
-        guard style.canBeHiddenByDragging else { return }
+        guard canBeHiddenByDragging else { return }
         let targetCenter = hideTarget.circleCenterInSuperview
         let distance = hypot(button.center.x - targetCenter.x, button.center.y - targetCenter.y)
         let isOverTarget = distance <= hideTarget.activationRadius
@@ -440,7 +450,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     }
 
     private func endDrag() {
-        let isDroppedOnHideTarget = style.canBeHiddenByDragging && hideTarget.isHighlighted
+        let isDroppedOnHideTarget = canBeHiddenByDragging && hideTarget.isHighlighted
         hideTarget.setVisible(false)
         defer { dragStartCenter = nil }
         guard isDroppedOnHideTarget, let dragStartCenter else {

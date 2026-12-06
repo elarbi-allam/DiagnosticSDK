@@ -30,7 +30,8 @@ final class DiagnosticJSONTreeViewModel: ObservableObject {
         } else {
             expandedPaths.insert(row.path)
         }
-        rows = DiagnosticJSONTree.rows(of: root, expandedPaths: expandedPaths)
+        rows = DiagnosticJSONTree.rows(afterTogglingRowAt: row.path, in: rows, expandedPaths: expandedPaths)
+            ?? DiagnosticJSONTree.rows(of: root, expandedPaths: expandedPaths)
     }
 
     func reveal(_ paths: [DiagnosticJSONPath]) {
@@ -59,6 +60,7 @@ struct DiagnosticJSONTreeView: View {
     let currentSearchMatchPath: DiagnosticJSONPath?
 
     @StateObject private var viewModel: DiagnosticJSONTreeViewModel
+    @State private var isCopiedToastVisible = false
 
     init(
         document: DiagnosticJSONDocument,
@@ -90,6 +92,22 @@ struct DiagnosticJSONTreeView: View {
             .onChange(of: currentSearchMatchPath) { currentSearchMatchPath in
                 scroll(to: currentSearchMatchPath, with: scrollProxy)
             }
+        }
+        .overlay(alignment: .top) {
+            if isCopiedToastVisible {
+                CopiedToastView()
+                    .padding(.top, 12)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isCopiedToastVisible)
+    }
+
+    private func showCopiedToast() {
+        isCopiedToastVisible = true
+        UIAccessibility.post(notification: .announcement, argument: "Copied")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            isCopiedToastVisible = false
         }
     }
 
@@ -136,7 +154,7 @@ struct DiagnosticJSONTreeView: View {
             }
         }
         .contextMenu {
-            DiagnosticJSONFieldMenu(path: row.path, value: row.value, replayFieldEndpoint: replayFieldEndpoint)
+            DiagnosticJSONFieldMenu(path: row.path, value: row.value, replayFieldEndpoint: replayFieldEndpoint, onCopy: showCopiedToast)
         }
         .accessibilityAddTraits(row.isExpandable ? .isButton : [])
         .accessibilityValue(verbatim: row.isExpandable ? (row.isExpanded ? "Expanded" : "Collapsed") : "")

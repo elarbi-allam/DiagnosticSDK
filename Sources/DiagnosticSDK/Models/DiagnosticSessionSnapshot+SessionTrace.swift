@@ -53,6 +53,13 @@ extension DiagnosticSessionSnapshot.Metadata {
 }
 
 extension DiagnosticSessionSnapshot {
+    static let empty = DiagnosticSessionSnapshot(
+        sessionId: "",
+        startedAt: Date(timeIntervalSince1970: 0),
+        metadata: Metadata(appVersion: "", osVersion: "", deviceModel: "", deviceName: ""),
+        screens: []
+    )
+
     func keepingInteractions(startedFrom cutoffDate: Date) -> DiagnosticSessionSnapshot {
         DiagnosticSessionSnapshot(
             sessionId: sessionId,
@@ -68,7 +75,8 @@ extension DiagnosticSessionSnapshot {
                     exitedAt: screen.exitedAt,
                     interactions: keptInteractions
                 )
-            }
+            },
+            discardedBodyCount: discardedBodyCount
         )
     }
 }

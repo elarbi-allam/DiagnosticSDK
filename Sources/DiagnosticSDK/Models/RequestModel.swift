@@ -8,7 +8,7 @@ public struct RequestModel: Codable {
     public let body: String?
     public let bodySizeBytes: Int?
     public let bodyEncoding: CapturedBodyEncoding?
-    public let isBodyTruncated: Bool?
+    public let bodyCaptureLimitBytes: Int?
     public let bodyOmission: CapturedBodyOmission?
     public let bodyFingerprint: String?
     
@@ -27,7 +27,7 @@ public struct RequestModel: Codable {
         screenVisitId: Int? = nil,
         bodySizeBytes: Int? = nil,
         bodyEncoding: CapturedBodyEncoding? = nil,
-        isBodyTruncated: Bool? = nil,
+        bodyCaptureLimitBytes: Int? = nil,
         bodyOmission: CapturedBodyOmission? = nil,
         bodyFingerprint: String? = nil
     ) {
@@ -39,7 +39,7 @@ public struct RequestModel: Codable {
         self.screenVisitId = screenVisitId
         self.bodySizeBytes = bodySizeBytes
         self.bodyEncoding = bodyEncoding
-        self.isBodyTruncated = isBodyTruncated
+        self.bodyCaptureLimitBytes = bodyCaptureLimitBytes
         self.bodyOmission = bodyOmission
         self.bodyFingerprint = bodyFingerprint
     }

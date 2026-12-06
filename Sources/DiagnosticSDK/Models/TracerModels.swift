@@ -121,7 +121,7 @@ public struct RequestDetails: Codable {
     public let bodyBase64: String?
     public let bodySizeBytes: Int
     public let bodyEncoding: CapturedBodyEncoding?
-    public let isBodyTruncated: Bool?
+    public let bodyCaptureLimitBytes: Int?
     public let bodyOmission: CapturedBodyOmission?
     public let bodyFingerprint: String?
     
@@ -132,7 +132,7 @@ public struct RequestDetails: Codable {
         bodyBase64: String?,
         bodySizeBytes: Int,
         bodyEncoding: CapturedBodyEncoding? = nil,
-        isBodyTruncated: Bool? = nil,
+        bodyCaptureLimitBytes: Int? = nil,
         bodyOmission: CapturedBodyOmission? = nil,
         bodyFingerprint: String? = nil
     ) {
@@ -142,7 +142,7 @@ public struct RequestDetails: Codable {
         self.bodyBase64 = bodyBase64
         self.bodySizeBytes = bodySizeBytes
         self.bodyEncoding = bodyEncoding
-        self.isBodyTruncated = isBodyTruncated
+        self.bodyCaptureLimitBytes = bodyCaptureLimitBytes
         self.bodyOmission = bodyOmission
         self.bodyFingerprint = bodyFingerprint
     }
@@ -156,7 +156,7 @@ public struct ResponseDetails: Codable {
     public let bodySizeBytes: Int
     public let errorDescription: String?
     public let bodyEncoding: CapturedBodyEncoding?
-    public let isBodyTruncated: Bool?
+    public let bodyCaptureLimitBytes: Int?
     public let bodyOmission: CapturedBodyOmission?
     public let networkError: CapturedNetworkError?
     public let finalURL: String?
@@ -168,7 +168,7 @@ public struct ResponseDetails: Codable {
         bodySizeBytes: Int,
         errorDescription: String?,
         bodyEncoding: CapturedBodyEncoding? = nil,
-        isBodyTruncated: Bool? = nil,
+        bodyCaptureLimitBytes: Int? = nil,
         bodyOmission: CapturedBodyOmission? = nil,
         networkError: CapturedNetworkError? = nil,
         finalURL: String? = nil
@@ -179,7 +179,7 @@ public struct ResponseDetails: Codable {
         self.bodySizeBytes = bodySizeBytes
         self.errorDescription = errorDescription
         self.bodyEncoding = bodyEncoding
-        self.isBodyTruncated = isBodyTruncated
+        self.bodyCaptureLimitBytes = bodyCaptureLimitBytes
         self.bodyOmission = bodyOmission
         self.networkError = networkError
         self.finalURL = finalURL

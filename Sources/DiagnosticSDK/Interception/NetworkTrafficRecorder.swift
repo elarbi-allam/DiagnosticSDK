@@ -22,6 +22,7 @@ final class NetworkTrafficRecorder: NetworkTrafficRecording {
     private let store: NetworkStoreProtocol
     private let sessionStore: DiagnosticSessionStore
     private let processingQueue = DispatchQueue(label: "com.diagnosticsdk.traffic.processing", qos: .utility)
+    private var requestModelsByCaptureId: [String: RequestModel] = [:]
 
     init(store: NetworkStoreProtocol, sessionStore: DiagnosticSessionStore = .shared) {
         self.store = store
@@ -29,13 +30,26 @@ final class NetworkTrafficRecorder: NetworkTrafficRecording {
     }
 
     func recordStart(of pendingCapture: PendingNetworkCapture) {
-        sessionStore.beginInteraction(NetworkInteractionStart(
-            id: pendingCapture.id,
-            startedAt: pendingCapture.startDate,
-            request: pendingCapture.request,
+        processingQueue.async { [weak self] in
+            guard let self else { return }
+            let requestModel = Self.makeRequestModel(of: pendingCapture)
+            self.requestModelsByCaptureId[pendingCapture.id] = requestModel
+            self.sessionStore.beginInteraction(NetworkInteractionStart(
+                id: pendingCapture.id,
+                startedAt: pendingCapture.startDate,
+                requestModel: requestModel,
+                screenName: pendingCapture.screenName,
+                screenVisitId: pendingCapture.screenVisitId
+            ))
+        }
+    }
+
+    private static func makeRequestModel(of pendingCapture: PendingNetworkCapture) -> RequestModel {
+        NetworkEventBuilder.makeRequestModel(
+            from: pendingCapture.request,
             screenName: pendingCapture.screenName,
             screenVisitId: pendingCapture.screenVisitId
-        ))
+        )
     }
 
     func record(
@@ -46,8 +60,10 @@ final class NetworkTrafficRecorder: NetworkTrafficRecording {
         error: Error?,
         replayedRecordingID: String?
     ) {
-        processingQueue.async { [store, sessionStore] in
+        processingQueue.async { [weak self, store, sessionStore] in
             let pendingCapture = completedCapture.pendingCapture
+            let requestModel = self?.requestModelsByCaptureId.removeValue(forKey: pendingCapture.id)
+                ?? Self.makeRequestModel(of: pendingCapture)
             let timing = NetworkTimingBuilder.makeTiming(
                 startUptime: pendingCapture.startUptime,
                 transferEndUptime: completedCapture.transferEndUptime,
@@ -56,14 +72,13 @@ final class NetworkTrafficRecorder: NetworkTrafficRecording {
             )
             var event = NetworkEventBuilder.build(
                 request: pendingCapture.request,
+                requestModel: requestModel,
                 response: response,
                 data: responseBody,
                 receivedByteCount: receivedResponseByteCount,
                 captureId: pendingCapture.id,
                 startedAt: pendingCapture.startDate,
                 timing: timing,
-                screenName: pendingCapture.screenName,
-                screenVisitId: pendingCapture.screenVisitId,
                 error: error
             )
             event.isMocked = replayedRecordingID != nil
@@ -87,6 +102,9 @@ final class NetworkTrafficRecorder: NetworkTrafficRecording {
     }
 
     func interruptPendingCaptures() {
+        processingQueue.async { [weak self] in
+            self?.requestModelsByCaptureId.removeAll()
+        }
         sessionStore.interruptPendingInteractions()
     }
 }

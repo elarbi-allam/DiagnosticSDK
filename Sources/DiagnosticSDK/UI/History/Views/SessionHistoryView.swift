@@ -19,6 +19,7 @@ struct SessionHistoryView: View {
     @State private var isExportOptionsPresented = false
     @State private var exportTargetFile: DiagnosticTraceFileInfo?
     @State private var isSafeExportDialogPresented = false
+    @State private var pendingSafeExportPassword: String?
     
     var body: some View {
         contentView
@@ -103,26 +104,11 @@ struct SessionHistoryView: View {
                 exportTargetFile = nil
             }
         }
+        .sheet(isPresented: $isSafeExportDialogPresented, onDismiss: exportTargetWithPendingPassword) {
+            DiagnosticSafeExportSheet { pendingSafeExportPassword = $0 }
+        }
         .background(
             ZStack {
-                DiagnosticPasswordPrompt(
-                    isPresented: $isSafeExportDialogPresented,
-                    title: "Safe Export",
-                    message: "Enter a password to encrypt the exported file.",
-                    placeholder: "Password",
-                    confirmTitle: "Export",
-                    cancelTitle: "Cancel",
-                    onConfirm: { password in
-                        let normalized = password.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !normalized.isEmpty else { return }
-                        guard let target = exportTargetFile else { return }
-                        viewModel.prepareSafeShare(for: target, password: normalized)
-                        exportTargetFile = nil
-                    },
-                    onCancel: {
-                        exportTargetFile = nil
-                    }
-                )
                 DiagnosticPasswordPrompt(
                     isPresented: $viewModel.isReplayPasswordPromptPresented,
                     title: "Encrypted trace",
@@ -224,7 +210,7 @@ struct SessionHistoryView: View {
             DiagnosticEmptyStateView(
                 title: "No saved traces",
                 systemImage: "doc.text",
-                message: "Exported sessions appear under Dx_* in Documents (for example when the app backgrounds)."
+                message: "Sessions you save from Live with Save to History, and traces you import, appear here."
             )
         } else {
             historyList
@@ -273,13 +259,23 @@ struct SessionHistoryView: View {
         .listStyle(InsetGroupedListStyle())
     }
 
+    private func exportTargetWithPendingPassword() {
+        defer {
+            pendingSafeExportPassword = nil
+            exportTargetFile = nil
+        }
+        guard let pendingSafeExportPassword, let exportTargetFile else { return }
+        viewModel.prepareSafeShare(for: exportTargetFile, password: pendingSafeExportPassword)
+    }
+
     private func rowNavigation(for file: DiagnosticTraceFileInfo) -> some View {
         NavigationLink {
             TraceInspectorView(file: file)
         } label: {
             SessionHistoryRow(
                 file: file,
-                isReplaySelected: viewModel.isReplaySelected(file)
+                isReplaySelected: viewModel.isReplaySelected(file),
+                isActivatingReplay: viewModel.isActivatingReplay(of: file)
             )
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -294,6 +290,20 @@ struct SessionHistoryView: View {
             replaySwipeButton(for: file)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                viewModel.delete(file: file)
+            } label: {
+                Label(verbatim: "Delete", systemImage: "trash")
+            }
+        }
+        .contextMenu {
+            Button {
+                exportTargetFile = file
+                isExportOptionsPresented = true
+            } label: {
+                Label(verbatim: "Share", systemImage: "square.and.arrow.up")
+            }
+            replaySwipeButton(for: file)
             Button(role: .destructive) {
                 viewModel.delete(file: file)
             } label: {
@@ -385,6 +395,7 @@ private struct ReplayActiveBannerSection: View {
 private struct SessionHistoryRow: View {
     let file: DiagnosticTraceFileInfo
     let isReplaySelected: Bool
+    let isActivatingReplay: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -395,7 +406,10 @@ private struct SessionHistoryRow: View {
                     .foregroundColor(.primary)
                     .lineLimit(2)
                 Spacer(minLength: 0)
-                if isReplaySelected {
+                if isActivatingReplay {
+                    ProgressView()
+                        .accessibilityLabel(verbatim: "Starting replay")
+                } else if isReplaySelected {
                     ReplaySelectedSessionIndicator()
                 }
             }

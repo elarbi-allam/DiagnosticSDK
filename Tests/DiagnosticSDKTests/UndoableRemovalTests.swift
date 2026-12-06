@@ -8,6 +8,8 @@ final class UndoableRemovalTests: XCTestCase {
         let store = DiagnosticSessionStore()
         store.save(event: Self.event(captureId: "first"))
         let viewModel = LiveSessionViewModel(store: store)
+        let loadedSnapshot = expectation(for: NSPredicate { _, _ in !viewModel.snapshot.screens.isEmpty }, evaluatedWith: nil)
+        wait(for: [loadedSnapshot], timeout: 2)
 
         viewModel.clearCurrentSession()
 

@@ -37,7 +37,7 @@ struct SessionTraceRedactor {
             bodyBase64: redactingBody(request.bodyBase64, encoding: request.bodyEncoding ?? .text, headers: request.headers),
             bodySizeBytes: request.bodySizeBytes,
             bodyEncoding: request.bodyEncoding,
-            isBodyTruncated: request.isBodyTruncated,
+            bodyCaptureLimitBytes: request.bodyCaptureLimitBytes,
             bodyOmission: request.bodyOmission,
             bodyFingerprint: request.bodyFingerprint
         )
@@ -51,7 +51,7 @@ struct SessionTraceRedactor {
             bodySizeBytes: response.bodySizeBytes,
             errorDescription: response.errorDescription,
             bodyEncoding: response.bodyEncoding,
-            isBodyTruncated: response.isBodyTruncated,
+            bodyCaptureLimitBytes: response.bodyCaptureLimitBytes,
             bodyOmission: response.bodyOmission,
             networkError: response.networkError,
             finalURL: response.finalURL.map { redactingQuery(of: $0) }

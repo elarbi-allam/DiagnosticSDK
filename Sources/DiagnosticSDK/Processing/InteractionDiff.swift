@@ -52,7 +52,6 @@ enum InteractionDiffer {
 }
 
 struct InteractionDiffLines {
-    private static let truncatedBodyLine = "[Body truncated]"
     private static let uncapturedBodyLine = "[Body not captured]"
     private static let missingResponseLine = "[No response]"
 
@@ -69,7 +68,6 @@ struct InteractionDiffLines {
                 of: request.bodyData,
                 contentType: NetworkContentType.contentTypeHeader(in: request.headers),
                 declaredByteCount: request.bodySizeBytes,
-                isTruncated: request.isBodyTruncated == true,
                 isOmitted: request.bodyOmission != nil
             )
         ]
@@ -80,7 +78,6 @@ struct InteractionDiffLines {
                 of: response.bodyData,
                 contentType: NetworkContentType.contentTypeHeader(in: response.headers),
                 declaredByteCount: response.bodySizeBytes,
-                isTruncated: response.isBodyTruncated == true,
                 isOmitted: response.bodyOmission != nil
             )
         } else {
@@ -124,15 +121,13 @@ struct InteractionDiffLines {
         of bodyData: Data?,
         contentType: String?,
         declaredByteCount: Int,
-        isTruncated: Bool,
         isOmitted: Bool
     ) -> [String] {
         guard !isOmitted else { return [uncapturedBodyLine] }
         guard let bodyData, !bodyData.isEmpty else {
             return declaredByteCount > 0 ? [uncapturedBodyLine] : []
         }
-        let bodyLines = normalizedBodyLines(of: bodyData, contentType: contentType)
-        return isTruncated ? bodyLines + [truncatedBodyLine] : bodyLines
+        return normalizedBodyLines(of: bodyData, contentType: contentType)
     }
 
     private static func normalizedBodyLines(of bodyData: Data, contentType: String?) -> [String] {

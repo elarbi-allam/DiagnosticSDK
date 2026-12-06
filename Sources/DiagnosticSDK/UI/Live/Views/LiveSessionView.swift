@@ -6,13 +6,17 @@ struct LiveSessionView: View {
     @StateObject private var viewModel = LiveSessionViewModel()
     @State private var isExportOptionsPresented = false
     @State private var isSafeExportDialogPresented = false
+    @State private var pendingSafeExportPassword: String?
     
     var body: some View {
         VStack(spacing: 0) {
             liveControlsBar
             
             Group {
-                if viewModel.snapshot.screens.isEmpty {
+                if !viewModel.hasLoadedSnapshot {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if viewModel.snapshot.screens.isEmpty {
                     DiagnosticEmptyStateView(
                         title: "No captured traffic yet",
                         systemImage: "bolt.horizontal.circle",
@@ -32,6 +36,20 @@ struct LiveSessionView: View {
                             startedAt: viewModel.snapshot.startedAt,
                             metadata: viewModel.snapshot.metadata
                         )
+
+                        if viewModel.isTipsCardVisible {
+                            Section {
+                                DiagnosticTipsCard(onDismiss: viewModel.dismissTips)
+                            }
+                        }
+
+                        if let discardedBodiesMessage = viewModel.discardedBodiesMessage {
+                            Section {
+                                Label(discardedBodiesMessage, systemImage: "memorychip")
+                                    .font(.footnote)
+                                    .foregroundStyle(.orange)
+                            }
+                        }
                         
                         let filteredScreens = viewModel.filteredScreens
                         if filteredScreens.isEmpty && viewModel.hasActiveSearchOrFilters {
@@ -51,6 +69,13 @@ struct LiveSessionView: View {
                 }
             }
         }
+        .overlay {
+            if viewModel.isExporting {
+                DiagnosticExportProgressOverlay()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: viewModel.isExporting)
         .overlay(alignment: .bottom) {
             if viewModel.isClearUndoAvailable {
                 DiagnosticUndoToast(
@@ -93,23 +118,9 @@ struct LiveSessionView: View {
         .sheet(item: $viewModel.mismatchTarget) { target in
             ReplayMismatchView(target: target)
         }
-        .background(
-            DiagnosticPasswordPrompt(
-                isPresented: $isSafeExportDialogPresented,
-                title: "Safe Export",
-                message: "Enter a password to encrypt the exported file.",
-                placeholder: "Password",
-                confirmTitle: "Export",
-                cancelTitle: "Cancel",
-                onConfirm: { password in
-                    let normalized = password.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !normalized.isEmpty else { return }
-                    viewModel.exportCurrentSessionSafely(password: normalized)
-                },
-                onCancel: {}
-            )
-            .frame(width: 0, height: 0)
-        )
+        .sheet(isPresented: $isSafeExportDialogPresented, onDismiss: exportWithPendingPassword) {
+            DiagnosticSafeExportSheet { pendingSafeExportPassword = $0 }
+        }
         .alert(
             Text(verbatim: "Export failed"),
             isPresented: Binding(
@@ -142,6 +153,12 @@ struct LiveSessionView: View {
         )
     }
     
+    private func exportWithPendingPassword() {
+        guard let pendingSafeExportPassword else { return }
+        self.pendingSafeExportPassword = nil
+        viewModel.exportCurrentSessionSafely(password: pendingSafeExportPassword)
+    }
+
     @ViewBuilder
     private func interactionRow(for interaction: DiagnosticSessionSnapshot.Interaction) -> some View {
         let replaySource = viewModel.replaySource(ofInteractionID: interaction.id)
@@ -158,7 +175,12 @@ struct LiveSessionView: View {
             .comparableInteraction(viewModel.comparableReference(ofInteractionID: interaction.id))
         } else {
             NavigationLink {
-                NetworkInteractionDetailView(interactionId: interaction.id)
+                NetworkInteractionPagedDetailView(
+                    interactionIDs: viewModel.filteredScreens.displayedInteractionIDs,
+                    initialInteractionID: interaction.id
+                ) { interactionID in
+                    NetworkInteractionDetailView(interactionId: interactionID)
+                }
             } label: {
                 TraceNetworkInteractionRow(interaction: interaction, replaySource: replaySource, replayedRecordingDate: replayedRecordingDate)
             }
@@ -168,7 +190,7 @@ struct LiveSessionView: View {
     
     private var liveControlsBar: some View {
         HStack(spacing: 12) {
-            Label(verbatim: "Total Requests: \(viewModel.totalRequests)", systemImage: "network")
+            Label(verbatim: viewModel.requestCountTitle, systemImage: "network")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.primary)
             
@@ -182,6 +204,7 @@ struct LiveSessionView: View {
                 viewModel.clearCurrentSession()
             }
             .font(.subheadline.weight(.semibold))
+            .disabled(viewModel.totalRequests == 0)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -219,6 +242,58 @@ struct LiveSessionView: View {
         } label: {
             Image(systemName: "square.and.arrow.up")
         }
+        .disabled(viewModel.isExporting)
         .accessibilityLabel(verbatim: "Export current session")
+    }
+}
+
+private struct DiagnosticExportProgressOverlay: View {
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.18)
+                .ignoresSafeArea()
+            VStack(spacing: 12) {
+                ProgressView()
+                Text(verbatim: "Preparing the export…")
+                    .font(.subheadline.weight(.medium))
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct DiagnosticTipsCard: View {
+    let onDismiss: () -> Void
+
+    private let tips: [(symbolName: String, text: String)] = [
+        ("hand.tap", "Touch and hold a request to compare it with another one."),
+        ("clock.arrow.circlepath", "Swipe or touch and hold a session in History to share or replay it."),
+        ("pencil", "Swipe or touch and hold a recording in Replay to edit its response.")
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "Tips")
+                .font(.subheadline.weight(.semibold))
+            ForEach(tips, id: \.text) { tip in
+                Label {
+                    Text(verbatim: tip.text)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: tip.symbolName)
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            Button(action: onDismiss) {
+                Text(verbatim: "Got it")
+                    .font(.footnote.weight(.semibold))
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.vertical, 4)
     }
 }

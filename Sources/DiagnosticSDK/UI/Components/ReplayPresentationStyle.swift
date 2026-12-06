@@ -154,8 +154,8 @@ extension ReplayRecordingAvailability {
         case .noResponse: return "No response was recorded"
         case .cancelledByApplication: return "Cancelled by the app while recording"
         case .missingResponseHeaders: return "Response headers are missing"
-        case .responseBodyOverCaptureLimit(let bodySizeBytes):
-            return "Response of \(Self.formattedByteCount(bodySizeBytes)) is over the \(Self.formattedByteCount(CapturedBody.maximumStoredByteCount)) capture limit"
+        case .responseBodyOverCaptureLimit(let bodySizeBytes, let captureLimitBytes):
+            return CapturedBodyPresentation.sizeLimitDescription(bodySizeBytes: bodySizeBytes, captureLimitBytes: captureLimitBytes)
         case .responseBodyDroppedForMemoryBudget: return "Body removed to stay within the memory budget"
         case .responseBodyNotObservable: return "Body can't be observed for this kind of task"
         case .binaryResponseBodyNotCaptured(let isImage): return isImage ? "Image not captured" : "Binary response not captured"
@@ -190,7 +190,7 @@ extension ReplayRecordingAvailability {
         case .noResponse: return "wifi.slash"
         case .cancelledByApplication: return "xmark.circle"
         case .missingResponseHeaders: return "list.bullet.rectangle"
-        case .responseBodyOverCaptureLimit: return "scissors"
+        case .responseBodyOverCaptureLimit: return "externaldrive.badge.xmark"
         case .responseBodyDroppedForMemoryBudget: return "memorychip"
         case .responseBodyNotObservable: return "eye.slash"
         case .binaryResponseBodyNotCaptured(let isImage): return isImage ? "photo" : "doc.badge.ellipsis"

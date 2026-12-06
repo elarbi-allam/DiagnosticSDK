@@ -25,6 +25,24 @@ public struct DiagnosticTrigger: OptionSet, Sendable {
     public static let all: DiagnosticTrigger = [.shake, .floatingButton]
 }
 
+public struct DiagnosticCaptureLimits: Sendable, Equatable {
+    public var maximumStoredBodyByteCount: Int
+    public var sessionBodyByteBudget: Int
+    public var maximumLiveInteractionCount: Int
+
+    public static let standard = DiagnosticCaptureLimits()
+
+    public init(
+        maximumStoredBodyByteCount: Int = 2 * 1024 * 1024,
+        sessionBodyByteBudget: Int = 48 * 1024 * 1024,
+        maximumLiveInteractionCount: Int = 5_000
+    ) {
+        self.maximumStoredBodyByteCount = max(maximumStoredBodyByteCount, 0)
+        self.sessionBodyByteBudget = max(sessionBodyByteBudget, 0)
+        self.maximumLiveInteractionCount = max(maximumLiveInteractionCount, 1)
+    }
+}
+
 /// Integration-time options of the SDK.
 ///
 /// Every property has a default, so `NetworkInterceptor().start()` alone
@@ -77,6 +95,10 @@ public struct DiagnosticConfiguration {
 
     public var exportRedaction: DiagnosticExportRedaction
 
+    public var captureLimits: DiagnosticCaptureLimits
+
+    public var logsRequestsToConsole: Bool
+
     public init(
         triggers: DiagnosticTrigger = .all,
         floatingButtonColor: UIColor = DiagnosticConfiguration.defaultFloatingButtonColor,
@@ -87,7 +109,9 @@ public struct DiagnosticConfiguration {
         floatingButtonInitialPosition: CGPoint? = nil,
         floatingButtonPersistsPosition: Bool = true,
         allowsFloatingButtonInReleaseBuilds: Bool = false,
-        exportRedaction: DiagnosticExportRedaction = .standard
+        exportRedaction: DiagnosticExportRedaction = .standard,
+        captureLimits: DiagnosticCaptureLimits = .standard,
+        logsRequestsToConsole: Bool = false
     ) {
         self.triggers = triggers
         self.floatingButtonColor = floatingButtonColor
@@ -99,6 +123,8 @@ public struct DiagnosticConfiguration {
         self.floatingButtonPersistsPosition = floatingButtonPersistsPosition
         self.allowsFloatingButtonInReleaseBuilds = allowsFloatingButtonInReleaseBuilds
         self.exportRedaction = exportRedaction
+        self.captureLimits = captureLimits
+        self.logsRequestsToConsole = logsRequestsToConsole
     }
 }
 

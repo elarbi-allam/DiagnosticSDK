@@ -60,7 +60,7 @@ extension ReplayRequestDescription {
 
     init?(recordedRequest: RequestDetails) {
         let capturedBody: ReplayCapturedBody
-        if recordedRequest.bodyOmission != nil || recordedRequest.isBodyTruncated == true {
+        if recordedRequest.bodyOmission != nil {
             capturedBody = .unobservable
         } else if let bodyData = recordedRequest.bodyData, !bodyData.isEmpty {
             capturedBody = .content(bodyData)

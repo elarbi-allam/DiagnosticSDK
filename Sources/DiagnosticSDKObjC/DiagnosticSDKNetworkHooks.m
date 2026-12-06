@@ -85,7 +85,7 @@ static BOOL DiagnosticSDKHasFlag(id object, const void *key) {
 }
 
 + (void)attachUploadBody:(NSData *)uploadBody toTask:(NSURLSessionTask *)task {
-    objc_setAssociatedObject(task, DiagnosticSDKUploadBodyKey, uploadBody, OBJC_ASSOCIATION_COPY);
+    objc_setAssociatedObject(task, DiagnosticSDKUploadBodyKey, uploadBody, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 + (BOOL)isTaskExcludedFromCapture:(NSURLSessionTask *)task {

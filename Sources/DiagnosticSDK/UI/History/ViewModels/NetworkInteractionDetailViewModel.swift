@@ -4,11 +4,9 @@ import Combine
 struct NetworkInteractionDetailContent {
     let requestHeaders: FormattedHTTPHeaders
     let requestBody: FormattedHTTPBody
-    let requestBodyNotice: String?
     let requestTokens: [DecodedTokenItem]
     let responseHeaders: FormattedHTTPHeaders
     let responseBody: FormattedHTTPBody
-    let responseBodyNotice: String?
     let responseTokens: [DecodedTokenItem]
     let responseError: FormattedHTTPBody
     let timingRows: [NetworkTimingRow]
@@ -17,18 +15,18 @@ struct NetworkInteractionDetailContent {
         let request = interaction.request
         let response = interaction.response
         requestHeaders = HTTPPayloadFormatter.format(headers: request.headers)
-        requestBody = request.formattedBody.withReplayFieldEndpoint(ReplayEndpoint(recordedRequest: request))
-        requestBodyNotice = request.bodyTruncationNotice
+        let requestBodyData = request.bodyData
+        requestBody = request.formattedBody(of: requestBodyData).withReplayFieldEndpoint(ReplayEndpoint(recordedRequest: request))
         requestTokens = DecodedTokenExtractor.extract(
             headers: request.headers,
-            bodyData: request.bodyData,
+            bodyData: requestBodyData,
             sourcePrefix: "Request"
         )
         responseHeaders = HTTPPayloadFormatter.format(headers: response?.headers)
-        responseBody = response?.formattedBody ?? .empty
-        responseBodyNotice = response?.bodyTruncationNotice
+        let responseBodyData = response?.bodyData
+        responseBody = response?.formattedBody(of: responseBodyData) ?? .empty
         responseTokens = response.map {
-            DecodedTokenExtractor.extract(headers: $0.headers, bodyData: $0.bodyData, sourcePrefix: "Response")
+            DecodedTokenExtractor.extract(headers: $0.headers, bodyData: responseBodyData, sourcePrefix: "Response")
         } ?? []
         responseError = HTTPPayloadFormatter.format(text: response?.errorDescription)
         timingRows = NetworkTimingRowsBuilder.makeRows(for: interaction.timing)

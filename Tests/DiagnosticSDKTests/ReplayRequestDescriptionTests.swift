@@ -52,15 +52,15 @@ final class ReplayRequestDescriptionTests: XCTestCase {
         XCTAssertNil(description.bodyFields)
     }
 
-    func testTruncatedRecordedBodyCannotBeCompared() {
+    func testRecordedBodyOverTheLimitCannotBeCompared() {
         let request = RequestDetails(
             url: "https://api.example.com/cart",
             method: "post",
             headers: ["Content-Type": "application/json"],
-            bodyBase64: #"{"items":"#,
+            bodyBase64: nil,
             bodySizeBytes: 9_000_000,
-            bodyEncoding: .text,
-            isBodyTruncated: true
+            bodyCaptureLimitBytes: 2_097_152,
+            bodyOmission: .sizeLimitExceeded
         )
 
         let description = ReplayRequestDescription(recordedRequest: request)

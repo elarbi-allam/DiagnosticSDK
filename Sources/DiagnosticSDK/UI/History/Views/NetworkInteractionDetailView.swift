@@ -231,7 +231,7 @@ struct NetworkInteractionDetailView: View {
         Section {
             if let content {
                 headersBlock(title: "Headers", headers: content.requestHeaders)
-                bodyBlock(title: "Body", formattedBody: content.requestBody, notice: content.requestBodyNotice)
+                bodyBlock(title: "Body", formattedBody: content.requestBody)
                 tokenDecoderBlock(title: "Token Decoder", decodedTokens: content.requestTokens)
             } else {
                 contentFormattingRow
@@ -248,7 +248,7 @@ struct NetworkInteractionDetailView: View {
             case .received:
                 if let content {
                     headersBlock(title: "Headers", headers: content.responseHeaders)
-                    bodyBlock(title: "Body", formattedBody: content.responseBody, notice: content.responseBodyNotice)
+                    bodyBlock(title: "Body", formattedBody: content.responseBody)
                     tokenDecoderBlock(title: "Token Decoder", decodedTokens: content.responseTokens)
                     errorBlock(content.responseError)
                 } else {
@@ -419,15 +419,9 @@ struct NetworkInteractionDetailView: View {
         .padding(.vertical, 4)
     }
     
-    private func bodyBlock(title: String, formattedBody: FormattedHTTPBody, notice: String?) -> some View {
+    private func bodyBlock(title: String, formattedBody: FormattedHTTPBody) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             DiagnosticContentHeader(title: title, copiedText: formattedBody.copyableText)
-            
-            if let notice {
-                Label(notice, systemImage: "scissors")
-                    .font(.footnote)
-                    .foregroundColor(.orange)
-            }
             
             switch formattedBody {
             case .empty:

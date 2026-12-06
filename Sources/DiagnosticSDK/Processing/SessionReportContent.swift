@@ -144,7 +144,6 @@ struct SessionReportMessage {
     let headers: [(name: String, value: String)]
     let bodyTitle: String
     let body: SessionReportBody
-    let bodyNotice: String?
     let hasBody: Bool
 
     init(request: RequestDetails) {
@@ -153,8 +152,7 @@ struct SessionReportMessage {
             contentType: request.contentType,
             bodyData: request.bodyData,
             sizeBytes: request.bodySizeBytes,
-            formattedBody: request.formattedBody,
-            bodyNotice: request.bodyTruncationNotice
+            formattedBody: request.formattedBody
         )
     }
 
@@ -164,8 +162,7 @@ struct SessionReportMessage {
             contentType: response.contentType,
             bodyData: response.bodyData,
             sizeBytes: response.bodySizeBytes,
-            formattedBody: response.formattedBody,
-            bodyNotice: response.bodyTruncationNotice
+            formattedBody: response.formattedBody
         )
     }
 
@@ -174,8 +171,7 @@ struct SessionReportMessage {
         contentType: String?,
         bodyData: Data?,
         sizeBytes: Int,
-        formattedBody: FormattedHTTPBody,
-        bodyNotice: String?
+        formattedBody: FormattedHTTPBody
     ) {
         self.headers = (headers ?? [:])
             .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
@@ -197,7 +193,6 @@ struct SessionReportMessage {
         case .notCaptured(let message):
             body = .placeholder(message)
         }
-        self.bodyNotice = bodyNotice
     }
 }
 

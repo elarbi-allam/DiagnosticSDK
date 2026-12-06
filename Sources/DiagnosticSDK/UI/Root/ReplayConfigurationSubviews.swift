@@ -221,6 +221,16 @@ struct ReplayRecordRow: View {
         .padding(.vertical, 2)
         .opacity(record.isEnabled ? 1 : 0.45)
         .animation(.easeInOut(duration: 0.2), value: record.isEnabled)
+        .contextMenu {
+            Button(action: onEditResponse) {
+                Label(verbatim: "Edit Response", systemImage: "pencil")
+            }
+            if record.isResponseModified {
+                Button(action: onRestoreOriginalResponse) {
+                    Label(verbatim: "Restore Original Response", systemImage: "arrow.uturn.backward")
+                }
+            }
+        }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button(action: onEditResponse) {
                 Label(verbatim: "Edit", systemImage: "pencil")

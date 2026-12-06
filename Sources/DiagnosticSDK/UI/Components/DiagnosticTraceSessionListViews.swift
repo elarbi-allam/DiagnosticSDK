@@ -230,7 +230,7 @@ struct TraceStatusPill: View {
     
     private var statusText: String {
         guard let status else { return TraceValuePlaceholder.unavailable }
-        return "\(status)"
+        return status == 0 ? "Failed" : "\(status)"
     }
     
     private var statusColor: Color {
@@ -239,6 +239,6 @@ struct TraceStatusPill: View {
     
     private var accessibilityLabelText: String {
         guard let status else { return "No response" }
-        return "Status \(status)"
+        return status == 0 ? "Request failed" : "Status \(status)"
     }
 }

@@ -4,18 +4,15 @@ enum NetworkEventBuilder {
 
     static func build(
         request: URLRequest,
+        requestModel: RequestModel,
         response: URLResponse?,
         data: Data?,
         receivedByteCount: Int? = nil,
         captureId: String,
         startedAt: Date,
         timing: NetworkTiming,
-        screenName: String?,
-        screenVisitId: Int?,
         error: Error? = nil
     ) -> NetworkEvent {
-        let requestModel = makeRequestModel(from: request, screenName: screenName, screenVisitId: screenVisitId)
-
         let httpResponse = response as? HTTPURLResponse
         let responseHeaders = httpResponse?.allHeaderFields as? [String: String] ?? [:]
         let responseBody = CapturedBody(
@@ -31,7 +28,7 @@ enum NetworkEventBuilder {
             bodySizeBytes: responseBody.sizeBytes,
             errorDescription: error?.localizedDescription,
             bodyEncoding: responseBody.encoding,
-            isBodyTruncated: responseBody.isTruncated ? true : nil,
+            bodyCaptureLimitBytes: responseBody.captureLimitBytes,
             bodyOmission: responseBody.omission,
             networkError: CapturedNetworkError(capturing: error),
             finalURL: finalURL(of: httpResponse, requestedURL: request.url)
@@ -70,7 +67,7 @@ enum NetworkEventBuilder {
             screenVisitId: screenVisitId,
             bodySizeBytes: requestBody.sizeBytes,
             bodyEncoding: requestBody.encoding,
-            isBodyTruncated: requestBody.isTruncated ? true : nil,
+            bodyCaptureLimitBytes: requestBody.captureLimitBytes,
             bodyOmission: requestBody.omission,
             bodyFingerprint: requestBodyFingerprint
         )

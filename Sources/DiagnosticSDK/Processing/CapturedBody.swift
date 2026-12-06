@@ -1,39 +1,50 @@
 import Foundation
 
 struct CapturedBody {
-    static let maximumStoredByteCount = 2 * 1024 * 1024
-
     let storedValue: String?
     let encoding: CapturedBodyEncoding?
     let sizeBytes: Int
-    let isTruncated: Bool
+    let captureLimitBytes: Int?
     let omission: CapturedBodyOmission?
     let kind: NetworkContentKind?
 
-    init(data: Data?, receivedByteCount: Int? = nil, contentType: String?) {
+    init(
+        data: Data?,
+        receivedByteCount: Int? = nil,
+        contentType: String?,
+        maximumStoredByteCount: Int = DiagnosticConfiguration.current.captureLimits.maximumStoredBodyByteCount
+    ) {
         let sizeBytes = max(receivedByteCount ?? 0, data?.count ?? 0)
 
         guard sizeBytes > 0 else {
-            self.init(storedValue: nil, encoding: nil, sizeBytes: 0, isTruncated: false, omission: nil, kind: nil)
+            self.init(storedValue: nil, encoding: nil, sizeBytes: 0, omission: nil, kind: nil)
             return
         }
 
         let kind = NetworkContentType.kind(ofContentType: contentType, sniffing: data)
         guard kind.isCapturable else {
-            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, isTruncated: false, omission: .binaryContent, kind: kind)
+            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, omission: .binaryContent, kind: kind)
             return
         }
         guard let data, !data.isEmpty else {
-            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, isTruncated: false, omission: .notObservableForTaskType, kind: kind)
+            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, omission: .notObservableForTaskType, kind: kind)
             return
         }
 
-        let storedData = data.prefix(Self.maximumStoredByteCount)
-        let isTruncated = sizeBytes > storedData.count
-        if kind.isTextual, let text = Self.decodeText(storedData, contentType: contentType, toleratingCutCharacter: isTruncated) {
-            self.init(storedValue: text, encoding: .text, sizeBytes: sizeBytes, isTruncated: isTruncated, omission: nil, kind: kind)
+        let isCompleteMultipart = kind == .multipart && sizeBytes == data.count
+        let storedText = isCompleteMultipart
+            ? StructuredBodyFormatter.multipartBodyWithoutBinaryContent(from: data, contentType: contentType)
+            : nil
+        let storedByteCount = storedText?.utf8.count ?? sizeBytes
+        guard storedByteCount <= maximumStoredByteCount else {
+            self.init(storedValue: nil, encoding: nil, sizeBytes: sizeBytes, captureLimitBytes: maximumStoredByteCount, omission: .sizeLimitExceeded, kind: kind)
+            return
+        }
+
+        if let text = storedText ?? (kind.isTextual ? Self.decodeText(data, contentType: contentType) : nil) {
+            self.init(storedValue: text, encoding: .text, sizeBytes: sizeBytes, omission: nil, kind: kind)
         } else {
-            self.init(storedValue: storedData.base64EncodedString(), encoding: .base64, sizeBytes: sizeBytes, isTruncated: isTruncated, omission: nil, kind: kind)
+            self.init(storedValue: data.base64EncodedString(), encoding: .base64, sizeBytes: sizeBytes, omission: nil, kind: kind)
         }
     }
 
@@ -41,14 +52,14 @@ struct CapturedBody {
         storedValue: String?,
         encoding: CapturedBodyEncoding?,
         sizeBytes: Int,
-        isTruncated: Bool,
+        captureLimitBytes: Int? = nil,
         omission: CapturedBodyOmission?,
         kind: NetworkContentKind?
     ) {
         self.storedValue = storedValue
         self.encoding = encoding
         self.sizeBytes = sizeBytes
-        self.isTruncated = isTruncated
+        self.captureLimitBytes = captureLimitBytes
         self.omission = omission
         self.kind = kind
     }
@@ -66,15 +77,8 @@ struct CapturedBody {
         }
     }
 
-    private static func decodeText(_ data: Data, contentType: String?, toleratingCutCharacter: Bool) -> String? {
-        let textEncoding = NetworkContentType.textEncoding(of: contentType) ?? .utf8
-        let maximumCutCharacterByteCount = toleratingCutCharacter ? 3 : 0
-        for droppedByteCount in 0...maximumCutCharacterByteCount where droppedByteCount < data.count {
-            if let text = String(data: data.dropLast(droppedByteCount), encoding: textEncoding) {
-                return text
-            }
-        }
-        return nil
+    private static func decodeText(_ data: Data, contentType: String?) -> String? {
+        String(data: data, encoding: NetworkContentType.textEncoding(of: contentType) ?? .utf8)
     }
 }
 

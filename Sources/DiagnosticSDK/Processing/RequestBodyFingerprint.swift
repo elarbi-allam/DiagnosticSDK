@@ -4,7 +4,7 @@ import CryptoKit
 enum RequestBodyFingerprint {
 
     static func isRecorded(for capturedBody: CapturedBody) -> Bool {
-        capturedBody.isTruncated || capturedBody.omission == .binaryContent || capturedBody.kind == .multipart
+        capturedBody.omission == .sizeLimitExceeded || capturedBody.omission == .binaryContent || capturedBody.kind == .multipart
     }
 
     static func make(of body: Data, contentType: String?) -> String {
@@ -30,7 +30,7 @@ enum RequestBodyFingerprint {
 extension RequestDetails {
     var knownBodyFingerprint: String? {
         if let bodyFingerprint { return bodyFingerprint }
-        guard bodyOmission == nil, isBodyTruncated != true, let bodyData, !bodyData.isEmpty else { return nil }
+        guard bodyOmission == nil, let bodyData, !bodyData.isEmpty else { return nil }
         return RequestBodyFingerprint.make(of: bodyData, contentType: NetworkContentType.contentTypeHeader(in: headers))
     }
 }

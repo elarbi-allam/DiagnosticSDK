@@ -8,8 +8,13 @@ enum ReplayJSONEditingTarget: Equatable {
 struct ReplayEditableTree: Equatable {
     private static let newMemberKey = "newField"
 
-    private(set) var value: DiagnosticJSONValue
-    private(set) var expandedPaths: Set<DiagnosticJSONPath>
+    private(set) var value: DiagnosticJSONValue {
+        didSet { rows = DiagnosticJSONTree.rows(of: value, expandedPaths: expandedPaths) }
+    }
+    private(set) var expandedPaths: Set<DiagnosticJSONPath> {
+        didSet { rows = DiagnosticJSONTree.rows(of: value, expandedPaths: expandedPaths) }
+    }
+    private(set) var rows: [DiagnosticJSONTreeRow]
     private(set) var editingTarget: ReplayJSONEditingTarget?
     let originalValue: DiagnosticJSONValue?
     let allowsTypeChanges: Bool
@@ -18,12 +23,10 @@ struct ReplayEditableTree: Equatable {
         self.value = value
         self.originalValue = originalValue
         self.allowsTypeChanges = allowsTypeChanges
-        let expandedPaths = DiagnosticJSONTree.initiallyExpandedPaths(of: value).union([.root])
-        self.expandedPaths = startsCollapsed ? expandedPaths.subtracting([.root]) : expandedPaths
-    }
-
-    var rows: [DiagnosticJSONTreeRow] {
-        DiagnosticJSONTree.rows(of: value, expandedPaths: expandedPaths)
+        let initiallyExpandedPaths = DiagnosticJSONTree.initiallyExpandedPaths(of: value).union([.root])
+        let expandedPaths = startsCollapsed ? initiallyExpandedPaths.subtracting([.root]) : initiallyExpandedPaths
+        self.expandedPaths = expandedPaths
+        self.rows = DiagnosticJSONTree.rows(of: value, expandedPaths: expandedPaths)
     }
 
     func isModified(_ row: DiagnosticJSONTreeRow) -> Bool {

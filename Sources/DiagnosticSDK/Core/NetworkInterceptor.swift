@@ -28,6 +28,7 @@ public final class NetworkInterceptor: NSObject, NetworkInterceptorProtocol {
         guard !wasAlreadyRunning else { return }
 
         DiagnosticSDKBootstrapper.start()
+        ShakeDetector.install()
         DiagnosticSDKNetworkHooks.eventObserver = NetworkTaskObserver(recorder: trafficRecorder)
         URLProtocol.registerClass(ReplayURLProtocol.self)
         restorePersistedReplay()

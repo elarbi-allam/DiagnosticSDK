@@ -6,7 +6,7 @@ enum ReplayRecordingAvailability: Equatable {
     case noResponse
     case cancelledByApplication
     case missingResponseHeaders
-    case responseBodyOverCaptureLimit(bodySizeBytes: Int)
+    case responseBodyOverCaptureLimit(bodySizeBytes: Int, captureLimitBytes: Int?)
     case responseBodyDroppedForMemoryBudget
     case responseBodyNotObservable
     case binaryResponseBodyNotCaptured(isImage: Bool)
@@ -29,8 +29,8 @@ enum ReplayRecordingAvailability: Equatable {
             self = .responseBodyNotObservable
         case .binaryContent:
             self = .binaryResponseBodyNotCaptured(isImage: isImageBody)
-        case nil where response.isBodyTruncated == true:
-            self = .responseBodyOverCaptureLimit(bodySizeBytes: response.bodySizeBytes)
+        case .sizeLimitExceeded:
+            self = .responseBodyOverCaptureLimit(bodySizeBytes: response.bodySizeBytes, captureLimitBytes: response.bodyCaptureLimitBytes)
         case nil where response.bodyEncoding == nil && response.bodyBase64 != nil && !NetworkContentType.isJSON(contentType):
             self = .binaryResponseBodyNotCaptured(isImage: isImageBody)
         case nil:

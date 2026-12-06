@@ -8,9 +8,9 @@ final class ReplayRecordingAvailabilityTests: XCTestCase {
     }
 
     func testBodyOverTheCaptureLimitIsReportedWithItsSize() {
-        let response = makeResponse(bodySizeBytes: 3_500_000, isBodyTruncated: true)
+        let response = makeResponse(bodySizeBytes: 3_500_000, bodyCaptureLimitBytes: 2_097_152, bodyOmission: .sizeLimitExceeded)
 
-        XCTAssertEqual(availability(of: response), .responseBodyOverCaptureLimit(bodySizeBytes: 3_500_000))
+        XCTAssertEqual(availability(of: response), .responseBodyOverCaptureLimit(bodySizeBytes: 3_500_000, captureLimitBytes: 2_097_152))
     }
 
     func testBodyRemovedByTheMemoryBudgetIsReportedAsSuch() {
@@ -56,7 +56,7 @@ final class ReplayRecordingAvailabilityTests: XCTestCase {
     private func makeResponse(
         contentType: String = "application/json",
         bodySizeBytes: Int = 2,
-        isBodyTruncated: Bool? = nil,
+        bodyCaptureLimitBytes: Int? = nil,
         bodyOmission: CapturedBodyOmission? = nil
     ) -> ResponseDetails {
         ResponseDetails(
@@ -66,7 +66,7 @@ final class ReplayRecordingAvailabilityTests: XCTestCase {
             bodySizeBytes: bodySizeBytes,
             errorDescription: nil,
             bodyEncoding: bodyOmission == nil ? .text : nil,
-            isBodyTruncated: isBodyTruncated,
+            bodyCaptureLimitBytes: bodyCaptureLimitBytes,
             bodyOmission: bodyOmission
         )
     }

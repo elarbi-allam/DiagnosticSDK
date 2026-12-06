@@ -9,4 +9,5 @@ public enum CapturedBodyOmission: String, Codable, Sendable {
     case binaryContent
     case notObservableForTaskType
     case memoryBudget
+    case sizeLimitExceeded
 }

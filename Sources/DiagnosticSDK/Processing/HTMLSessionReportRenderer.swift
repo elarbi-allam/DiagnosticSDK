@@ -165,11 +165,10 @@ struct HTMLSessionReportRenderer: SessionReportRendering {
     }
 
     private func bodyBlock(_ message: SessionReportMessage) -> String {
-        let notice = message.bodyNotice.map { "<p class=\"notice\">\(escaped($0))</p>" } ?? ""
         let copyButton = "<button type=\"button\" class=\"link js-only\" data-action=\"copy-body\">Copy</button>"
         switch message.body {
         case .placeholder(let text):
-            return "<div class=\"block\"><div class=\"block-title\">Body<span class=\"muted\">\(escaped(message.bodyTitle))</span></div>\(notice)<p class=\"placeholder\">\(escaped(text))</p></div>"
+            return "<div class=\"block\"><div class=\"block-title\">Body<span class=\"muted\">\(escaped(message.bodyTitle))</span></div><p class=\"placeholder\">\(escaped(text))</p></div>"
         case .json(let text), .text(let text):
             let lineCount = text.reduce(into: 1) { count, character in if character == "\n" { count += 1 } }
             let isLong = lineCount > Self.longBodyLineThreshold || text.count > Self.longBodyCharacterThreshold
@@ -183,7 +182,7 @@ struct HTMLSessionReportRenderer: SessionReportRendering {
                 ? "<button type=\"button\" class=\"expand js-only\" data-action=\"toggle-body\" data-label=\"Show full body\">Show full body</button>"
                 : ""
             return """
-            <div class="block"><div class="block-title">Body<span class="muted">\(escaped(message.bodyTitle))</span>\(copyButton)</div>\(notice)<pre class="code\(isLong ? " is-long" : "")"\(languageAttribute)>\(escapedTextContent(text))</pre>\(expandButton)</div>
+            <div class="block"><div class="block-title">Body<span class="muted">\(escaped(message.bodyTitle))</span>\(copyButton)</div><pre class="code\(isLong ? " is-long" : "")"\(languageAttribute)>\(escapedTextContent(text))</pre>\(expandButton)</div>
             """
         }
     }
@@ -339,7 +338,6 @@ struct HTMLSessionReportRenderer: SessionReportRendering {
     .js .code.is-long:not(.is-expanded){max-height:20em;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,#000 75%,transparent);mask-image:linear-gradient(180deg,#000 75%,transparent)}
     .expand{display:block;width:100%;min-height:44px;border:none;border-top:1px solid var(--border);background:var(--surface-alt);color:var(--accent);font:600 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer}
     .placeholder{margin:6px 2px;color:var(--muted);font-style:italic;font-size:14px}
-    .notice{margin:0;padding:8px 14px;background:var(--client-error-bg);color:var(--client-error);font-size:13px}
     .timing{margin-top:14px}
     .json-key{color:var(--json-key)}
     .json-string{color:var(--json-string)}

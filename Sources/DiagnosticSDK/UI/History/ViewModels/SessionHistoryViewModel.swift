@@ -31,7 +31,7 @@ final class SessionHistoryViewModel: ObservableObject {
     @Published var sourceFilter: SessionHistorySourceFilter = .all
     @Published var replayErrorMessage: String?
     @Published var isReplayPasswordPromptPresented = false
-    @Published private(set) var isActivatingReplay = false
+    @Published private(set) var activatingReplayFileID: String?
     @Published private(set) var pendingDeletionFile: DiagnosticTraceFileInfo?
 
     private var pendingReplayFile: DiagnosticTraceFileInfo?
@@ -141,6 +141,10 @@ final class SessionHistoryViewModel: ObservableObject {
         sourceFilter = filter
     }
 
+    func isActivatingReplay(of file: DiagnosticTraceFileInfo) -> Bool {
+        activatingReplayFileID == file.id
+    }
+
     func activateReplay(
         for file: DiagnosticTraceFileInfo,
         password: String? = nil
@@ -151,14 +155,14 @@ final class SessionHistoryViewModel: ObservableObject {
         let generation = replayActivationGeneration
 
         replayErrorMessage = nil
-        isActivatingReplay = true
+        activatingReplayFileID = file.id
 
         replayActivationTask = Task { [weak self] in
             guard let self else { return }
 
             defer {
                 if generation == self.replayActivationGeneration {
-                    self.isActivatingReplay = false
+                    self.activatingReplayFileID = nil
                 }
             }
 
