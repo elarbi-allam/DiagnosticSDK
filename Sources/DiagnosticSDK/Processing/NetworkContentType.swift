@@ -84,6 +84,15 @@ enum NetworkContentType {
         return sniffedKind(of: data)
     }
 
+    static func inferredContentType(of data: Data?) -> String? {
+        switch sniffedKind(of: data) {
+        case .json: return "application/json"
+        case .xml: return "application/xml"
+        case .plainText: return "text/plain; charset=utf-8"
+        case .jsonLines, .formURLEncoded, .html, .multipart, .image, .binary: return nil
+        }
+    }
+
     static func textEncoding(of contentType: String?) -> String.Encoding? {
         guard let contentType else { return nil }
         let charsetName = contentType

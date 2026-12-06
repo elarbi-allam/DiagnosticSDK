@@ -153,7 +153,6 @@ extension ReplayRecordingAvailability {
         case .replayableNetworkFailure: return "Network failure, replayed as recorded"
         case .noResponse: return "No response was recorded"
         case .cancelledByApplication: return "Cancelled by the app while recording"
-        case .missingResponseHeaders: return "Response headers are missing"
         case .responseBodyOverCaptureLimit(let bodySizeBytes, let captureLimitBytes):
             return CapturedBodyPresentation.sizeLimitDescription(bodySizeBytes: bodySizeBytes, captureLimitBytes: captureLimitBytes)
         case .responseBodyDroppedForMemoryBudget: return "Body removed to stay within the memory budget"
@@ -168,7 +167,7 @@ extension ReplayRecordingAvailability {
             return "The recorded response is served."
         case .replayableNetworkFailure:
             return "The recorded error is returned after the recorded duration."
-        case .noResponse, .missingResponseHeaders:
+        case .noResponse:
             return "Record this flow again to replay it."
         case .cancelledByApplication:
             return "Nothing was received, so this request uses the network."
@@ -189,7 +188,6 @@ extension ReplayRecordingAvailability {
         case .replayableNetworkFailure: return "exclamationmark.icloud"
         case .noResponse: return "wifi.slash"
         case .cancelledByApplication: return "xmark.circle"
-        case .missingResponseHeaders: return "list.bullet.rectangle"
         case .responseBodyOverCaptureLimit: return "externaldrive.badge.xmark"
         case .responseBodyDroppedForMemoryBudget: return "memorychip"
         case .responseBodyNotObservable: return "eye.slash"

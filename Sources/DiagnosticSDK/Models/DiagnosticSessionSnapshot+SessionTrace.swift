@@ -42,6 +42,8 @@ extension DiagnosticSessionSnapshot.Metadata {
     init(traceMetadata: TraceMetadata) {
         self.init(
             appVersion: traceMetadata.appVersion,
+            appBuild: traceMetadata.appBuild ?? TraceMetadata.unavailableValue,
+            bundleIdentifier: traceMetadata.bundleIdentifier ?? TraceMetadata.unavailableValue,
             osVersion: traceMetadata.osVersion,
             deviceModel: traceMetadata.deviceModel,
             deviceName: DeviceModelCatalog.displayName(
@@ -56,7 +58,7 @@ extension DiagnosticSessionSnapshot {
     static let empty = DiagnosticSessionSnapshot(
         sessionId: "",
         startedAt: Date(timeIntervalSince1970: 0),
-        metadata: Metadata(appVersion: "", osVersion: "", deviceModel: "", deviceName: ""),
+        metadata: Metadata(appVersion: "", appBuild: "", bundleIdentifier: "", osVersion: "", deviceModel: "", deviceName: ""),
         screens: []
     )
 

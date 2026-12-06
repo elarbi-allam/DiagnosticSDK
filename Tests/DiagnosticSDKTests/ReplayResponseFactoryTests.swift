@@ -41,6 +41,41 @@ final class ReplayResponseFactoryTests: XCTestCase {
         XCTAssertEqual(payload?.response.textEncodingName?.lowercased(), "iso-8859-1")
     }
 
+    func testHeaderlessResponseIsServedWithItsBodyAndInferredHeaders() {
+        let interaction = makeInteraction(response: ResponseDetails(
+            status: 201,
+            headers: nil,
+            bodyBase64: #"{"id":7}"#,
+            bodySizeBytes: 8,
+            errorDescription: nil,
+            bodyEncoding: .text
+        ))
+
+        let payload = ReplayResponseFactory().makePayload(for: request, from: interaction)
+
+        XCTAssertTrue(ReplayResponseFactory.canReplay(interaction))
+        XCTAssertEqual(payload?.response.statusCode, 201)
+        XCTAssertEqual(payload?.bodyData, Data(#"{"id":7}"#.utf8))
+        XCTAssertEqual(payload?.response.value(forHTTPHeaderField: "Content-Length"), "8")
+        XCTAssertEqual(payload?.response.mimeType, "application/json")
+    }
+
+    func testHeaderlessEmptyResponseGetsNoContentType() {
+        let interaction = makeInteraction(response: ResponseDetails(
+            status: 204,
+            headers: [:],
+            bodyBase64: nil,
+            bodySizeBytes: 0,
+            errorDescription: nil
+        ))
+
+        let payload = ReplayResponseFactory().makePayload(for: request, from: interaction)
+
+        XCTAssertTrue(ReplayResponseFactory.canReplay(interaction))
+        XCTAssertEqual(payload?.response.value(forHTTPHeaderField: "Content-Length"), "0")
+        XCTAssertNil(payload?.response.value(forHTTPHeaderField: "Content-Type"))
+    }
+
     func testOnlyCompleteRecordedResponsesAreReplayable() {
         XCTAssertTrue(ReplayResponseFactory.canReplay(makeInteraction(response: textResponse())))
         XCTAssertFalse(ReplayResponseFactory.canReplay(makeInteraction(response: textResponse(bodyOmission: .sizeLimitExceeded))))

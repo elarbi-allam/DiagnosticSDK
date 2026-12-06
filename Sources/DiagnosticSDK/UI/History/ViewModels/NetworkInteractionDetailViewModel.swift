@@ -9,7 +9,7 @@ struct NetworkInteractionDetailContent {
     let responseBody: FormattedHTTPBody
     let responseTokens: [DecodedTokenItem]
     let responseError: FormattedHTTPBody
-    let timingRows: [NetworkTimingRow]
+    let timingBreakdown: NetworkTimingBreakdown?
 
     init(interaction: NetworkInteraction) {
         let request = interaction.request
@@ -29,7 +29,7 @@ struct NetworkInteractionDetailContent {
             DecodedTokenExtractor.extract(headers: $0.headers, bodyData: responseBodyData, sourcePrefix: "Response")
         } ?? []
         responseError = HTTPPayloadFormatter.format(text: response?.errorDescription)
-        timingRows = NetworkTimingRowsBuilder.makeRows(for: interaction.timing)
+        timingBreakdown = interaction.timing.map(NetworkTimingBreakdown.init(timing:))
     }
 }
 
@@ -120,7 +120,7 @@ final class NetworkInteractionDetailViewModel: ObservableObject {
                 Result {
                     try SessionReportWriter.writeRequestReport(
                         of: interaction,
-                        redaction: DiagnosticConfiguration.current.exportRedaction
+                        redactor: .sharing
                     )
                 }
             }.value

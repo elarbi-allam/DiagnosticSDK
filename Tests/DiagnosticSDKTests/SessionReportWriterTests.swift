@@ -4,7 +4,7 @@ import XCTest
 final class SessionReportWriterTests: XCTestCase {
 
     func testPlainTextReportListsRequestsWithFormattedBodies() throws {
-        let reportURL = try SessionReportWriter.writeReport(of: makeSession(), format: .plainText, redaction: .disabled)
+        let reportURL = try SessionReportWriter.writeReport(of: makeSession(), format: .plainText, redactor: .disabled)
         defer { try? FileManager.default.removeItem(at: reportURL) }
 
         let report = try String(contentsOf: reportURL, encoding: .utf8)
@@ -18,7 +18,7 @@ final class SessionReportWriterTests: XCTestCase {
     }
 
     func testHTMLReportEscapesContentAndMarksJSONBodies() throws {
-        let reportURL = try SessionReportWriter.writeReport(of: makeSession(), format: .html, redaction: .disabled)
+        let reportURL = try SessionReportWriter.writeReport(of: makeSession(), format: .html, redactor: .disabled)
         defer { try? FileManager.default.removeItem(at: reportURL) }
 
         let report = try String(contentsOf: reportURL, encoding: .utf8)

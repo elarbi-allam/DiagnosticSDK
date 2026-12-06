@@ -18,7 +18,12 @@ struct SessionReportSummary {
         let interactions = session.screens.flatMap(\.networkInteractions)
         sessionId = session.sessionId
         startedAtText = SessionReportDateFormatting.dateTimeText(of: session.startedAt)
-        applicationText = "App \(metadata.appVersion) · iOS \(metadata.osVersion) · \(deviceName)"
+        applicationText = [
+            metadata.bundleIdentifier ?? TraceMetadata.unavailableValue,
+            "App \(metadata.appVersion) (\(metadata.appBuild ?? TraceMetadata.unavailableValue))",
+            "iOS \(metadata.osVersion)",
+            deviceName
+        ].joined(separator: " · ")
         requestCount = interactions.count
         failedRequestCount = interactions.filter { SessionReportStatus(response: $0.response).isFailure }.count
         screens = session.screens.enumerated().map { index, screen in

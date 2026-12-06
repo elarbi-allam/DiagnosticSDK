@@ -5,7 +5,6 @@ enum ReplayRecordingAvailability: Equatable {
     case replayableNetworkFailure
     case noResponse
     case cancelledByApplication
-    case missingResponseHeaders
     case responseBodyOverCaptureLimit(bodySizeBytes: Int, captureLimitBytes: Int?)
     case responseBodyDroppedForMemoryBudget
     case responseBodyNotObservable
@@ -16,8 +15,9 @@ enum ReplayRecordingAvailability: Equatable {
             self = .noResponse
             return
         }
-        guard let headers = response.headers, !headers.isEmpty else {
-            self = Self.availability(ofResponseWithoutHeaders: response)
+        let headers = response.headers ?? [:]
+        if headers.isEmpty, let failureAvailability = Self.availability(ofFailedResponse: response) {
+            self = failureAvailability
             return
         }
         let contentType = NetworkContentType.contentTypeHeader(in: headers)
@@ -42,10 +42,10 @@ enum ReplayRecordingAvailability: Equatable {
         self == .replayable || self == .replayableNetworkFailure
     }
 
-    private static func availability(ofResponseWithoutHeaders response: ResponseDetails) -> ReplayRecordingAvailability {
+    private static func availability(ofFailedResponse response: ResponseDetails) -> ReplayRecordingAvailability? {
         if let networkError = response.networkError {
             return networkError.isCancellation ? .cancelledByApplication : .replayableNetworkFailure
         }
-        return response.errorDescription == nil ? .missingResponseHeaders : .noResponse
+        return response.errorDescription == nil ? nil : .noResponse
     }
 }

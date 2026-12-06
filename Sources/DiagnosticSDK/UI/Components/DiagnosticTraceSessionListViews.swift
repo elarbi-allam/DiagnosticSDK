@@ -51,6 +51,8 @@ struct TraceSessionMetadataDetailView: View {
             
             Section(verbatim: "Environment") {
                 metadataRow("App Version", metadata.appVersion)
+                metadataRow("Build", metadata.appBuild)
+                metadataRow("Bundle ID", metadata.bundleIdentifier)
                 metadataRow("OS Version", metadata.osVersion)
                 metadataRow("Device", metadata.deviceName)
                 metadataRow("Hardware identifier", metadata.deviceModel)

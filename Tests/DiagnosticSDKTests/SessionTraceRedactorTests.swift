@@ -3,7 +3,7 @@ import XCTest
 
 final class SessionTraceRedactorTests: XCTestCase {
 
-    private let redactor = SessionTraceRedactor(redaction: .standard)
+    private let redactor = SessionTraceRedactor(redaction: .standard, invalidatesTokenSignatures: false)
 
     func testSensitiveHeadersAreMaskedAndOthersKept() {
         let redacted = redactor.redacting(makeInteraction(requestHeaders: [
@@ -55,7 +55,7 @@ final class SessionTraceRedactorTests: XCTestCase {
             requestHeaders: ["Authorization": "Bearer eyJhbGci"]
         )
 
-        let redacted = SessionTraceRedactor(redaction: .disabled).redacting(interaction)
+        let redacted = SessionTraceRedactor.disabled.redacting(interaction)
 
         XCTAssertEqual(redacted.request.url, interaction.request.url)
         XCTAssertEqual(redacted.request.headers, interaction.request.headers)
@@ -83,11 +83,101 @@ final class SessionTraceRedactorTests: XCTestCase {
         screen.networkInteractions = [makeInteraction(requestHeaders: ["Authorization": "Bearer eyJhbGci"])]
         session.screens = [screen]
 
-        let reportURL = try SessionReportWriter.writeReport(of: session, format: .plainText, redaction: .standard)
+        let reportURL = try SessionReportWriter.writeReport(of: session, format: .plainText, redactor: redactor)
         defer { try? FileManager.default.removeItem(at: reportURL) }
         let report = try String(contentsOf: reportURL, encoding: .utf8)
 
         XCTAssertFalse(report.contains("eyJhbGci"))
+    }
+
+    func testSharingByDefaultMasksNothingAndOnlyInvalidatesTokenSignatures() throws {
+        let configuration = DiagnosticConfiguration()
+        let sharingRedactor = SessionTraceRedactor(
+            redaction: configuration.exportRedaction,
+            invalidatesTokenSignatures: configuration.invalidatesTokensWhenSharing
+        )
+        let token = Self.signedToken()
+
+        let shared = sharingRedactor.redacting(makeInteraction(
+            url: "https://api.example.com/feed?access_token=\(token)&page=2",
+            requestHeaders: ["Authorization": "Bearer \(token)", "Cookie": "session=\(token); theme=dark", "X-API-Key": "k-123"],
+            requestBody: #"{"password":"s3cret"}"#,
+            responseBody: #"{"access_token":"\#(token)","name":"Ada"}"#
+        ))
+
+        let invalidatedToken = Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature)
+        XCTAssertEqual(configuration.exportRedaction, .disabled)
+        XCTAssertTrue(configuration.invalidatesTokensWhenSharing)
+        XCTAssertEqual(shared.request.url, "https://api.example.com/feed?access_token=\(invalidatedToken)&page=2")
+        XCTAssertEqual(shared.request.headers?["Authorization"], "Bearer \(invalidatedToken)")
+        XCTAssertEqual(shared.request.headers?["Cookie"], "session=\(invalidatedToken); theme=dark")
+        XCTAssertEqual(shared.request.headers?["X-API-Key"], "k-123")
+        XCTAssertEqual(shared.request.bodyBase64, #"{"password":"s3cret"}"#)
+        XCTAssertEqual(try XCTUnwrap(shared.response?.bodyBase64), #"{"access_token":"\#(invalidatedToken)","name":"Ada"}"#)
+    }
+
+    func testPlainStartUsesAConfigurationThatInvalidatesTokensWithoutMasking() {
+        let plainStartConfiguration = DiagnosticConfiguration()
+
+        XCTAssertTrue(plainStartConfiguration.invalidatesTokensWhenSharing)
+        XCTAssertEqual(plainStartConfiguration.exportRedaction, .disabled)
+    }
+
+    func testTokensStayValidWhenInvalidationIsTurnedOff() {
+        let token = Self.signedToken()
+        let interaction = makeInteraction(requestHeaders: ["Authorization": "Bearer \(token)"])
+
+        let shared = SessionTraceRedactor(redaction: .disabled, invalidatesTokenSignatures: false).redacting(interaction)
+
+        XCTAssertEqual(shared.request.headers?["Authorization"], "Bearer \(token)")
+    }
+
+    func testCustomFilterReplacesTheStandardListAndOtherTokensAreStillInvalidated() {
+        let token = Self.signedToken()
+        let customRedaction = DiagnosticExportRedaction(headerNames: ["X-Session"])
+        let interaction = makeInteraction(requestHeaders: ["X-Session": "abc", "Authorization": "Bearer \(token)", "Cookie": "sid=1"])
+
+        let shared = SessionTraceRedactor(redaction: customRedaction, invalidatesTokenSignatures: true).redacting(interaction)
+
+        XCTAssertEqual(shared.request.headers?["X-Session"], SessionTraceRedactor.mask)
+        XCTAssertEqual(shared.request.headers?["Cookie"], "sid=1")
+        XCTAssertEqual(shared.request.headers?["Authorization"], "Bearer \(Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature))")
+    }
+
+    func testFilteredTokenIsMaskedRatherThanInvalidated() {
+        let interaction = makeInteraction(requestHeaders: ["Authorization": "Bearer \(Self.signedToken())"])
+
+        let shared = SessionTraceRedactor(redaction: .standard, invalidatesTokenSignatures: true).redacting(interaction)
+
+        XCTAssertEqual(shared.request.headers?["Authorization"], SessionTraceRedactor.mask)
+    }
+
+    func testOnlySignedTokensAreInvalidated() {
+        let encryptedToken = "\(Self.base64URL(#"{"alg":"RSA-OAEP","enc":"A256GCM"}"#)).a1b2.c3d4.e5f6.g7h8"
+        let unsignedToken = "\(Self.base64URL(#"{"alg":"none"}"#)).\(Self.base64URL(#"{"sub":"42"}"#)).x1y2"
+        let notAToken = "eyJub3Rqc29u.version.1"
+        let text = "\(encryptedToken) \(unsignedToken) \(notAToken) 1.2.3"
+
+        XCTAssertEqual(SignedTokenInvalidator.invalidatingSignatures(in: text), text)
+    }
+
+    func testInvalidatingTokensTwiceGivesTheSameText() {
+        let text = "Bearer \(Self.signedToken())"
+        let invalidatedOnce = SignedTokenInvalidator.invalidatingSignatures(in: text)
+
+        XCTAssertNotEqual(invalidatedOnce, text)
+        XCTAssertEqual(SignedTokenInvalidator.invalidatingSignatures(in: invalidatedOnce), invalidatedOnce)
+    }
+
+    private static func signedToken(signature: String = "c2lnbmF0dXJlLWJ5dGVz_x-9") -> String {
+        "\(base64URL(#"{"alg":"HS256","typ":"JWT"}"#)).\(base64URL(#"{"sub":"42","name":"Ada"}"#)).\(signature)"
+    }
+
+    private static func base64URL(_ text: String) -> String {
+        Data(text.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 
     private func makeInteraction(

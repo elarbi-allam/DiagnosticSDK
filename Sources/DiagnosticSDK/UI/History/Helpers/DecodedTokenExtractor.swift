@@ -194,8 +194,8 @@ enum DecodedTokenExtractor {
         guard segments.count == 3 else { return nil }
 
         guard
-            let headerData = base64URLDecode(String(segments[0])),
-            let payloadData = base64URLDecode(String(segments[1]))
+            let headerData = Data(base64URLEncoded: String(segments[0])),
+            let payloadData = Data(base64URLEncoded: String(segments[1]))
         else {
             return nil
         }
@@ -225,18 +225,6 @@ enum DecodedTokenExtractor {
 
     private static func jsonObject(from data: Data) -> Any? {
         try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
-    }
-
-    private static func base64URLDecode(_ value: String) -> Data? {
-        var normalized = value
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-
-        let remainder = normalized.count % 4
-        if remainder > 0 {
-            normalized += String(repeating: "=", count: 4 - remainder)
-        }
-        return Data(base64Encoded: normalized)
     }
 }
 

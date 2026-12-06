@@ -114,7 +114,7 @@ final class TraceSessionListFilteringTests: XCTestCase {
         DiagnosticSessionSnapshot(
             sessionId: "session",
             startedAt: Date(timeIntervalSince1970: 0),
-            metadata: DiagnosticSessionSnapshot.Metadata(appVersion: "1", osVersion: "17", deviceModel: "x", deviceName: "x"),
+            metadata: DiagnosticSessionSnapshot.Metadata(appVersion: "1", appBuild: "1", bundleIdentifier: "x", osVersion: "17", deviceModel: "x", deviceName: "x"),
             screens: screens.map { name, interactions in
                 DiagnosticSessionSnapshot.Screen(id: name, name: name, enteredAt: Date(timeIntervalSince1970: 0), exitedAt: nil, interactions: interactions)
             }

@@ -17,7 +17,7 @@ final class RequestDetailTests: XCTestCase {
     }
 
     func testRequestReportIsReadableText() throws {
-        let reportURL = try SessionReportWriter.writeRequestReport(of: Self.interaction(status: 201), redaction: .disabled)
+        let reportURL = try SessionReportWriter.writeRequestReport(of: Self.interaction(status: 201), redactor: .disabled)
         defer { try? FileManager.default.removeItem(at: reportURL) }
 
         let report = try String(contentsOf: reportURL, encoding: .utf8)

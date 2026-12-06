@@ -117,7 +117,24 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 | `floatingButtonInitialPosition` | `CGPoint?` | `nil` | `nil` = last position used, else bottom-trailing |
 | `floatingButtonPersistsPosition` | `Bool` | `true` | Remember where the user dragged it |
 | `allowsFloatingButtonInReleaseBuilds` | `Bool` | `false` | Kept for source compatibility; the button now honours `triggers` in every configuration |
-| `exportRedaction` | `DiagnosticExportRedaction` | `.standard` | Values masked in shared session files and readable reports; `.disabled` keeps everything |
+| `exportRedaction` | `DiagnosticExportRedaction` | `.disabled` | Opt-in filter that masks values in everything you share: `.standard` or your own lists |
+| `invalidatesTokensWhenSharing` | `Bool` | `true` | Replace the signature of every JWT in shared files and reports, so it stays readable but the server refuses it |
+| `captureLimits` | `DiagnosticCaptureLimits` | `.standard` | 2 MiB per stored body, 48 MiB of bodies per session, 5,000 requests in Live |
+| `logsRequestsToConsole` | `Bool` | `false` | One line per request in the Xcode console |
+| `logsRequestPathsPublicly` | `Bool` | `false` | Show request paths in the Mac Console app instead of `<private>` |
+
+**About capture limits**
+
+- The defaults are plenty for normal API traffic. Raise them only for very large payloads or very long sessions:
+
+```swift
+networkInterceptor.start(configuration: DiagnosticConfiguration(
+    captureLimits: DiagnosticCaptureLimits(maximumStoredBodyByteCount: 8 * 1024 * 1024)
+))
+```
+
+- A body larger than `maximumStoredBodyByteCount` is not stored at all: the response says so, with its size and the limit, and it cannot be replayed.
+- Beyond `sessionBodyByteBudget`, Live drops the oldest bodies first and shows how many were dropped.
 
 **About the floating button**
 
@@ -132,9 +149,12 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 
 **About shared files**
 
-- **Export** and readable reports mask tokens, cookies and passwords with `***`: `Authorization`, `Cookie`, `Set-Cookie`, API key headers, and query or JSON/form fields such as `access_token`, `refresh_token`, `password` or `client_secret`. Names match whatever their case, with or without `_` and `-`.
-- Live, History and Safe export keep the real values, so inspection and replay work as before.
-- Set your own lists with `DiagnosticExportRedaction(headerNames:queryParameterNames:bodyFieldNames:)`, or turn masking off with `.disabled`.
+- By default nothing is masked. Every share (session file, Safe export, readable report, single request) replaces the signature of each signed token (JWT) with `InvalidatedByDiagnosticSDK`: its header and claims stay readable, and the server that issued it refuses it.
+- Tokens without a signature (opaque tokens, session cookies, API keys) are shared as they are; add them to a filter to mask them.
+- Keep tokens valid in shares with `invalidatesTokensWhenSharing: false`.
+- The filter is opt-in. `exportRedaction: .standard` masks tokens, cookies and passwords with `***`: `Authorization`, `Cookie`, `Set-Cookie`, API key headers, and query or JSON/form fields such as `access_token`, `refresh_token`, `password` or `client_secret`. Names match whatever their case, with or without `_` and `-`.
+- `DiagnosticExportRedaction(headerNames:queryParameterNames:bodyFieldNames:)` masks only your own lists; the standard list is then ignored. A token that is not in your lists is still invalidated.
+- Live and History keep the real values on the phone, so inspection and replay work as before.
 - Safe export encrypts with AES-256-GCM and a PBKDF2-SHA256 key (600,000 iterations). Any non-empty password works, and files from earlier versions still open.
 
 ---
@@ -147,13 +167,19 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 | **History** | Saved sessions — import, export, start replay |
 | **Replay** | Enable/disable replayed requests while testing |
 
+- **Request detail → Timing** shows the network time measured by iOS, split into DNS, connection, TLS, request, server wait and download, next to the time felt by your app. It says what dominates for that request; **?** explains every value.
+- **Session details** list the app version, build, bundle identifier, iOS version and device. A value the app does not provide is shown as `-`, never guessed.
+
 **Replay:** pick a session in History → Replay → use your app. Matching calls are served from the saved session.
+
+- In the Replay tab, swipe a recording and tap **Edit** to change its status, headers or JSON, form or XML body, or to simulate a network error (timeout, offline, lost connection, unknown host, TLS failure). Edits apply to the current replay only and are never written to the session file.
+- When the app relaunches with replay on, its first requests wait while you choose **Start with replay** or **Start without replay**. Replay stays on for 24 hours after its last use.
 
 ---
 
 ## Tips
 
-- If replay does not match, try **Ignore query** mode in History.
+- If a request is not replayed, open it in Live: **Match check** shows which field differs, and you can ignore that field for one endpoint or everywhere.
 
 ---
 

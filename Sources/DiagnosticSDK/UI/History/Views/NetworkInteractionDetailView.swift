@@ -210,19 +210,18 @@ struct NetworkInteractionDetailView: View {
         .padding(.vertical, 4)
     }
     
+    @ViewBuilder
     private func timingSection(content: NetworkInteractionDetailContent?) -> some View {
-        Section {
-            if let content {
-                if content.timingRows.isEmpty {
+        if let timingBreakdown = content?.timingBreakdown {
+            NetworkTimingBreakdownView(breakdown: timingBreakdown)
+        } else {
+            Section {
+                if content == nil {
+                    contentFormattingRow
+                } else {
                     Text(verbatim: "No timing captured.")
                         .foregroundColor(.secondary)
-                } else {
-                    ForEach(content.timingRows) { row in
-                        detailRow(title: row.title, value: row.value, titleStyle: .overview, valueStyle: .overview)
-                    }
                 }
-            } else {
-                contentFormattingRow
             }
         }
     }

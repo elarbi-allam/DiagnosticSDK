@@ -349,7 +349,7 @@ extension DiagnosticSessionStore {
                 try? SessionReportWriter.writeReport(
                     of: store.currentSession,
                     format: format,
-                    redaction: DiagnosticConfiguration.current.exportRedaction
+                    redactor: .sharing
                 )
             }
             DispatchQueue.main.async {
@@ -369,7 +369,7 @@ extension DiagnosticSessionStore {
 
     private func writeEncryptedCurrentSessionToTemporaryDirectory(password: String) -> URL? {
         do {
-            let jsonData = try SessionTraceJSONCodec.encode(currentSession)
+            let jsonData = try SessionTraceJSONCodec.encode(SessionTraceRedactor.sharing.redacting(currentSession))
             let wrapped = try TraceEncryptionService.encryptTraceJSON(jsonData, password: password)
             let wrapperData = try JSONEncoder().encode(wrapped)
             let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeExportFileName(for: currentSession))
@@ -388,7 +388,7 @@ extension DiagnosticSessionStore {
             return try RedactedTraceFileWriter.shareableFile(
                 for: currentSession,
                 savedAt: savedURL,
-                redaction: DiagnosticConfiguration.current.exportRedaction
+                redactor: .sharing
             )
         } catch {
             print("❌ [DiagnosticSDK] Shareable export failed: \(error.localizedDescription)")
@@ -446,6 +446,8 @@ extension DiagnosticSessionStore {
 public struct DiagnosticSessionSnapshot: Sendable, Equatable {
     public struct Metadata: Sendable, Equatable {
         public let appVersion: String
+        public let appBuild: String
+        public let bundleIdentifier: String
         public let osVersion: String
         public let deviceModel: String
         public let deviceName: String

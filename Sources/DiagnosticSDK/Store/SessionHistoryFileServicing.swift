@@ -28,21 +28,21 @@ struct LiveSessionHistoryFileService: SessionHistoryFileServicing {
     }
 
     func createSafeExportTemporaryFile(from traceFileURL: URL, password: String) throws -> URL {
-        try SessionHistoryFileService.createSafeExportTemporaryFile(from: traceFileURL, password: password)
+        try SessionHistoryFileService.createSafeExportTemporaryFile(from: traceFileURL, password: password, redactor: .sharing)
     }
 
     func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL {
         try SessionHistoryFileService.createReadableReportTemporaryFile(
             from: traceFileURL,
             format: format,
-            redaction: DiagnosticConfiguration.current.exportRedaction
+            redactor: .sharing
         )
     }
 
     func createShareableTraceFile(from traceFileURL: URL) throws -> URL {
         try SessionHistoryFileService.createShareableTraceFile(
             from: traceFileURL,
-            redaction: DiagnosticConfiguration.current.exportRedaction
+            redactor: .sharing
         )
     }
 }

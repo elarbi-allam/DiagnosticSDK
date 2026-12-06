@@ -95,6 +95,8 @@ public struct DiagnosticConfiguration {
 
     public var exportRedaction: DiagnosticExportRedaction
 
+    public var invalidatesTokensWhenSharing: Bool
+
     public var captureLimits: DiagnosticCaptureLimits
 
     public var logsRequestsToConsole: Bool
@@ -111,7 +113,8 @@ public struct DiagnosticConfiguration {
         floatingButtonInitialPosition: CGPoint? = nil,
         floatingButtonPersistsPosition: Bool = true,
         allowsFloatingButtonInReleaseBuilds: Bool = false,
-        exportRedaction: DiagnosticExportRedaction = .standard,
+        exportRedaction: DiagnosticExportRedaction = .disabled,
+        invalidatesTokensWhenSharing: Bool = true,
         captureLimits: DiagnosticCaptureLimits = .standard,
         logsRequestsToConsole: Bool = false,
         logsRequestPathsPublicly: Bool = false
@@ -126,6 +129,7 @@ public struct DiagnosticConfiguration {
         self.floatingButtonPersistsPosition = floatingButtonPersistsPosition
         self.allowsFloatingButtonInReleaseBuilds = allowsFloatingButtonInReleaseBuilds
         self.exportRedaction = exportRedaction
+        self.invalidatesTokensWhenSharing = invalidatesTokensWhenSharing
         self.captureLimits = captureLimits
         self.logsRequestsToConsole = logsRequestsToConsole
         self.logsRequestPathsPublicly = logsRequestPathsPublicly
