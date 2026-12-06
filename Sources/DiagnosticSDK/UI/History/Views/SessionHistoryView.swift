@@ -140,6 +140,25 @@ struct SessionHistoryView: View {
             }
         )
         .alert(
+            Text(verbatim: "Import a large trace?"),
+            isPresented: Binding(
+                get: { viewModel.pendingLargeTraceImport != nil },
+                set: { if !$0 { viewModel.cancelLargeTraceImport() } }
+            ),
+            presenting: viewModel.pendingLargeTraceImport,
+            actions: { _ in
+                Button(verbatim: "Import Anyway") {
+                    viewModel.confirmLargeTraceImport()
+                }
+                Button(verbatim: "Cancel", role: .cancel) {
+                    viewModel.cancelLargeTraceImport()
+                }
+            },
+            message: { candidate in
+                Text(verbatim: candidate.sizeConfirmationMessage)
+            }
+        )
+        .alert(
             Text(verbatim: "Import failed"),
             isPresented: Binding(
                 get: { viewModel.importErrorMessage != nil },

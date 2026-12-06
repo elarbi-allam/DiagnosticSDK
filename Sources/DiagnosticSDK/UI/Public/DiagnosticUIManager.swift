@@ -1,6 +1,7 @@
 import UIKit
 import SwiftUI
 
+@MainActor
 public final class DiagnosticUIManager {
     
     public static let shared = DiagnosticUIManager()

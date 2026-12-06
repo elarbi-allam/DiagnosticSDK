@@ -28,6 +28,8 @@ enum ShakeDetector {
     private static func handleShake() {
         guard DiagnosticRuntimeState.isRunning.value,
               DiagnosticConfiguration.current.triggers.contains(.shake) else { return }
-        DiagnosticUIManager.shared.presentDashboard()
+        MainActor.assumeIsolated {
+            DiagnosticUIManager.shared.presentDashboard()
+        }
     }
 }

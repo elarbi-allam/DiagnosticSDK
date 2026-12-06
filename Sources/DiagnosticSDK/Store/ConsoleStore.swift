@@ -3,21 +3,33 @@ import os
 
 public final class ConsoleStore: NetworkStoreProtocol {
 
+    struct LogLine: Equatable {
+        let summary: String
+        let path: String
+        let details: String
+
+        var text: String {
+            "\(summary) \(path) · \(details)"
+        }
+    }
+
     private static let logger = Logger(subsystem: "com.diagnosticsdk", category: "Network")
 
     public init() {}
 
     public func save(event: NetworkEvent) {
-        guard DiagnosticConfiguration.current.logsRequestsToConsole else { return }
+        let configuration = DiagnosticConfiguration.current
+        guard configuration.logsRequestsToConsole else { return }
         let logLine = Self.logLine(of: event)
-        if event.response.map({ (200..<400).contains($0.statusCode) }) == true {
-            Self.logger.info("\(logLine, privacy: .public)")
+        let logType: OSLogType = event.response.map { (200..<400).contains($0.statusCode) } == true ? .info : .error
+        if configuration.logsRequestPathsPublicly {
+            Self.logger.log(level: logType, "\(logLine.summary, privacy: .public) \(logLine.path, privacy: .public) · \(logLine.details, privacy: .public)")
         } else {
-            Self.logger.error("\(logLine, privacy: .public)")
+            Self.logger.log(level: logType, "\(logLine.summary, privacy: .public) \(logLine.path, privacy: .private) · \(logLine.details, privacy: .public)")
         }
     }
 
-    static func logLine(of event: NetworkEvent) -> String {
+    static func logLine(of event: NetworkEvent) -> LogLine {
         let requestURL = URL(string: event.request.url)
         let path = requestURL.map { $0.path.isEmpty ? "/" : $0.path } ?? event.request.url
         var details = [requestURL?.host, event.durationMs.map(Self.formattedDuration)].compactMap { $0 }
@@ -30,7 +42,11 @@ public final class ConsoleStore: NetworkStoreProtocol {
             details.append("replayed")
         }
         let outcome = Self.outcome(of: event.response)
-        return "[DiagnosticSDK] \(outcome) \(event.request.method.uppercased()) \(path) · \(details.joined(separator: " · "))"
+        return LogLine(
+            summary: "[DiagnosticSDK] \(outcome) \(event.request.method.uppercased())",
+            path: path,
+            details: details.joined(separator: " · ")
+        )
     }
 
     private static func outcome(of response: ResponseModel?) -> String {

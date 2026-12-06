@@ -53,8 +53,8 @@ struct DiagnosticPasswordPrompt: UIViewControllerRepresentable {
             onCancel()
         }
         
-        let confirmAction = UIAlertAction(title: confirmTitle, style: .default) { [weak coordinator] _ in
-            let password = alert.textFields?.first?.text ?? ""
+        let confirmAction = UIAlertAction(title: confirmTitle, style: .default) { [weak coordinator, weak alert] _ in
+            let password = alert?.textFields?.first?.text ?? ""
             coordinator?.activeAlert = nil
             coordinator?.wasPresented = false
             isPresented = false

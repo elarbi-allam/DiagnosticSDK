@@ -95,6 +95,10 @@ private final class RecordingHistoryFileManager: SessionHistoryFileManaging, @un
         return SessionHistoryFileService.DeletionReport(deleted: true, deletedPath: fileURL.path, debugMessage: "")
     }
 
+    func inspectImportedTrace(at sourceURL: URL) throws -> TraceImportCandidate {
+        throw CocoaError(.featureUnsupported)
+    }
+
     func copyImportedTrace(from sourceURL: URL) throws -> URL {
         throw CocoaError(.featureUnsupported)
     }

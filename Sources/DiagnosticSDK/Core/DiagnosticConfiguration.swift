@@ -99,6 +99,8 @@ public struct DiagnosticConfiguration {
 
     public var logsRequestsToConsole: Bool
 
+    public var logsRequestPathsPublicly: Bool
+
     public init(
         triggers: DiagnosticTrigger = .all,
         floatingButtonColor: UIColor = DiagnosticConfiguration.defaultFloatingButtonColor,
@@ -111,7 +113,8 @@ public struct DiagnosticConfiguration {
         allowsFloatingButtonInReleaseBuilds: Bool = false,
         exportRedaction: DiagnosticExportRedaction = .standard,
         captureLimits: DiagnosticCaptureLimits = .standard,
-        logsRequestsToConsole: Bool = false
+        logsRequestsToConsole: Bool = false,
+        logsRequestPathsPublicly: Bool = false
     ) {
         self.triggers = triggers
         self.floatingButtonColor = floatingButtonColor
@@ -125,6 +128,7 @@ public struct DiagnosticConfiguration {
         self.exportRedaction = exportRedaction
         self.captureLimits = captureLimits
         self.logsRequestsToConsole = logsRequestsToConsole
+        self.logsRequestPathsPublicly = logsRequestPathsPublicly
     }
 }
 

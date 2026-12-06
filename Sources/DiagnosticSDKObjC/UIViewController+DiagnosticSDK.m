@@ -95,7 +95,7 @@ static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NS
 
 @implementation UIViewController (DiagnosticSDK)
 
-+ (void)diagnostic_swizzleLifecycle {
++ (void)diagnosticSDK_swizzleLifecycle {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         Class class = [self class];
@@ -104,7 +104,7 @@ static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NS
         // This ensures we register the screen context immediately upon creation,
         // capturing any API requests triggered during initial load.
         SEL originalLoad = @selector(viewDidLoad);
-        SEL swizzledLoad = @selector(diagnostic_viewDidLoad);
+        SEL swizzledLoad = @selector(diagnosticSDK_viewDidLoad);
         method_exchangeImplementations(class_getInstanceMethod(class, originalLoad),
                                        class_getInstanceMethod(class, swizzledLoad));
 
@@ -112,7 +112,7 @@ static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NS
         // This ensures we properly update the context when a user navigates backward
         // (since 'viewDidLoad' is not called again when popping a controller).
         SEL originalAppear = @selector(viewWillAppear:);
-        SEL swizzledAppear = @selector(diagnostic_viewWillAppear:);
+        SEL swizzledAppear = @selector(diagnosticSDK_viewWillAppear:);
         method_exchangeImplementations(class_getInstanceMethod(class, originalAppear),
                                        class_getInstanceMethod(class, swizzledAppear));
     });
@@ -120,26 +120,26 @@ static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NS
 
 #pragma mark - Swizzled Implementations
 
-- (void)diagnostic_viewDidLoad {
+- (void)diagnosticSDK_viewDidLoad {
     // Pre-register the screen in our SDK before the host app executes its logic.
-    [self updateDiagnosticContext];
+    [self diagnosticSDK_updateScreenContext];
     
     // Resume the normal host app execution
-    [self diagnostic_viewDidLoad];
+    [self diagnosticSDK_viewDidLoad];
 }
 
-- (void)diagnostic_viewWillAppear:(BOOL)animated {
+- (void)diagnosticSDK_viewWillAppear:(BOOL)animated {
     // Update the screen context to handle back-navigation
-    [self updateDiagnosticContext];
+    [self diagnosticSDK_updateScreenContext];
     
     // Resume the normal host app execution
-    [self diagnostic_viewWillAppear:animated];
+    [self diagnosticSDK_viewWillAppear:animated];
 }
 
 #pragma mark - Context Management
 
 /// I extract the screen name and forward it to our Swift singleton.
-- (void)updateDiagnosticContext {
+- (void)diagnosticSDK_updateScreenContext {
     NSString *screenName = NSStringFromClass([self class]);
     if (screenName.length == 0 || DSDK_ShouldIgnoreViewController(self, screenName)) { return; }
     // Dynamically invoke the Swift singleton

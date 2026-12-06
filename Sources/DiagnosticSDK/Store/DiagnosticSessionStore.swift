@@ -307,15 +307,13 @@ public extension Notification.Name {
 
 extension DiagnosticSessionStore {
 
-    /// Serializes the current session to JSON and saves it in the application's Document directory.
-    /// - Returns: The URL of the saved file, useful for sharing via UIActivityViewController.
     @discardableResult
-    public func exportSessionToDisk() -> URL? {
-        var exportedURL: URL?
-        isolationQueue.sync {
-            exportedURL = self.writeCurrentSessionToDocuments()
+    public func exportSessionToDisk() async -> URL? {
+        await DiagnosticExportProgressCoordinator.shared.showingProgress {
+            await withCheckedContinuation { continuation in
+                saveSessionToHistory { continuation.resume(returning: $0) }
+            }
         }
-        return exportedURL
     }
 
     func exportSessionForSharing(completion: @escaping (URL?) -> Void) {
@@ -336,14 +334,12 @@ extension DiagnosticSessionStore {
         }
     }
     
-    /// Creates an encrypted export in Temporary without writing a plain copy to Documents.
-    /// The temporary encrypted file is intended for sharing and should not appear in session history listings.
-    /// - Parameter password: User-provided password used to derive the encryption key.
-    /// - Returns: The URL of the encrypted temporary file, or `nil` if any step fails.
     @discardableResult
-    public func exportSessionSafelyToTemporary(password: String) -> URL? {
-        isolationQueue.sync {
-            writeEncryptedCurrentSessionToTemporaryDirectory(password: password)
+    public func exportSessionSafelyToTemporary(password: String) async -> URL? {
+        await DiagnosticExportProgressCoordinator.shared.showingProgress {
+            await withCheckedContinuation { continuation in
+                exportSessionSafely(password: password) { continuation.resume(returning: $0) }
+            }
         }
     }
 

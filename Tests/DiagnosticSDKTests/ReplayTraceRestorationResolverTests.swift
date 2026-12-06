@@ -118,6 +118,10 @@ private struct StubTraceFileService: SessionHistoryFileServicing {
         throw CocoaError(.featureUnsupported)
     }
 
+    func inspectImportedTrace(at sourceURL: URL) throws -> TraceImportCandidate {
+        throw CocoaError(.featureUnsupported)
+    }
+
     func copyImportedJSONToDocuments(from sourceURL: URL) throws -> URL {
         throw CocoaError(.featureUnsupported)
     }

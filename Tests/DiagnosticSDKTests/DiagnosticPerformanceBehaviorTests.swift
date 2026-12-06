@@ -55,7 +55,7 @@ final class DiagnosticPerformanceBehaviorTests: XCTestCase {
         event.replayedRecordingID = "recorded"
 
         XCTAssertEqual(
-            ConsoleStore.logLine(of: event),
+            ConsoleStore.logLine(of: event).text,
             "[DiagnosticSDK] ✓ 200 GET /profile · api.example.com · 128 ms · 4 bytes · replayed"
         )
     }
@@ -68,7 +68,7 @@ final class DiagnosticPerformanceBehaviorTests: XCTestCase {
             durationMs: 1_500
         )
 
-        XCTAssertEqual(ConsoleStore.logLine(of: event), "[DiagnosticSDK] ✗ FAILED GET /feed · api.example.com · 1.5 s · The request timed out.")
+        XCTAssertEqual(ConsoleStore.logLine(of: event).text, "[DiagnosticSDK] ✗ FAILED GET /feed · api.example.com · 1.5 s · The request timed out.")
     }
 
     private func makeEvent(captureId: String, durationMs: Int? = nil) -> NetworkEvent {

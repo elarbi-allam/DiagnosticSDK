@@ -3,6 +3,7 @@ import Foundation
 protocol SessionHistoryFileManaging {
     func listTraceFiles() throws -> [DiagnosticTraceFileInfo]
     func deleteTraceFile(at fileURL: URL) throws -> SessionHistoryFileService.DeletionReport
+    func inspectImportedTrace(at sourceURL: URL) throws -> TraceImportCandidate
     func copyImportedTrace(from sourceURL: URL) throws -> URL
     func createSafeExportTemporaryFile(from traceFileURL: URL, password: String) throws -> URL
     func createReadableReportTemporaryFile(from traceFileURL: URL, format: SessionReportFormat) throws -> URL
@@ -22,6 +23,10 @@ struct SessionHistoryFileManager: SessionHistoryFileManaging {
 
     func deleteTraceFile(at fileURL: URL) throws -> SessionHistoryFileService.DeletionReport {
         try fileService.deleteFile(at: fileURL)
+    }
+
+    func inspectImportedTrace(at sourceURL: URL) throws -> TraceImportCandidate {
+        try fileService.inspectImportedTrace(at: sourceURL)
     }
 
     func copyImportedTrace(from sourceURL: URL) throws -> URL {
