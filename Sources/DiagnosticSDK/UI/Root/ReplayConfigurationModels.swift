@@ -77,32 +77,13 @@ enum ReplayRecordFilter: CaseIterable {
     case waiting
     case unavailable
 
-    var symbolName: String {
+    var title: String {
         switch self {
-        case .all: return "square.stack"
-        case .served: return ReplayLiveRequestSource.replayed.symbolName
-        case .missed: return ReplayLiveRequestSource.missed.symbolName
-        case .waiting: return ReplayRecordState.waiting.symbolName
-        case .unavailable: return ReplayLiveRequestSource.unavailableRecording.symbolName
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .all: return .accentColor
-        case .served: return ReplayLiveRequestSource.replayed.tint
-        case .missed: return ReplayLiveRequestSource.missed.tint
-        case .waiting, .unavailable: return .gray
-        }
-    }
-
-    var accessibilityName: String {
-        switch self {
-        case .all: return "All recordings"
+        case .all: return "All"
         case .served: return "Served"
         case .missed: return "Not matched"
         case .waiting: return "Not requested yet"
-        case .unavailable: return "Cannot be replayed"
+        case .unavailable: return "Can't be replayed"
         }
     }
 
@@ -122,7 +103,6 @@ struct ReplayRecordItem: Identifiable, Equatable {
     let id: String
     let displayName: String
     let endpoint: ReplayEndpoint
-    let displayPath: String
     let groupIndex: Int
     let isEquivalentToPreviousRecord: Bool
     let state: ReplayRecordState
@@ -138,6 +118,12 @@ struct ReplayRecordItem: Identifiable, Equatable {
             && leftItem.isEnabled == rightItem.isEnabled
             && leftItem.isResponseModified == rightItem.isResponseModified
     }
+}
+
+struct ReplayRecordGroup: Identifiable, Equatable {
+    let id: Int
+    let endpoint: ReplayEndpoint
+    let records: [ReplayRecordItem]
 }
 
 struct ReplaySectionRule: Identifiable, Equatable {

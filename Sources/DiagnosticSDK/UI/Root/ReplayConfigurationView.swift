@@ -21,7 +21,8 @@ struct ReplayConfigurationView: View {
                     }
                     matchingRulesSection
                     servingOrderSection
-                    recordsSection
+                    recordsFilterSection
+                    recordGroupSections
                 }
                 .listStyle(InsetGroupedListStyle())
             } else if let restorationFailureExplanation = viewModel.restorationFailureExplanation {
@@ -151,17 +152,31 @@ struct ReplayConfigurationView: View {
         }
     }
 
-    private var recordsSection: some View {
+    private var recordsFilterSection: some View {
         Section {
             if viewModel.visibleRecords.isEmpty {
-                Image(systemName: viewModel.recordFilter.symbolName)
-                    .font(.title2)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .accessibilityLabel(verbatim: "No recordings in this filter")
-            } else {
-                ForEach(viewModel.visibleRecords) { record in
+                Text(verbatim: "No recordings in this filter")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } header: {
+            HStack {
+                Text(verbatim: "Recordings")
+                Spacer()
+                ReplayRecordFilterMenu(
+                    selectedFilter: $viewModel.recordFilter,
+                    recordCount: viewModel.recordCount(for:)
+                )
+            }
+            .textCase(nil)
+        }
+    }
+
+    private var recordGroupSections: some View {
+        ForEach(viewModel.visibleRecordGroups) { recordGroup in
+            Section {
+                ForEach(recordGroup.records) { record in
                     let comparableReference = viewModel.comparableReference(of: record)
                     ReplayRecordRow(
                         record: record,
@@ -169,29 +184,14 @@ struct ReplayConfigurationView: View {
                         onToggle: { isEnabled in
                             viewModel.setInteractionEnabled(record.id, isEnabled: isEnabled)
                         },
-                        onEditResponse: { mode in viewModel.editResponse(of: record, in: mode) },
+                        onEditResponse: { viewModel.editResponse(of: record) },
                         onRestoreOriginalResponse: { viewModel.restoreOriginalResponse(of: record) }
                     )
                     .comparableInteraction(comparableReference, opensComparisonOnTap: false)
                 }
+            } header: {
+                ReplayRecordGroupHeader(endpoint: recordGroup.endpoint, recordCount: recordGroup.records.count)
             }
-        } header: {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(ReplayRecordFilter.allCases, id: \.self) { filter in
-                        ReplayCounterChip(
-                            symbolName: filter.symbolName,
-                            count: viewModel.recordCount(for: filter),
-                            tint: filter.tint,
-                            isSelected: viewModel.recordFilter == filter,
-                            action: { viewModel.recordFilter = filter }
-                        )
-                        .accessibilityLabel(verbatim: "\(filter.accessibilityName), \(viewModel.recordCount(for: filter))")
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            .textCase(nil)
         }
     }
 }

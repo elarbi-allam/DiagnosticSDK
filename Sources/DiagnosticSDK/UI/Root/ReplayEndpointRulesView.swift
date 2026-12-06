@@ -21,7 +21,7 @@ struct ReplayEndpointRulesView: View {
                     ReplayFieldRuleLegend()
                 }
 
-                if let recordedPath = viewModel.recordedPath {
+                if viewModel.selectedTab == .path, let recordedPath = viewModel.recordedPath {
                     ReplayComparedPathSection(
                         recordedPath: recordedPath,
                         method: viewModel.endpoint.method,
@@ -36,7 +36,7 @@ struct ReplayEndpointRulesView: View {
                     )
                 }
 
-                ForEach(viewModel.sectionRules) { sectionRule in
+                if let sectionRule = viewModel.selectedSectionRule {
                     ReplayEndpointSectionRulesSection(
                         sectionRule: sectionRule,
                         manuallyIgnorableFieldPattern: { typedText in
@@ -55,7 +55,11 @@ struct ReplayEndpointRulesView: View {
                             }
                         }
                     )
+                    .id(sectionRule.section)
                 }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                tabPicker
             }
             .listStyle(InsetGroupedListStyle())
             .navigationBarTitle(verbatim: "Endpoint rules", displayMode: .inline)
@@ -78,6 +82,18 @@ struct ReplayEndpointRulesView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .interactionComparisonHost()
         .replayResizableSheetDetents(opensExpanded: true)
+    }
+
+    private var tabPicker: some View {
+        Picker(verbatim: "Section", selection: $viewModel.selectedTab) {
+            ForEach(viewModel.availableTabs, id: \.self) { tab in
+                Text(verbatim: tab.title).tag(tab)
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 }
 

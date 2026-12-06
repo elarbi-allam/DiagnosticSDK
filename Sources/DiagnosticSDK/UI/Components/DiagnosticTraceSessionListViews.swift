@@ -204,6 +204,17 @@ extension TraceDurationSeverity {
     }
 }
 
+enum HTTPStatusCodeStyle {
+    static func tint(of status: Int) -> Color {
+        switch status {
+        case 200..<300: return .green
+        case 300..<400: return .blue
+        case 400..<500: return .orange
+        default: return .red
+        }
+    }
+}
+
 struct TraceStatusPill: View {
     let status: Int?
     
@@ -223,13 +234,7 @@ struct TraceStatusPill: View {
     }
     
     private var statusColor: Color {
-        guard let status else { return .gray }
-        switch status {
-        case 200..<300: return .green
-        case 300..<400: return .blue
-        case 400..<500: return .orange
-        default: return .red
-        }
+        status.map(HTTPStatusCodeStyle.tint(of:)) ?? .gray
     }
     
     private var accessibilityLabelText: String {

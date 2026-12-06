@@ -39,9 +39,7 @@ public final class ReplayManager: ObservableObject {
     private let persistenceStore: ReplayPersistenceStore
     private let serveJournal: ReplayServeJournal
     private let networkingStateSubject = CurrentValueSubject<ReplayNetworkingState, Never>(.inactive)
-    private let traceFileWritingQueue = DispatchQueue(label: "com.diagnosticsdk.replay.traceFileWriting", qos: .utility)
     private var replayedTrace: SessionTrace?
-    private var activeTraceFilePassword: String?
 
     private init(
         persistenceStore: ReplayPersistenceStore = ReplayPersistenceStore(),
@@ -54,19 +52,14 @@ public final class ReplayManager: ObservableObject {
     }
 
     public func activate(with trace: SessionTrace, traceFileId: String? = nil) throws {
-        try activate(with: trace, traceFileId: traceFileId, traceFilePassword: nil)
-    }
-
-    func activate(with trace: SessionTrace, traceFileId: String?, traceFilePassword: String?) throws {
         guard !trace.screens.isEmpty else { throw ReplayError.emptyTrace }
 
         serveJournal.reset()
         let traceFileName = Self.traceFileName(ofTraceFileID: traceFileId)
         activeReplayTraceFileId = traceFileId
-        activeTraceFilePassword = traceFilePassword
         matchingRules = persistenceStore.matchingRules(forTraceFileName: traceFileName)
         disabledInteractionIDs = traceFileName.map(persistenceStore.disabledInteractionIDs(forTraceFileName:)) ?? []
-        replaceActiveTrace(with: trace)
+        replaceActiveTrace(with: trace.removingResponseOverrides())
         isReplayActive = true
         restorationFailure = nil
         persistenceStore.activeTraceFileName = traceFileName
@@ -88,7 +81,6 @@ public final class ReplayManager: ObservableObject {
         activeTrace = nil
         replayedTrace = nil
         activeReplayTraceFileId = nil
-        activeTraceFilePassword = nil
         disabledInteractionIDs = []
         isReplayActive = false
         matchingRules = persistenceStore.matchingRules(forTraceFileName: nil)
@@ -146,27 +138,17 @@ public final class ReplayManager: ObservableObject {
 
     public func setResponseOverride(_ responseOverride: ReplayResponseOverride?, forInteractionID interactionID: String) {
         guard let activeTrace else { return }
-        updateActiveTraceFile(with: activeTrace.settingResponseOverride(responseOverride, forInteractionID: interactionID))
+        updateActiveTrace(with: activeTrace.settingResponseOverride(responseOverride, forInteractionID: interactionID))
     }
 
     public func removeAllResponseOverrides() {
         guard let activeTrace, activeTrace.hasResponseOverrides else { return }
-        updateActiveTraceFile(with: activeTrace.removingResponseOverrides())
+        updateActiveTrace(with: activeTrace.removingResponseOverrides())
     }
 
-    private func updateActiveTraceFile(with updatedTrace: SessionTrace) {
+    private func updateActiveTrace(with updatedTrace: SessionTrace) {
         replaceActiveTrace(with: updatedTrace)
         publishNetworkingState()
-        guard let activeReplayTraceFileId else { return }
-        let traceFileURL = URL(fileURLWithPath: activeReplayTraceFileId)
-        let traceFilePassword = activeTraceFilePassword
-        traceFileWritingQueue.async {
-            do {
-                try SessionTraceFileWriter.overwriteTraceFile(at: traceFileURL, with: updatedTrace, password: traceFilePassword)
-            } catch {
-                print("❌ [DiagnosticSDK] Failed to save response changes to \(traceFileURL.lastPathComponent): \(error.localizedDescription)")
-            }
-        }
     }
 
     private func replaceActiveTrace(with trace: SessionTrace) {

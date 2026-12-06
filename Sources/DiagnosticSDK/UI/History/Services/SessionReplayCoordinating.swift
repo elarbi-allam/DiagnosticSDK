@@ -28,7 +28,7 @@ struct SessionReplayCoordinator: SessionReplayCoordinating {
 
         try Task.checkCancellation()
 
-        try replayManager.activate(with: trace, traceFileId: traceFileID, traceFilePassword: password)
+        try replayManager.activate(with: trace, traceFileId: traceFileID)
     }
 
     func stopReplay() {

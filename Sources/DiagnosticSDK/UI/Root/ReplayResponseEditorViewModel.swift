@@ -4,7 +4,6 @@ import SwiftUI
 
 struct ReplayResponseEditorTarget: Identifiable {
     let interactionID: String
-    let initialMode: ReplayResponseEditorMode
 
     var id: String { interactionID }
 }
@@ -73,44 +72,9 @@ enum ReplaySimulatedNetworkFailure: CaseIterable, Identifiable {
     }
 }
 
-struct ReplayEditableHeader: Identifiable, Equatable {
-    let id = UUID()
-    var name: String
-    var value: String
-}
-
-enum ReplayEditableBody: Equatable {
-    case none
-    case json(DiagnosticJSONValue)
-    case text(String)
-    case binary
-
-    init(storedValue: String?, encoding: CapturedBodyEncoding?) {
-        guard let storedValue else {
-            self = .none
-            return
-        }
-        let bodyData = encoding == .base64 ? Data(base64Encoded: storedValue) : Data(storedValue.utf8)
-        guard let bodyData else {
-            self = .binary
-            return
-        }
-        if let jsonValue = DiagnosticJSONParser.parse(bodyData) {
-            self = .json(jsonValue)
-        } else if let text = String(data: bodyData, encoding: .utf8) {
-            self = .text(text)
-        } else {
-            self = .binary
-        }
-    }
-
-    var storedText: String? {
-        switch self {
-        case .none, .binary: return nil
-        case .json(let jsonValue): return DiagnosticJSONPrinter.compactText(of: jsonValue)
-        case .text(let text): return text
-        }
-    }
+enum ReplayEditableTreeScope: Hashable {
+    case headers
+    case body
 }
 
 private struct ReplayEditableResponse: Equatable {
@@ -121,7 +85,7 @@ private struct ReplayEditableResponse: Equatable {
     static let emptyJSONResponse = ReplayEditableResponse(
         statusCode: 200,
         headers: ["Content-Type": "application/json"],
-        body: .json(.object([]))
+        body: .structured(.json, .object([]))
     )
 
     init(statusCode: Int, headers: [String: String], body: ReplayEditableBody) {
@@ -135,7 +99,11 @@ private struct ReplayEditableResponse: Equatable {
         self.init(
             statusCode: recordedResponse.status,
             headers: headers,
-            body: ReplayEditableBody(storedValue: recordedResponse.bodyBase64, encoding: recordedResponse.bodyEncoding)
+            body: ReplayEditableBody(
+                storedValue: recordedResponse.bodyBase64,
+                encoding: recordedResponse.bodyEncoding,
+                contentType: NetworkContentType.contentTypeHeader(in: headers)
+            )
         )
     }
 
@@ -143,8 +111,18 @@ private struct ReplayEditableResponse: Equatable {
         self.init(
             statusCode: responseOverride.status,
             headers: responseOverride.headers,
-            body: ReplayEditableBody(storedValue: responseOverride.body, encoding: .text)
+            body: ReplayEditableBody(
+                storedValue: responseOverride.body,
+                encoding: .text,
+                contentType: NetworkContentType.contentTypeHeader(in: responseOverride.headers)
+            )
         )
+    }
+
+    var headersTreeValue: DiagnosticJSONValue {
+        .object(headers
+            .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
+            .map { DiagnosticJSONMember(key: $0.key, value: .string($0.value)) })
     }
 }
 
@@ -157,53 +135,45 @@ final class ReplayResponseEditorViewModel: ObservableObject {
     let wasModifiedBeforeEditing: Bool
     @Published var mode: ReplayResponseEditorMode
     @Published var statusCode: Int
-    @Published var headers: [ReplayEditableHeader]
-    @Published private(set) var body: ReplayEditableBody
-    @Published private(set) var expandedJSONPaths: Set<DiagnosticJSONPath>
-    @Published var simulatedNetworkFailure: ReplaySimulatedNetworkFailure
+    @Published private(set) var headersTree: ReplayEditableTree
+    @Published private(set) var bodyContent: ReplayEditableBodyContent
+    @Published private(set) var bodyTree: ReplayEditableTree
+    @Published var simulatedNetworkFailure: ReplaySimulatedNetworkFailure?
 
     private let interactionID: String
     private let originalResponse: ReplayEditableResponse?
+    private let originalNetworkFailure: ReplaySimulatedNetworkFailure?
     private let replayManager: ReplayManager
 
     init(target: ReplayResponseEditorTarget, replayManager: ReplayManager = .shared) {
         let originalInteraction = replayManager.originalInteraction(withID: target.interactionID)
         let responseOverride = replayManager.responseOverride(forInteractionID: target.interactionID)
         let originalResponse = ReplayEditableResponse(recordedResponse: originalInteraction?.response)
+        let originalNetworkFailure = originalInteraction?.response?.networkError.flatMap(ReplaySimulatedNetworkFailure.init(capturedNetworkError:))
         let editedResponse = responseOverride.flatMap { $0.networkError == nil ? ReplayEditableResponse(responseOverride: $0) : nil }
             ?? originalResponse
             ?? .emptyJSONResponse
-        let editedNetworkFailure = responseOverride?.networkError.flatMap(ReplaySimulatedNetworkFailure.init(capturedNetworkError:))
+        let editedNetworkFailure = responseOverride.map { $0.networkError.flatMap(ReplaySimulatedNetworkFailure.init(capturedNetworkError:)) }
+            ?? originalNetworkFailure
 
         self.interactionID = target.interactionID
         self.replayManager = replayManager
         self.originalResponse = originalResponse
+        self.originalNetworkFailure = originalNetworkFailure
         self.wasModifiedBeforeEditing = responseOverride != nil
         self.endpointTitle = originalInteraction
             .flatMap { ReplayEndpoint(recordedRequest: $0.request) }
             .map { "\($0.method) \($0.path)" } ?? ""
-        self.mode = editedNetworkFailure == nil ? target.initialMode : .networkFailure
+        self.mode = editedNetworkFailure == nil ? .response : .networkFailure
         self.statusCode = editedResponse.statusCode
-        self.headers = editedResponse.headers
-            .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
-            .map { ReplayEditableHeader(name: $0.key, value: $0.value) }
-        self.body = editedResponse.body
-        self.simulatedNetworkFailure = editedNetworkFailure ?? .timedOut
-        if case .json(let jsonValue) = editedResponse.body {
-            self.expandedJSONPaths = DiagnosticJSONTree.initiallyExpandedPaths(of: jsonValue)
-        } else {
-            self.expandedJSONPaths = []
-        }
-    }
-
-    var jsonRows: [DiagnosticJSONTreeRow] {
-        guard case .json(let jsonValue) = body else { return [] }
-        return DiagnosticJSONTree.rows(of: jsonValue, expandedPaths: expandedJSONPaths)
-    }
-
-    func isModified(_ row: DiagnosticJSONTreeRow) -> Bool {
-        guard case .json(let originalJSONValue) = originalResponse?.body else { return true }
-        return originalJSONValue.value(at: row.path) != row.value
+        self.headersTree = ReplayEditableTree(
+            value: editedResponse.headersTreeValue,
+            originalValue: originalResponse?.headersTreeValue,
+            allowsTypeChanges: false,
+            startsCollapsed: true
+        )
+        (self.bodyContent, self.bodyTree) = Self.editingState(of: editedResponse.body, originalBody: originalResponse?.body)
+        self.simulatedNetworkFailure = editedNetworkFailure
     }
 
     static func statusTitle(of statusCode: Int) -> String {
@@ -214,47 +184,38 @@ final class ReplayResponseEditorViewModel: ObservableObject {
         statusCode != originalResponse?.statusCode
     }
 
-    func toggleExpansion(of path: DiagnosticJSONPath) {
-        if expandedJSONPaths.contains(path) {
-            expandedJSONPaths.remove(path)
-        } else {
-            expandedJSONPaths.insert(path)
+    func tree(in scope: ReplayEditableTreeScope) -> ReplayEditableTree {
+        switch scope {
+        case .headers: return headersTree
+        case .body: return bodyTree
         }
     }
 
-    func setJSONValue(_ newValue: DiagnosticJSONValue, at path: DiagnosticJSONPath) {
-        guard case .json(let jsonValue) = body, jsonValue.value(at: path) != newValue else { return }
-        body = .json(jsonValue.replacingValue(at: path, with: newValue))
-    }
-
-    func removeJSONValue(at path: DiagnosticJSONPath) {
-        guard case .json(let jsonValue) = body else { return }
-        body = .json(jsonValue.removingValue(at: path))
-    }
-
-    func setBodyText(_ text: String) {
-        body = .text(text)
-    }
-
-    func replaceBodyWithInvalidJSON() {
-        body = .text(Self.invalidJSONBody)
+    func rowActions(in scope: ReplayEditableTreeScope) -> ReplayJSONRowActions {
+        ReplayJSONRowActions(
+            onTap: { row in self.updateTree(in: scope) { $0.handleTap(on: row) } },
+            onBeginEditingValue: { path in self.updateTree(in: scope) { $0.beginEditingValue(at: path) } },
+            onBeginRenamingKey: { path in self.updateTree(in: scope) { $0.beginRenamingKey(at: path) } },
+            onCancelEditing: { self.updateTree(in: scope) { $0.endEditing() } },
+            onCommitValueText: { text, path in self.updateTree(in: scope) { $0.commitEditedValueText(text, at: path) } },
+            onCommitKey: { key, path in self.updateTree(in: scope) { $0.commitRenamedKey(key, at: path) } },
+            onReplaceValue: { value, path in self.updateTree(in: scope) { $0.replaceValue(at: path, with: value) } },
+            onAddMember: { path in self.updateTree(in: scope) { $0.addMember(toObjectAt: path) } },
+            onAppendElement: { path in self.updateTree(in: scope) { $0.appendElement(toArrayAt: path) } },
+            onRemove: { path in self.updateTree(in: scope) { $0.removeValue(at: path) } }
+        )
     }
 
     func replaceBodyWithEmptyJSONObject() {
-        body = .json(.object([]))
-        expandedJSONPaths = [.root]
+        (bodyContent, bodyTree) = Self.editingState(of: .structured(.json, .object([])), originalBody: originalResponse?.body)
+    }
+
+    func replaceBodyWithInvalidJSON() {
+        bodyContent = .text(Self.invalidJSONBody)
     }
 
     func removeBody() {
-        body = .none
-    }
-
-    func addHeader() {
-        headers.append(ReplayEditableHeader(name: "", value: ""))
-    }
-
-    func removeHeaders(at offsets: IndexSet) {
-        headers.remove(atOffsets: offsets)
+        bodyContent = .none
     }
 
     func save() {
@@ -265,25 +226,71 @@ final class ReplayResponseEditorViewModel: ObservableObject {
         replayManager.setResponseOverride(nil, forInteractionID: interactionID)
     }
 
-    private var editedResponseOverride: ReplayResponseOverride? {
-        switch mode {
-        case .networkFailure:
-            return ReplayResponseOverride(
-                networkError: simulatedNetworkFailure.capturedNetworkError,
-                networkErrorDescription: simulatedNetworkFailure.systemErrorDescription
-            )
-        case .response:
-            let editedResponse = ReplayEditableResponse(statusCode: statusCode, headers: editedHeaders, body: body)
-            guard editedResponse != originalResponse else { return nil }
-            return ReplayResponseOverride(status: statusCode, headers: editedHeaders, body: body.storedText)
+    private func updateTree(in scope: ReplayEditableTreeScope, _ update: (inout ReplayEditableTree) -> Void) {
+        switch scope {
+        case .headers:
+            update(&headersTree)
+            if headersTree.editingTarget != nil { bodyTree.endEditing() }
+        case .body:
+            update(&bodyTree)
+            if bodyTree.editingTarget != nil { headersTree.endEditing() }
         }
     }
 
+    private static func editingState(
+        of body: ReplayEditableBody,
+        originalBody: ReplayEditableBody?
+    ) -> (ReplayEditableBodyContent, ReplayEditableTree) {
+        let emptyTree = ReplayEditableTree(value: .object([]), originalValue: nil, allowsTypeChanges: false)
+        switch body {
+        case .none:
+            return (.none, emptyTree)
+        case .binary:
+            return (.binary, emptyTree)
+        case .text(let text):
+            return (.text(text), emptyTree)
+        case .structured(let format, let value):
+            let originalValue: DiagnosticJSONValue?
+            if case .structured(format, let originalStructuredValue)? = originalBody {
+                originalValue = originalStructuredValue
+            } else {
+                originalValue = nil
+            }
+            let tree = ReplayEditableTree(value: value, originalValue: originalValue, allowsTypeChanges: format.allowsTypeChanges)
+            return (.structured(format), tree)
+        }
+    }
+
+    private var editedBody: ReplayEditableBody {
+        switch bodyContent {
+        case .none: return .none
+        case .binary: return .binary
+        case .text(let text): return .text(text)
+        case .structured(let format): return .structured(format, bodyTree.value)
+        }
+    }
+
+    private var editedResponseOverride: ReplayResponseOverride? {
+        guard mode == .networkFailure, let simulatedNetworkFailure else { return editedResponseContentOverride }
+        guard simulatedNetworkFailure != originalNetworkFailure else { return nil }
+        return ReplayResponseOverride(
+            networkError: simulatedNetworkFailure.capturedNetworkError,
+            networkErrorDescription: simulatedNetworkFailure.systemErrorDescription
+        )
+    }
+
+    private var editedResponseContentOverride: ReplayResponseOverride? {
+        let editedResponse = ReplayEditableResponse(statusCode: statusCode, headers: editedHeaders, body: editedBody)
+        guard editedResponse != originalResponse else { return nil }
+        return ReplayResponseOverride(status: statusCode, headers: editedHeaders, body: editedBody.storedText)
+    }
+
     private var editedHeaders: [String: String] {
-        headers.reduce(into: [:]) { editedHeaders, header in
-            let headerName = header.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard case .object(let members) = headersTree.value else { return [:] }
+        return members.reduce(into: [:]) { editedHeaders, member in
+            let headerName = member.key.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !headerName.isEmpty else { return }
-            editedHeaders[headerName] = header.value
+            editedHeaders[headerName] = member.value.editableText ?? DiagnosticJSONPrinter.compactText(of: member.value)
         }
     }
 }

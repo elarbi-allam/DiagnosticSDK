@@ -114,9 +114,9 @@ struct DiagnosticJSONTreeView: View {
         HStack(alignment: .top, spacing: 0) {
             DiagnosticJSONDepthGuides(depth: row.depth)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                disclosureIndicator(of: row)
+                DiagnosticJSONDisclosureIndicator(row: row)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(rowText(of: row, searchHighlightColor: searchHighlightColor))
+                    Text(DiagnosticJSONTreeRowText.attributedText(of: row, searchQuery: searchQuery, searchHighlightColor: searchHighlightColor))
                         .lineLimit(viewModel.isValueTruncated(in: row) ? Self.truncatedValueLineCount : nil)
                     if DiagnosticJSONTree.isLongValue(row.value) {
                         Text(verbatim: viewModel.isValueTruncated(in: row) ? "Show more" : "Show less")
@@ -140,53 +140,5 @@ struct DiagnosticJSONTreeView: View {
         }
         .accessibilityAddTraits(row.isExpandable ? .isButton : [])
         .accessibilityValue(verbatim: row.isExpandable ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
-    }
-
-    @ViewBuilder
-    private func disclosureIndicator(of row: DiagnosticJSONTreeRow) -> some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 10, weight: .bold))
-            .foregroundColor(.secondary)
-            .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
-            .opacity(row.isExpandable ? 1 : 0)
-            .frame(width: 12)
-    }
-
-    private func rowText(of row: DiagnosticJSONTreeRow, searchHighlightColor: Color?) -> AttributedString {
-        var rowText = AttributedString()
-        switch row.label {
-        case .root:
-            rowText += token(row.value.childCount == nil ? "" : "root ", kind: .punctuation)
-        case .key(let key):
-            rowText += token(DiagnosticJSONPrinter.quotedKeyToken(key).text, kind: .key, searchHighlightColor: searchHighlightColor)
-            rowText += token(": ", kind: .punctuation)
-        case .index(let index):
-            rowText += token("[\(index)] ", kind: .punctuation)
-        }
-        switch row.value {
-        case .object(let members):
-            rowText += token(members.isEmpty ? "{}" : "{\(members.count)}", kind: .punctuation)
-        case .array(let elements):
-            rowText += token(elements.isEmpty ? "[]" : "[\(elements.count)]", kind: .punctuation)
-        case .string, .number, .bool, .null:
-            if let scalarToken = DiagnosticJSONPrinter.scalarToken(of: row.value) {
-                rowText += token(scalarToken.text, kind: scalarToken.kind, searchHighlightColor: searchHighlightColor)
-            }
-        }
-        return rowText
-    }
-
-    private func token(_ text: String, kind: DiagnosticJSONTokenKind, searchHighlightColor: Color? = nil) -> AttributedString {
-        var styledToken = AttributedString(text)
-        styledToken.font = DiagnosticJSONTheme.font(for: kind)
-        styledToken.foregroundColor = DiagnosticJSONTheme.color(for: kind)
-        guard let searchHighlightColor, !searchQuery.isEmpty else { return styledToken }
-        var searchStartIndex = text.startIndex
-        while let matchRange = text.range(of: searchQuery, options: .caseInsensitive, range: searchStartIndex..<text.endIndex),
-              let highlightedRange = Range(matchRange, in: styledToken) {
-            styledToken[highlightedRange].backgroundColor = searchHighlightColor
-            searchStartIndex = matchRange.upperBound
-        }
-        return styledToken
     }
 }

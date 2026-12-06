@@ -17,7 +17,6 @@ enum ReplayLaunchStatus: Equatable {
 struct ReplayLaunchReadyTrace {
     let trace: SessionTrace
     let traceFileID: String
-    let password: String?
 }
 
 @MainActor
@@ -76,8 +75,8 @@ final class ReplayLaunchPromptViewModel: ObservableObject {
         status = .loading
     }
 
-    func showReady(trace: SessionTrace, traceFileID: String, password traceFilePassword: String?) {
-        readyTrace = ReplayLaunchReadyTrace(trace: trace, traceFileID: traceFileID, password: traceFilePassword)
+    func showReady(trace: SessionTrace, traceFileID: String) {
+        readyTrace = ReplayLaunchReadyTrace(trace: trace, traceFileID: traceFileID)
         password = ""
         status = .ready
     }

@@ -271,16 +271,6 @@ extension ReplayFieldRuleState {
     }
 }
 
-enum ReplayRecordGroupStyle {
-    private static let groupTints: [Color] = [.blue, .teal, .indigo, .pink, .orange, .mint]
-    private static let backgroundOpacity = 0.07
-
-    static func background(forGroupIndex groupIndex: Int) -> some View {
-        Color(.secondarySystemGroupedBackground)
-            .overlay(groupTints[groupIndex % groupTints.count].opacity(backgroundOpacity))
-    }
-}
-
 enum ReplayHTTPMethodStyle {
     static func accentColor(for method: String) -> Color {
         switch method.uppercased() {

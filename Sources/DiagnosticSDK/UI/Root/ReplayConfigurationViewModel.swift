@@ -51,6 +51,16 @@ final class ReplayConfigurationViewModel: ObservableObject {
         records.filter { recordFilter.includes($0.state) }
     }
 
+    var visibleRecordGroups: [ReplayRecordGroup] {
+        visibleRecords.reduce(into: []) { groups, record in
+            guard let lastGroup = groups.last, lastGroup.id == record.groupIndex else {
+                groups.append(ReplayRecordGroup(id: record.groupIndex, endpoint: record.endpoint, records: [record]))
+                return
+            }
+            groups[groups.count - 1] = ReplayRecordGroup(id: lastGroup.id, endpoint: lastGroup.endpoint, records: lastGroup.records + [record])
+        }
+    }
+
     func recordCount(for filter: ReplayRecordFilter) -> Int {
         records.filter { filter.includes($0.state) }.count
     }
@@ -71,8 +81,8 @@ final class ReplayConfigurationViewModel: ObservableObject {
         replayManager.deactivate()
     }
 
-    func editResponse(of record: ReplayRecordItem, in mode: ReplayResponseEditorMode) {
-        responseEditorTarget = ReplayResponseEditorTarget(interactionID: record.id, initialMode: mode)
+    func editResponse(of record: ReplayRecordItem) {
+        responseEditorTarget = ReplayResponseEditorTarget(interactionID: record.id)
     }
 
     func restoreOriginalResponse(of record: ReplayRecordItem) {
@@ -100,6 +110,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
     }
 
     func open(_ record: ReplayRecordItem) {
+        guard record.state.unavailability == nil else { return }
         if let latestMissedLiveInteractionID = record.state.latestMissedLiveInteractionID {
             mismatchTarget = ReplayMismatchTarget(liveInteractionID: latestMissedLiveInteractionID)
         } else {
@@ -268,7 +279,6 @@ final class ReplayConfigurationViewModel: ObservableObject {
             id: entry.interaction.id,
             displayName: entry.displayName,
             endpoint: entry.endpoint,
-            displayPath: entry.displayPath,
             groupIndex: entry.groupIndex,
             isEquivalentToPreviousRecord: entry.isEquivalentToPreviousEntry,
             state: state,

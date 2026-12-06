@@ -174,18 +174,18 @@ final class ReplaySessionRestorer {
         Task.detached(priority: .userInitiated) {
             let restoration = restorationResolver.restoration(ofTraceNamed: pendingRestoration.traceName, password: password)
             await MainActor.run {
-                ReplaySessionRestorer.shared.apply(restoration, of: pendingRestoration, password: password)
+                ReplaySessionRestorer.shared.apply(restoration, of: pendingRestoration)
             }
         }
     }
 
-    private func apply(_ restoration: ReplayTraceRestoration, of pendingRestoration: PendingReplayRestoration, password: String?) {
+    private func apply(_ restoration: ReplayTraceRestoration, of pendingRestoration: PendingReplayRestoration) {
         guard let launchPrompt else { return }
         let traceFileName = pendingRestoration.traceName
 
         switch restoration {
         case .restorable(let trace, let traceFileID):
-            launchPrompt.showReady(trace: trace, traceFileID: traceFileID, password: password)
+            launchPrompt.showReady(trace: trace, traceFileID: traceFileID)
         case .passwordRequired:
             launchPrompt.showPasswordRequired(afterRejection: false)
         case .passwordRejected:
@@ -211,11 +211,7 @@ final class ReplaySessionRestorer {
         guard let launchPrompt else { return }
         if replaying, let readyTrace = launchPrompt.readyTrace {
             do {
-                try replayManager.activate(
-                    with: readyTrace.trace,
-                    traceFileId: readyTrace.traceFileID,
-                    traceFilePassword: readyTrace.password
-                )
+                try replayManager.activate(with: readyTrace.trace, traceFileId: readyTrace.traceFileID)
             } catch {
                 replayManager.deactivate()
             }
