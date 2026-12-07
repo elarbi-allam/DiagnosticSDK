@@ -142,6 +142,7 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 - Only the button itself captures touches — everything around it passes through to your app.
 - The dashboard is always presented in your application window, never in the overlay.
 - It is draggable, and hides itself while the dashboard is open.
+- Drag it onto **Hide** at the bottom of the screen to hide it. Outside a replay this needs the shake trigger, and a shake brings it back. During a replay any button can be hidden, including the replay button shown without a floating button; it comes back after 10 seconds to remind you that replay is on.
 - It is installed whenever `.floatingButton` is in `triggers`. In a non-DEBUG build it still
   appears, but the SDK logs a loud warning — never ship such a build to end users.
 - Its accessibility identifier is `diagnostic.floatingButton` (useful to exclude it from UI tests).
@@ -180,6 +181,14 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 ## Tips
 
 - If a request is not replayed, open it in Live: **Match check** shows which field differs, and you can ignore that field for one endpoint or everywhere.
+
+---
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Read the [contributing guide](CONTRIBUTING.md) to get started, and please follow the [code of conduct](CODE_OF_CONDUCT.md).
+
+Found a security problem? Report it privately as described in the [security policy](SECURITY.md), never in a public issue.
 
 ---
 

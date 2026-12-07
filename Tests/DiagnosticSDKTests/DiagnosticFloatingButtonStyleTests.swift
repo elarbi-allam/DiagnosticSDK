@@ -11,14 +11,40 @@ final class DiagnosticFloatingButtonStyleTests: XCTestCase {
         XCTAssertFalse(buttonOnly.canBeHiddenByDragging)
     }
 
-    func testReplayButtonUsesThePlayStyleAndCannotBeHidden() {
+    func testReplayButtonUsesTheReplayTabSymbolAndIsHiddenOnlyDuringReplay() {
         let replayStyle = DiagnosticFloatingButtonStyle(presence: .whileReplaying, configuration: DiagnosticConfiguration(triggers: .shake))
 
-        XCTAssertEqual(replayStyle.systemImageName, "play.fill")
+        XCTAssertEqual(replayStyle.systemImageName, "play.rectangle.on.rectangle.fill")
         XCTAssertEqual(replayStyle.backgroundGradientColors.count, 2)
         XCTAssertTrue(replayStyle.pulsesWhileReplaying)
         XCTAssertFalse(replayStyle.showsReplayDot)
         XCTAssertFalse(replayStyle.canBeHiddenByDragging)
+    }
+
+    func testEveryButtonCanBeHiddenDuringReplayAndComesBackAfterTenSeconds() {
+        let buttonOnlyPolicy = DiagnosticFloatingButtonHidingPolicy(
+            style: DiagnosticFloatingButtonStyle(presence: .always, configuration: DiagnosticConfiguration(triggers: .floatingButton))
+        )
+        let replayOnlyPolicy = DiagnosticFloatingButtonHidingPolicy(
+            style: DiagnosticFloatingButtonStyle(presence: .whileReplaying, configuration: DiagnosticConfiguration(triggers: .shake))
+        )
+
+        for policy in [buttonOnlyPolicy, replayOnlyPolicy] {
+            XCTAssertTrue(policy.canBeHidden(isReplaySessionRunning: true))
+            XCTAssertEqual(policy.revealDelay(isReplaySessionRunning: true), 10)
+            XCTAssertEqual(policy.hint(isReplaySessionRunning: true), "Back in 10 s to remind you that replay is on")
+        }
+        XCTAssertFalse(buttonOnlyPolicy.canBeHidden(isReplaySessionRunning: false))
+    }
+
+    func testOutsideReplayTheButtonStaysHiddenUntilShakeBringsItBack() {
+        let policy = DiagnosticFloatingButtonHidingPolicy(
+            style: DiagnosticFloatingButtonStyle(presence: .always, configuration: DiagnosticConfiguration(triggers: .all))
+        )
+
+        XCTAssertTrue(policy.canBeHidden(isReplaySessionRunning: false))
+        XCTAssertNil(policy.revealDelay(isReplaySessionRunning: false))
+        XCTAssertEqual(policy.hint(isReplaySessionRunning: false), "Shake the phone to bring it back")
     }
 
     func testDashboardButtonKeepsTheIntegratorAppearance() {

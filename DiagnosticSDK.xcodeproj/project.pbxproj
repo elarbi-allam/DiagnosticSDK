@@ -11,6 +11,7 @@
 		0504DF15DFBC77185FB449E0 /* DiagnosticReadOnlyTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33E1D643623D7DF703151C9F /* DiagnosticReadOnlyTextView.swift */; };
 		08C913DBB95D82B93B6245B5 /* DiagnosticFloatingButtonCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52911E923F4595EE6C3246C7 /* DiagnosticFloatingButtonCoordinator.swift */; };
 		0B393CBA5C059846BC504084 /* DiagnosticFloatingButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE35A739CB8F74CED1269A9 /* DiagnosticFloatingButtonStyle.swift */; };
+		AC1EFBA450C2B20FC01306CE /* DiagnosticFloatingButtonHidingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 108EF0DB3175AEA98D4850FC /* DiagnosticFloatingButtonHidingPolicy.swift */; };
 		135232E971D99D6556911C3B /* HostWindowCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43003EDFC108BE44AAEFF9C8 /* HostWindowCatalog.swift */; };
 		1359FDDA96FBE6E44BC75BE4 /* NetworkTaskObserverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C793381C965EB87BA5F3680 /* NetworkTaskObserverTests.swift */; };
 		1FF0EE7184B98C1BA29ECB76 /* DeviceModelCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E935778988C59EC6F270F959 /* DeviceModelCatalog.swift */; };
@@ -389,6 +390,7 @@
 		50D01E652197D3876576FDA2 /* DiagnosticSDKSessionDelegateProxy.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = DiagnosticSDKSessionDelegateProxy.m; sourceTree = "<group>"; };
 		52911E923F4595EE6C3246C7 /* DiagnosticFloatingButtonCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticFloatingButtonCoordinator.swift; sourceTree = "<group>"; };
 		8FE35A739CB8F74CED1269A9 /* DiagnosticFloatingButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticFloatingButtonStyle.swift; sourceTree = "<group>"; };
+		108EF0DB3175AEA98D4850FC /* DiagnosticFloatingButtonHidingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticFloatingButtonHidingPolicy.swift; sourceTree = "<group>"; };
 		67B59B281B9A7C7F4589CB66 /* DiagnosticRuntimeState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticRuntimeState.swift; sourceTree = "<group>"; };
 		695EFE8F336CC73B48A0E951 /* PresentationHostWindowResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationHostWindowResolver.swift; sourceTree = "<group>"; };
 		6F407A5AFB7AF0A44D0A881A /* NetworkTimingRowsBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkTimingRowsBuilder.swift; sourceTree = "<group>"; };
@@ -815,6 +817,7 @@
 				7987BD54DF84771B2115023A /* ReplayLaunchPromptCoordinator.swift */,
 				52911E923F4595EE6C3246C7 /* DiagnosticFloatingButtonCoordinator.swift */,
 				8FE35A739CB8F74CED1269A9 /* DiagnosticFloatingButtonStyle.swift */,
+				108EF0DB3175AEA98D4850FC /* DiagnosticFloatingButtonHidingPolicy.swift */,
 			);
 			path = Public;
 			sourceTree = "<group>";
@@ -1249,6 +1252,7 @@
 				5AA004A201E09104E0918365 /* ReplayLaunchPromptCoordinator.swift in Sources */,
 				08C913DBB95D82B93B6245B5 /* DiagnosticFloatingButtonCoordinator.swift in Sources */,
 				0B393CBA5C059846BC504084 /* DiagnosticFloatingButtonStyle.swift in Sources */,
+				AC1EFBA450C2B20FC01306CE /* DiagnosticFloatingButtonHidingPolicy.swift in Sources */,
 				7D47F2C5D824BFCF5944DD34 /* DiagnosticSDKNetworkHooks.m in Sources */,
 				8F9553E05245C16A129EFD75 /* DiagnosticSDKSessionDelegateProxy.m in Sources */,
 				58CC76F6AAA59AA93A008BBD /* NSURLSessionTask+DiagnosticSDK.m in Sources */,
