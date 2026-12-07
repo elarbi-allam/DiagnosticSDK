@@ -21,15 +21,41 @@ enum NetworkTimingPhase: CaseIterable, Identifiable {
         }
     }
 
-    var explanation: String {
+    var summary: String {
         switch self {
-        case .domainLookup: return "Finding the server address. Long? Slow DNS, or the first call to this domain."
-        case .connection: return "Opening the connection. It disappears when a connection is reused."
-        case .secureConnection: return "Setting up encryption. On every request? Connections are not being reused."
-        case .requestSend: return "The request and its body leave the phone. Long? Large upload or slow network."
-        case .serverWait: return "Your backend prepares the response (time to first byte). Long? Look at the server."
-        case .download: return "The response arrives. Long? Heavy response or slow network."
+        case .domainLookup: return "Finding the server address."
+        case .connection: return "Opening the connection to the server."
+        case .secureConnection: return "Setting up encryption."
+        case .requestSend: return "The request and its body leave the phone."
+        case .serverWait: return "Your backend prepares the response (time to first byte)."
+        case .download: return "The response arrives."
         }
+    }
+
+    var diagnosticHint: String {
+        switch self {
+        case .domainLookup: return "Long? Slow DNS, or the first call to this domain."
+        case .connection: return "It disappears when a connection is reused."
+        case .secureConnection: return "On every request? Connections are not being reused."
+        case .requestSend: return "Long? Large upload or slow network."
+        case .serverWait: return "Long? Look at the server."
+        case .download: return "Long? Heavy response or slow network."
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .domainLookup: return "magnifyingglass"
+        case .connection: return "link"
+        case .secureConnection: return "lock.fill"
+        case .requestSend: return "arrow.up"
+        case .serverWait: return "hourglass"
+        case .download: return "arrow.down"
+        }
+    }
+
+    var explanation: String {
+        "\(summary) \(diagnosticHint)"
     }
 
     func milliseconds(in phases: NetworkTiming.Phases) -> Int? {
@@ -126,6 +152,7 @@ struct NetworkTimingBreakdown: Equatable {
 
 struct NetworkTimingGuideEntry: Identifiable {
     let title: String
+    let symbolName: String
     let explanation: String
 
     var id: String { title }
@@ -135,24 +162,24 @@ enum NetworkTimingGuide {
     static let durations = [
         NetworkTimingGuideEntry(
             title: "Network, measured by iOS",
-            explanation: "The time iOS measured between the request leaving and the last byte of the response, split into phases."
+            symbolName: "antenna.radiowaves.left.and.right",
+            explanation: "From the request leaving to the last byte of the response, split into the phases below."
         ),
         NetworkTimingGuideEntry(
             title: "Felt by your app",
+            symbolName: "iphone",
             explanation: "From resume() to the moment your code receives the response. The striped part is the difference: the request waited before leaving, or the response waited before reaching your code, for example on a busy queue."
-        ),
-        NetworkTimingGuideEntry(
-            title: "Clock",
-            explanation: "When iOS gives no measurements, only the duration felt by your app is shown."
         )
     ]
 
+    static let clockNote = "Clock: when iOS gives no measurements, only the duration felt by your app is shown."
+
     static let connectionFacts = [
-        NetworkTimingGuideEntry(title: "Protocol", explanation: "The HTTP version used: http/1.1, h2 or h3."),
-        NetworkTimingGuideEntry(title: "Reused connection", explanation: "Yes when an open connection was used again, so DNS, connection and TLS were skipped."),
-        NetworkTimingGuideEntry(title: "Served from cache", explanation: "Yes when the response came from the URL cache instead of the network."),
-        NetworkTimingGuideEntry(title: "Delivered by URLProtocol", explanation: "A URLProtocol answered instead of the network, for example Replay or another debugging tool."),
-        NetworkTimingGuideEntry(title: "Redirects", explanation: "How many redirects were followed before the final response."),
-        NetworkTimingGuideEntry(title: "Bytes received", explanation: "The size of the response as it travelled over the network, compressed or not.")
+        NetworkTimingGuideEntry(title: "Protocol", symbolName: "network", explanation: "The HTTP version used: http/1.1, h2 or h3."),
+        NetworkTimingGuideEntry(title: "Reused connection", symbolName: "arrow.triangle.2.circlepath", explanation: "Yes when an open connection was used again, so DNS, connection and TLS were skipped."),
+        NetworkTimingGuideEntry(title: "Served from cache", symbolName: "archivebox", explanation: "Yes when the response came from the URL cache instead of the network."),
+        NetworkTimingGuideEntry(title: "Delivered by URLProtocol", symbolName: "arrow.uturn.left", explanation: "A URLProtocol answered instead of the network, for example Replay or another debugging tool."),
+        NetworkTimingGuideEntry(title: "Redirects", symbolName: "arrow.turn.up.right", explanation: "How many redirects were followed before the final response."),
+        NetworkTimingGuideEntry(title: "Bytes received", symbolName: "arrow.down.doc", explanation: "The size of the body as it travelled over the network, usually compressed by the server (gzip, br). iOS decompresses it before your app reads it, so this value is usually equal to or smaller than the size shown in Summary. Equal on a large JSON response? The server may not compress it. Zero or missing when the response came from the cache or a URLProtocol.")
     ]
 }

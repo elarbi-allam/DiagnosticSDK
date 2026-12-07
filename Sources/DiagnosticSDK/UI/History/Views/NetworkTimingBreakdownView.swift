@@ -23,6 +23,9 @@ struct NetworkTimingBreakdownView: View {
                 }
             }
             .padding(.vertical, 6)
+            .sheet(isPresented: $isGuidePresented) {
+                NetworkTimingGuideView(breakdown: breakdown)
+            }
         } header: {
             HStack {
                 Text(verbatim: breakdown.isMeasuredByIOS ? "Timing" : "Timing · Clock")
@@ -35,9 +38,6 @@ struct NetworkTimingBreakdownView: View {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Text(verbatim: "What do these timings mean?"))
-                .sheet(isPresented: $isGuidePresented) {
-                    NetworkTimingGuideView(breakdown: breakdown)
-                }
             }
         }
 
@@ -177,64 +177,279 @@ struct NetworkTimingGuideView: View {
 
     var body: some View {
         NavigationView {
-            List {
-                if !breakdown.observations.isEmpty {
-                    Section(verbatim: "This request") {
-                        ForEach(breakdown.observations, id: \.self) { observation in
-                            Text(verbatim: observation)
-                                .font(.footnote)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    thisRequestCard
+                    guideSection(title: "Two durations", subtitle: "Why a request can feel slower than the network.") {
+                        durationsCard
+                    }
+                    guideSection(title: "The journey of a request", subtitle: "Each phase in order, with the time it took here.") {
+                        phaseTimelineCard
+                    }
+                    guideSection(title: "Connection", subtitle: "How the response reached your app.") {
+                        connectionCard
                     }
                 }
-                Section(verbatim: "Two durations") {
-                    ForEach(NetworkTimingGuide.durations) { entry in
-                        guideRow(title: entry.title, explanation: entry.explanation, tint: nil)
-                    }
-                }
-                Section(verbatim: "Phases, in order") {
-                    ForEach(NetworkTimingPhase.allCases) { phase in
-                        guideRow(title: phase.title, explanation: phase.explanation, tint: phase.tint)
-                    }
-                }
-                Section(verbatim: "Connection") {
-                    ForEach(NetworkTimingGuide.connectionFacts) { entry in
-                        guideRow(title: entry.title, explanation: entry.explanation, tint: nil)
-                    }
-                }
+                .padding(16)
+                .padding(.bottom, 12)
             }
-            .listStyle(InsetGroupedListStyle())
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .navigationBarTitle(verbatim: "Reading the timings", displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(verbatim: "Done") { dismiss() }
+                        .font(.body.weight(.semibold))
                 }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .replayResizableSheetDetents()
+        .replayResizableSheetDetents(opensExpanded: true)
     }
 
-    private func guideRow(title: String, explanation: String, tint: Color?) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            if let tint {
-                Circle()
-                    .fill(tint)
-                    .frame(width: 10, height: 10)
-                    .padding(.top, 5)
-                    .accessibilityHidden(true)
+    private var thisRequestCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Label {
+                    Text(verbatim: "This request")
+                        .font(.subheadline.weight(.semibold))
+                } icon: {
+                    Image(systemName: breakdown.isMeasuredByIOS ? "waveform.path.ecg" : "clock")
+                        .foregroundStyle(Color.accentColor)
+                }
+                Spacer()
+                Text(verbatim: "\(breakdown.networkDurationMs ?? breakdown.appPerceivedDurationMs) ms")
+                    .font(.title3.weight(.semibold).monospacedDigit())
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: title)
-                    .font(.subheadline.weight(.semibold))
-                Text(verbatim: explanation)
+            if breakdown.isMeasuredByIOS {
+                NetworkTimingPhaseBar(breakdown: breakdown)
+            } else {
+                NetworkTimingPerceivedBar(breakdown: breakdown)
+            }
+            ForEach(breakdown.observations, id: \.self) { observation in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "lightbulb.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .frame(width: 18)
+                        .padding(.top, 1)
+                    Text(verbatim: observation)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.accentColor.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 1)
+        )
+    }
+
+    private var durationsCard: some View {
+        guideCard {
+            ForEach(Array(NetworkTimingGuide.durations.enumerated()), id: \.element.id) { index, entry in
+                if index > 0 {
+                    Divider().padding(.leading, 52)
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    symbolTile(entry.symbolName, tint: index == 0 ? .blue : .gray)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(verbatim: entry.title)
+                            .font(.subheadline.weight(.semibold))
+                        if index == 0 {
+                            NetworkTimingPhaseSampleBar()
+                        } else {
+                            NetworkTimingWaitingSampleBar()
+                        }
+                        Text(verbatim: entry.explanation)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
+            }
+            Divider().padding(.leading, 52)
+            HStack(alignment: .top, spacing: 14) {
+                symbolTile("clock", tint: .gray)
+                Text(verbatim: NetworkTimingGuide.clockNote)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.vertical, 12)
         }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
+    }
+
+    private var phaseTimelineCard: some View {
+        guideCard {
+            ForEach(Array(NetworkTimingPhase.allCases.enumerated()), id: \.element) { index, phase in
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(spacing: 0) {
+                        symbolTile(phase.symbolName, tint: phase.tint)
+                        if index < NetworkTimingPhase.allCases.count - 1 {
+                            Rectangle()
+                                .fill(Color(.separator))
+                                .frame(width: 2)
+                                .frame(maxHeight: .infinity)
+                                .padding(.vertical, 4)
+                        }
+                    }
+                    .frame(width: 38)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(verbatim: "\(index + 1). \(phase.title)")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 8)
+                            if let milliseconds = milliseconds(of: phase) {
+                                valueBadge("\(milliseconds) ms", tint: phase.tint)
+                            }
+                        }
+                        Text(verbatim: phase.summary)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Label {
+                            Text(verbatim: phase.diagnosticHint)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "lightbulb")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.bottom, index < NetworkTimingPhase.allCases.count - 1 ? 18 : 0)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, index == 0 ? 14 : 0)
+                .padding(.bottom, index == NetworkTimingPhase.allCases.count - 1 ? 14 : 0)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var connectionCard: some View {
+        guideCard {
+            ForEach(Array(NetworkTimingGuide.connectionFacts.enumerated()), id: \.element.id) { index, entry in
+                if index > 0 {
+                    Divider().padding(.leading, 52)
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    symbolTile(entry.symbolName, tint: .secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(verbatim: entry.title)
+                                .font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 8)
+                            if let value = connectionValue(of: entry) {
+                                valueBadge(value, tint: .accentColor)
+                            }
+                        }
+                        Text(verbatim: entry.explanation)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func guideSection<Content: View>(title: String, subtitle: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Text(verbatim: subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 4)
+            content()
+        }
+    }
+
+    private func guideCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content()
+        }
+        .padding(.horizontal, 16)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    private func symbolTile(_ symbolName: String, tint: Color) -> some View {
+        Image(systemName: symbolName)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 38, height: 38)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(tint.opacity(0.14))
+            )
+            .accessibilityHidden(true)
+    }
+
+    private func valueBadge(_ value: String, tint: Color) -> some View {
+        Text(verbatim: value)
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(tint.opacity(0.14)))
+    }
+
+    private func milliseconds(of phase: NetworkTimingPhase) -> Int? {
+        breakdown.phaseDurations.first { $0.phase == phase }?.milliseconds
+    }
+
+    private func connectionValue(of entry: NetworkTimingGuideEntry) -> String? {
+        breakdown.connectionRows.first { $0.title == entry.title }?.value
+    }
+}
+
+private struct NetworkTimingPhaseSampleBar: View {
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(NetworkTimingPhase.allCases) { phase in
+                Capsule()
+                    .fill(phase.tint)
+                    .frame(maxWidth: phase == .serverWait ? .infinity : 22)
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct NetworkTimingWaitingSampleBar: View {
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                Rectangle()
+                    .fill(Color(.systemGray3))
+                    .frame(width: geometry.size.width * 0.75)
+                DiagonalStripes()
+                    .stroke(Color(.systemGray), lineWidth: 1.5)
+                    .background(Color(.systemGray5))
+                    .clipped()
+            }
+        }
+        .frame(height: 8)
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
     }
 }
 
