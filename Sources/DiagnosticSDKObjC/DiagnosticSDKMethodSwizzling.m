@@ -55,17 +55,19 @@
 }
 
 + (NSArray<Class> *)classesInheritingFromClass:(Class)baseClass {
-    NSMutableArray<Class> *inheritingClasses = [NSMutableArray array];
-    unsigned int classCount = 0;
-    Class *classList = objc_copyClassList(&classCount);
+    static Class *loadedClasses;
+    static unsigned int loadedClassCount;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        loadedClasses = objc_copyClassList(&loadedClassCount);
+    });
 
-    for (unsigned int classIndex = 0; classIndex < classCount; classIndex++) {
-        if ([self isClass:classList[classIndex] inheritingFromClass:baseClass]) {
-            [inheritingClasses addObject:classList[classIndex]];
+    NSMutableArray<Class> *inheritingClasses = [NSMutableArray array];
+    for (unsigned int classIndex = 0; classIndex < loadedClassCount; classIndex++) {
+        if ([self isClass:loadedClasses[classIndex] inheritingFromClass:baseClass]) {
+            [inheritingClasses addObject:loadedClasses[classIndex]];
         }
     }
-
-    free(classList);
     return inheritingClasses;
 }
 

@@ -19,13 +19,16 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     private var replayedRecordingIDsByInteractionID: [String: String] = [:]
     private var interactionLocationsById: [String: InteractionLocation] = [:]
     private var isUpdateNotificationScheduled = false
-    private let retainedBodyByteBudget: Int
+    private let configuredRetainedBodyByteBudget: Int?
     private var retainedBodyByteCount = 0
     private var interactionIdsInEvictionOrder: [String] = []
     private var nextEvictionIndex = 0
+    private var evictionPassedInteractionIds: Set<String> = []
+    private var discardedBodyCount = 0
+    private var interactionIdsInInsertionOrder: [String] = []
+    private let configuredMaximumInteractionCount: Int?
     
     private static let updateNotificationCoalescingInterval: TimeInterval = 0.15
-    private static let defaultRetainedBodyByteBudget = 48 * 1024 * 1024
     
     private struct InteractionLocation {
         let screenIndex: Int
@@ -34,9 +37,14 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     
     // MARK: - Initialization
     
-    init(retainedBodyByteBudget: Int = DiagnosticSessionStore.defaultRetainedBodyByteBudget) {
+    init(retainedBodyByteBudget: Int? = nil, maximumInteractionCount: Int? = nil) {
         self.currentSession = SessionTrace()
-        self.retainedBodyByteBudget = retainedBodyByteBudget
+        self.configuredRetainedBodyByteBudget = retainedBodyByteBudget
+        self.configuredMaximumInteractionCount = maximumInteractionCount
+    }
+
+    private var retainedBodyByteBudget: Int {
+        configuredRetainedBodyByteBudget ?? DiagnosticConfiguration.current.captureLimits.sessionBodyByteBudget
     }
     
     // MARK: - NetworkStoreProtocol Implementation
@@ -61,6 +69,9 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
             self.interactionLocationsById.removeAll(keepingCapacity: false)
             self.interactionIdsInEvictionOrder.removeAll(keepingCapacity: false)
             self.nextEvictionIndex = 0
+            self.evictionPassedInteractionIds.removeAll(keepingCapacity: false)
+            self.interactionIdsInInsertionOrder.removeAll(keepingCapacity: false)
+            self.discardedBodyCount = 0
             self.retainedBodyByteCount = 0
             self.scheduleUpdateNotification()
         }
@@ -69,45 +80,54 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     func clearCurrentSessionContent(startedBefore cutoffDate: Date) {
         isolationQueue.async(flags: .barrier) { [weak self] in
             guard let self else { return }
-            var keptScreenIndexByFormerIndex: [Int: Int] = [:]
-            var keptScreens: [ScreenNode] = []
-            for (formerScreenIndex, screen) in self.currentSession.screens.enumerated() {
-                screen.networkInteractions.removeAll { $0.startedAt < cutoffDate }
-                guard !screen.networkInteractions.isEmpty else { continue }
-                keptScreenIndexByFormerIndex[formerScreenIndex] = keptScreens.count
-                keptScreens.append(screen)
-            }
-            self.currentSession.screens = keptScreens
-            self.screenIndexByVisitId = self.screenIndexByVisitId.compactMapValues { keptScreenIndexByFormerIndex[$0] }
-
-            self.interactionLocationsById.removeAll(keepingCapacity: true)
-            for (screenIndex, screen) in keptScreens.enumerated() {
-                for (interactionIndex, interaction) in screen.networkInteractions.enumerated() {
-                    self.interactionLocationsById[interaction.id] = InteractionLocation(screenIndex: screenIndex, interactionIndex: interactionIndex)
-                }
-            }
-            self.replayedRecordingIDsByInteractionID = self.replayedRecordingIDsByInteractionID.filter { self.interactionLocationsById[$0.key] != nil }
-            self.interactionIdsInEvictionOrder = self.interactionIdsInEvictionOrder[self.nextEvictionIndex...]
-                .filter { self.interactionLocationsById[$0] != nil }
-            self.nextEvictionIndex = 0
-            self.retainedBodyByteCount = keptScreens
-                .flatMap(\.networkInteractions)
-                .reduce(0) { $0 + $1.retainedBodyByteCount }
+            self.removeInteractions { $0.startedAt < cutoffDate }
             self.scheduleUpdateNotification()
         }
+    }
+
+    private func removeInteractions(where shouldRemove: (NetworkInteraction) -> Bool) {
+        var keptScreenIndexByFormerIndex: [Int: Int] = [:]
+        var keptScreens: [ScreenNode] = []
+        for (formerScreenIndex, screen) in currentSession.screens.enumerated() {
+            screen.networkInteractions.removeAll(where: shouldRemove)
+            guard !screen.networkInteractions.isEmpty else { continue }
+            keptScreenIndexByFormerIndex[formerScreenIndex] = keptScreens.count
+            keptScreens.append(screen)
+        }
+        currentSession.screens = keptScreens
+        screenIndexByVisitId = screenIndexByVisitId.compactMapValues { keptScreenIndexByFormerIndex[$0] }
+
+        interactionLocationsById.removeAll(keepingCapacity: true)
+        for (screenIndex, screen) in keptScreens.enumerated() {
+            for (interactionIndex, interaction) in screen.networkInteractions.enumerated() {
+                interactionLocationsById[interaction.id] = InteractionLocation(screenIndex: screenIndex, interactionIndex: interactionIndex)
+            }
+        }
+        replayedRecordingIDsByInteractionID = replayedRecordingIDsByInteractionID.filter { interactionLocationsById[$0.key] != nil }
+        interactionIdsInEvictionOrder = interactionIdsInEvictionOrder[nextEvictionIndex...]
+            .filter { interactionLocationsById[$0] != nil }
+        nextEvictionIndex = 0
+        evictionPassedInteractionIds = evictionPassedInteractionIds.filter { interactionLocationsById[$0] != nil }
+        interactionIdsInInsertionOrder = interactionIdsInInsertionOrder.filter { interactionLocationsById[$0] != nil }
+        let keptInteractions = keptScreens.flatMap(\.networkInteractions)
+        discardedBodyCount = keptInteractions.filter(\.hasBodyDiscardedForMemoryBudget).count
+        retainedBodyByteCount = keptInteractions.reduce(0) { $0 + $1.retainedBodyByteCount }
+    }
+
+    private func removeOldestInteractionsAboveTheLimit() {
+        let maximumInteractionCount = configuredMaximumInteractionCount ?? DiagnosticConfiguration.current.captureLimits.maximumLiveInteractionCount
+        let removalBatchSize = max(maximumInteractionCount / 10, 1)
+        guard interactionIdsInInsertionOrder.count > maximumInteractionCount + removalBatchSize else { return }
+        let removedInteractionIds = Set(interactionIdsInInsertionOrder.prefix(interactionIdsInInsertionOrder.count - maximumInteractionCount))
+        removeInteractions { removedInteractionIds.contains($0.id) }
     }
 
     func beginInteraction(_ interactionStart: NetworkInteractionStart) {
         isolationQueue.async(flags: .barrier) { [weak self] in
             guard let self, self.interactionLocationsById[interactionStart.id] == nil else { return }
-            let requestModel = NetworkEventBuilder.makeRequestModel(
-                from: interactionStart.request,
-                screenName: interactionStart.screenName,
-                screenVisitId: interactionStart.screenVisitId
-            )
             let pendingInteraction = NetworkInteraction(
                 id: interactionStart.id,
-                request: self.makeRequestDetails(from: requestModel),
+                request: self.makeRequestDetails(from: interactionStart.requestModel),
                 screenName: interactionStart.screenName,
                 startedAt: interactionStart.startedAt
             )
@@ -147,15 +167,13 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     }
     
     private func scheduleUpdateNotification() {
-        guard !isUpdateNotificationScheduled else { return }
+        guard !isUpdateNotificationScheduled, DiagnosticRuntimeState.isDashboardVisible.value else { return }
         isUpdateNotificationScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.updateNotificationCoalescingInterval) { [weak self] in
-            self?.isolationQueue.async(flags: .barrier) {
-                guard let self else { return }
-                self.isUpdateNotificationScheduled = false
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .diagnosticSessionStoreDidUpdate, object: self)
-                }
+        isolationQueue.asyncAfter(deadline: .now() + Self.updateNotificationCoalescingInterval, flags: .barrier) { [weak self] in
+            guard let self else { return }
+            self.isUpdateNotificationScheduled = false
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .diagnosticSessionStoreDidUpdate, object: self)
             }
         }
     }
@@ -172,7 +190,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
             let replacedInteraction = screen.networkInteractions[location.interactionIndex]
             screen.networkInteractions[location.interactionIndex] = completedInteraction
             retainedBodyByteCount += completedInteraction.retainedBodyByteCount - replacedInteraction.retainedBodyByteCount
-            if replacedInteraction.hasBodyDiscardedForMemoryBudget {
+            if evictionPassedInteractionIds.remove(completedInteraction.id) != nil {
                 interactionIdsInEvictionOrder.append(completedInteraction.id)
             }
             discardOldestBodiesUntilWithinBudget()
@@ -190,8 +208,10 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
             interactionIndex: screen.networkInteractions.count - 1
         )
         interactionIdsInEvictionOrder.append(interaction.id)
+        interactionIdsInInsertionOrder.append(interaction.id)
         retainedBodyByteCount += interaction.retainedBodyByteCount
         discardOldestBodiesUntilWithinBudget()
+        removeOldestInteractionsAboveTheLimit()
     }
     
     private func discardOldestBodiesUntilWithinBudget() {
@@ -199,9 +219,12 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
             let interactionId = interactionIdsInEvictionOrder[nextEvictionIndex]
             nextEvictionIndex += 1
             guard let location = interactionLocationsById[interactionId] else { continue }
+            evictionPassedInteractionIds.insert(interactionId)
             let screen = currentSession.screens[location.screenIndex]
             let interaction = screen.networkInteractions[location.interactionIndex]
+            guard interaction.retainedBodyByteCount > 0 else { continue }
             retainedBodyByteCount -= interaction.retainedBodyByteCount
+            discardedBodyCount += 1
             screen.networkInteractions[location.interactionIndex] = interaction.discardingStoredBodies()
         }
     }
@@ -247,8 +270,10 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
                 bodySizeBytes: response.bodySizeBytes,
                 errorDescription: response.errorDescription,
                 bodyEncoding: response.bodyEncoding,
-                isBodyTruncated: response.isBodyTruncated,
-                bodyOmission: response.bodyOmission
+                bodyCaptureLimitBytes: response.bodyCaptureLimitBytes,
+                bodyOmission: response.bodyOmission,
+                networkError: response.networkError,
+                finalURL: response.finalURL
             )
             
             interaction.durationMs = event.durationMs
@@ -265,7 +290,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
             bodyBase64: request.body,
             bodySizeBytes: request.bodySizeBytes ?? request.body?.utf8.count ?? 0,
             bodyEncoding: request.bodyEncoding,
-            isBodyTruncated: request.isBodyTruncated,
+            bodyCaptureLimitBytes: request.bodyCaptureLimitBytes,
             bodyOmission: request.bodyOmission,
             bodyFingerprint: request.bodyFingerprint
         )
@@ -282,15 +307,13 @@ public extension Notification.Name {
 
 extension DiagnosticSessionStore {
 
-    /// Serializes the current session to JSON and saves it in the application's Document directory.
-    /// - Returns: The URL of the saved file, useful for sharing via UIActivityViewController.
     @discardableResult
-    public func exportSessionToDisk() -> URL? {
-        var exportedURL: URL?
-        isolationQueue.sync {
-            exportedURL = self.writeCurrentSessionToDocuments()
+    public func exportSessionToDisk() async -> URL? {
+        await DiagnosticExportProgressCoordinator.shared.showingProgress {
+            await withCheckedContinuation { continuation in
+                saveSessionToHistory { continuation.resume(returning: $0) }
+            }
         }
-        return exportedURL
     }
 
     func exportSessionForSharing(completion: @escaping (URL?) -> Void) {
@@ -311,14 +334,12 @@ extension DiagnosticSessionStore {
         }
     }
     
-    /// Creates an encrypted export in Temporary without writing a plain copy to Documents.
-    /// The temporary encrypted file is intended for sharing and should not appear in session history listings.
-    /// - Parameter password: User-provided password used to derive the encryption key.
-    /// - Returns: The URL of the encrypted temporary file, or `nil` if any step fails.
     @discardableResult
-    public func exportSessionSafelyToTemporary(password: String) -> URL? {
-        isolationQueue.sync {
-            writeEncryptedCurrentSessionToTemporaryDirectory(password: password)
+    public func exportSessionSafelyToTemporary(password: String) async -> URL? {
+        await DiagnosticExportProgressCoordinator.shared.showingProgress {
+            await withCheckedContinuation { continuation in
+                exportSessionSafely(password: password) { continuation.resume(returning: $0) }
+            }
         }
     }
 
@@ -328,7 +349,7 @@ extension DiagnosticSessionStore {
                 try? SessionReportWriter.writeReport(
                     of: store.currentSession,
                     format: format,
-                    redaction: DiagnosticConfiguration.current.exportRedaction
+                    redactor: .sharing
                 )
             }
             DispatchQueue.main.async {
@@ -348,7 +369,7 @@ extension DiagnosticSessionStore {
 
     private func writeEncryptedCurrentSessionToTemporaryDirectory(password: String) -> URL? {
         do {
-            let jsonData = try SessionTraceJSONCodec.encode(currentSession)
+            let jsonData = try SessionTraceJSONCodec.encode(SessionTraceRedactor.sharing.redacting(currentSession))
             let wrapped = try TraceEncryptionService.encryptTraceJSON(jsonData, password: password)
             let wrapperData = try JSONEncoder().encode(wrapped)
             let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeExportFileName(for: currentSession))
@@ -362,12 +383,12 @@ extension DiagnosticSessionStore {
     }
     
     private func writeShareableCurrentSession() -> URL? {
-        guard let savedURL = writeCurrentSessionToDocuments() else { return nil }
+        guard let savedURL = writeCurrentSession(to: FileManager.default.temporaryDirectory) else { return nil }
         do {
             return try RedactedTraceFileWriter.shareableFile(
                 for: currentSession,
                 savedAt: savedURL,
-                redaction: DiagnosticConfiguration.current.exportRedaction
+                redactor: .sharing
             )
         } catch {
             print("❌ [DiagnosticSDK] Shareable export failed: \(error.localizedDescription)")
@@ -375,16 +396,18 @@ extension DiagnosticSessionStore {
         }
     }
 
-    /// Single encode + write to Documents. Call only on `isolationQueue`.
     private func writeCurrentSessionToDocuments() -> URL? {
+        guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            print("❌ [DiagnosticSDK] Failed to export session to disk: missing Documents directory")
+            return nil
+        }
+        return writeCurrentSession(to: documentsPath)
+    }
+
+    private func writeCurrentSession(to directory: URL) -> URL? {
         do {
             let jsonData = try SessionTraceJSONCodec.encode(self.currentSession)
-            let fileName = self.exportFileName(for: self.currentSession)
-            guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-                print("❌ [DiagnosticSDK] Failed to export session to disk: missing Documents directory")
-                return nil
-            }
-            let filePath = documentsPath.appendingPathComponent(fileName)
+            let filePath = directory.appendingPathComponent(self.exportFileName(for: self.currentSession))
             try jsonData.write(to: filePath, options: .atomic)
             print("✅ [DiagnosticSDK] Session exported successfully to: \(filePath.path)")
             return filePath
@@ -423,6 +446,8 @@ extension DiagnosticSessionStore {
 public struct DiagnosticSessionSnapshot: Sendable, Equatable {
     public struct Metadata: Sendable, Equatable {
         public let appVersion: String
+        public let appBuild: String
+        public let bundleIdentifier: String
         public let osVersion: String
         public let deviceModel: String
         public let deviceName: String
@@ -456,12 +481,14 @@ public struct DiagnosticSessionSnapshot: Sendable, Equatable {
     public let startedAt: Date
     public let metadata: Metadata
     public let screens: [Screen]
+    public let discardedBodyCount: Int
     
-    public init(sessionId: String, startedAt: Date, metadata: Metadata, screens: [Screen]) {
+    public init(sessionId: String, startedAt: Date, metadata: Metadata, screens: [Screen], discardedBodyCount: Int = 0) {
         self.sessionId = sessionId
         self.startedAt = startedAt
         self.metadata = metadata
         self.screens = screens
+        self.discardedBodyCount = discardedBodyCount
     }
 }
 
@@ -511,7 +538,8 @@ extension DiagnosticSessionStore {
                 sessionId: currentSession.sessionId,
                 startedAt: currentSession.startedAt,
                 metadata: DiagnosticSessionSnapshot.Metadata(traceMetadata: currentSession.metadata),
-                screens: screens
+                screens: screens,
+                discardedBodyCount: discardedBodyCount
             )
         }
     }
@@ -555,7 +583,9 @@ private extension ResponseDetails {
             bodyBase64: nil,
             bodySizeBytes: bodySizeBytes,
             errorDescription: errorDescription,
-            bodyOmission: .memoryBudget
+            bodyOmission: .memoryBudget,
+            networkError: networkError,
+            finalURL: finalURL
         )
     }
 }

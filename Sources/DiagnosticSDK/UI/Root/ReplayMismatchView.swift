@@ -226,6 +226,10 @@ private struct ReplayUnavailableRecordingsList: View {
                             Text(unavailableRecording.availability.title)
                                 .font(.subheadline.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
+                            Text(unavailableRecording.availability.guidance)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             (Text(Image(systemName: "archivebox")) + Text(verbatim: " ") + Text(unavailableRecording.interaction.startedAt, style: .time))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -237,8 +241,6 @@ private struct ReplayUnavailableRecordingsList: View {
             } header: {
                 Label(verbatim: "Recorded", systemImage: "archivebox")
                     .textCase(nil)
-            } footer: {
-                Text(verbatim: "Record this flow again to replay it.")
             }
         }
         .listStyle(InsetGroupedListStyle())

@@ -31,13 +31,15 @@ final class SessionHistoryViewModel: ObservableObject {
     @Published var sourceFilter: SessionHistorySourceFilter = .all
     @Published var replayErrorMessage: String?
     @Published var isReplayPasswordPromptPresented = false
-    @Published private(set) var isActivatingReplay = false
+    @Published private(set) var activatingReplayFileID: String?
     @Published private(set) var pendingDeletionFile: DiagnosticTraceFileInfo?
+    @Published private(set) var pendingLargeTraceImport: TraceImportCandidate?
 
     private var pendingReplayFile: DiagnosticTraceFileInfo?
     private var replayActivationTask: Task<Void, Never>?
     private var replayActivationGeneration: UInt64 = 0
     private var pendingDeletionTask: Task<Void, Never>?
+    private var securityScopedImportSourceURL: URL?
     private let fileManager: SessionHistoryFileManaging
     private let replayCoordinator: SessionReplayCoordinating
 
@@ -117,14 +119,45 @@ final class SessionHistoryViewModel: ObservableObject {
     }
     
     func importExternalTrace(from sourceURL: URL) {
-        let startedAccess = sourceURL.startAccessingSecurityScopedResource()
+        stopAccessingImportSource()
+        if sourceURL.startAccessingSecurityScopedResource() {
+            securityScopedImportSourceURL = sourceURL
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let result = Result { try self.fileManager.copyImportedTrace(from: sourceURL) }
+            let result = Result { try self.fileManager.inspectImportedTrace(at: sourceURL) }
             DispatchQueue.main.async {
-                if startedAccess {
-                    sourceURL.stopAccessingSecurityScopedResource()
+                switch result {
+                case .success(let candidate) where candidate.requiresSizeConfirmation:
+                    self.pendingLargeTraceImport = candidate
+                case .success(let candidate):
+                    self.copyImportedTrace(of: candidate)
+                case .failure(let error):
+                    self.stopAccessingImportSource()
+                    self.importErrorMessage = error.localizedDescription
                 }
+            }
+        }
+    }
+
+    func confirmLargeTraceImport() {
+        guard let pendingLargeTraceImport else { return }
+        self.pendingLargeTraceImport = nil
+        copyImportedTrace(of: pendingLargeTraceImport)
+    }
+
+    func cancelLargeTraceImport() {
+        guard pendingLargeTraceImport != nil else { return }
+        pendingLargeTraceImport = nil
+        stopAccessingImportSource()
+    }
+
+    private func copyImportedTrace(of candidate: TraceImportCandidate) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let result = Result { try self.fileManager.copyImportedTrace(from: candidate.sourceURL) }
+            DispatchQueue.main.async {
+                self.stopAccessingImportSource()
                 switch result {
                 case .success(let importedURL):
                     print("✅ [DiagnosticSDK] Imported trace JSON: \(importedURL.lastPathComponent)")
@@ -137,8 +170,17 @@ final class SessionHistoryViewModel: ObservableObject {
         }
     }
     
+    private func stopAccessingImportSource() {
+        securityScopedImportSourceURL?.stopAccessingSecurityScopedResource()
+        securityScopedImportSourceURL = nil
+    }
+
     func selectFilter(_ filter: SessionHistorySourceFilter) {
         sourceFilter = filter
+    }
+
+    func isActivatingReplay(of file: DiagnosticTraceFileInfo) -> Bool {
+        activatingReplayFileID == file.id
     }
 
     func activateReplay(
@@ -151,14 +193,14 @@ final class SessionHistoryViewModel: ObservableObject {
         let generation = replayActivationGeneration
 
         replayErrorMessage = nil
-        isActivatingReplay = true
+        activatingReplayFileID = file.id
 
         replayActivationTask = Task { [weak self] in
             guard let self else { return }
 
             defer {
                 if generation == self.replayActivationGeneration {
-                    self.isActivatingReplay = false
+                    self.activatingReplayFileID = nil
                 }
             }
 
@@ -264,7 +306,7 @@ final class SessionHistoryViewModel: ObservableObject {
 
     private func delete(_ filesToDelete: [DiagnosticTraceFileInfo]) {
         guard !filesToDelete.isEmpty else { return }
-        replayCoordinator.deactivateReplayIfNeeded(for: filesToDelete)
+        replayCoordinator.releaseReplay(of: filesToDelete)
 
         let idsToDelete = Set(filesToDelete.map(\.id))
         files.removeAll { idsToDelete.contains($0.id) }

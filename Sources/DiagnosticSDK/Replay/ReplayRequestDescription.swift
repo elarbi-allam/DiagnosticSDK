@@ -60,7 +60,7 @@ extension ReplayRequestDescription {
 
     init?(recordedRequest: RequestDetails) {
         let capturedBody: ReplayCapturedBody
-        if recordedRequest.bodyOmission != nil || recordedRequest.isBodyTruncated == true {
+        if recordedRequest.bodyOmission != nil {
             capturedBody = .unobservable
         } else if let bodyData = recordedRequest.bodyData, !bodyData.isEmpty {
             capturedBody = .content(bodyData)
@@ -114,6 +114,12 @@ extension ReplayRequestDescription {
 }
 
 extension ReplayEndpoint {
+    init?(liveRequest: URLRequest) {
+        guard let url = liveRequest.url,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        self.init(method: liveRequest.httpMethod, path: components.path)
+    }
+
     init?(recordedRequest: RequestDetails) {
         guard let url = URL(string: recordedRequest.url),
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }

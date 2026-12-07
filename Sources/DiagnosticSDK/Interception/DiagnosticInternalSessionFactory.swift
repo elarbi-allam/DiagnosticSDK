@@ -7,7 +7,14 @@ import DiagnosticSDKObjC
 enum DiagnosticInternalSessionFactory {
 
     static func makeEphemeralSession() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
+        makeSessionExcludedFromDiagnostics(configuration: .ephemeral)
+    }
+
+    static func makeNetworkRelaySession() -> URLSession {
+        makeSessionExcludedFromDiagnostics(configuration: .default)
+    }
+
+    private static func makeSessionExcludedFromDiagnostics(configuration: URLSessionConfiguration) -> URLSession {
         configuration.protocolClasses = (configuration.protocolClasses ?? []).filter { protocolClass in
             ObjectIdentifier(protocolClass) != ObjectIdentifier(ReplayURLProtocol.self)
         }

@@ -14,6 +14,8 @@ final class ReplayConfigurationViewModel: ObservableObject {
     @Published var endpointRulesTarget: ReplayEndpointRulesTarget?
     @Published var mismatchTarget: ReplayMismatchTarget?
     @Published var fieldPickerSection: ReplayMatchingSection?
+    @Published var responseEditorTarget: ReplayResponseEditorTarget?
+    @Published private(set) var modifiedResponseCount = 0
 
     private let replayManager: ReplayManager
     private let store: DiagnosticSessionStore
@@ -49,6 +51,16 @@ final class ReplayConfigurationViewModel: ObservableObject {
         records.filter { recordFilter.includes($0.state) }
     }
 
+    var visibleRecordGroups: [ReplayRecordGroup] {
+        visibleRecords.reduce(into: []) { groups, record in
+            guard let lastGroup = groups.last, lastGroup.id == record.groupIndex else {
+                groups.append(ReplayRecordGroup(id: record.groupIndex, endpoint: record.endpoint, records: [record]))
+                return
+            }
+            groups[groups.count - 1] = ReplayRecordGroup(id: lastGroup.id, endpoint: lastGroup.endpoint, records: lastGroup.records + [record])
+        }
+    }
+
     func recordCount(for filter: ReplayRecordFilter) -> Int {
         records.filter { filter.includes($0.state) }.count
     }
@@ -69,6 +81,18 @@ final class ReplayConfigurationViewModel: ObservableObject {
         replayManager.deactivate()
     }
 
+    func editResponse(of record: ReplayRecordItem) {
+        responseEditorTarget = ReplayResponseEditorTarget(interactionID: record.id)
+    }
+
+    func restoreOriginalResponse(of record: ReplayRecordItem) {
+        replayManager.setResponseOverride(nil, forInteractionID: record.id)
+    }
+
+    func restoreOriginalSession() {
+        replayManager.removeAllResponseOverrides()
+    }
+
     func setSection(_ section: ReplayMatchingSection, isCompared: Bool) {
         replayManager.setSection(section, isCompared: isCompared)
     }
@@ -86,6 +110,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
     }
 
     func open(_ record: ReplayRecordItem) {
+        guard record.state.unavailability == nil else { return }
         if let latestMissedLiveInteractionID = record.state.latestMissedLiveInteractionID {
             mismatchTarget = ReplayMismatchTarget(liveInteractionID: latestMissedLiveInteractionID)
         } else {
@@ -202,6 +227,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
             )
         }
         servesMatchesInSequence = replayState.matchingRules.servesMatchesInSequence
+        modifiedResponseCount = replayManager.activeTrace?.responseOverrides?.count ?? 0
         endpointRuleGroups = ReplayEndpointRuleSummary.groups(of: replayState.matchingRules)
         reloadRecordingEntriesIfNeeded()
         reloadRecords()
@@ -253,11 +279,11 @@ final class ReplayConfigurationViewModel: ObservableObject {
             id: entry.interaction.id,
             displayName: entry.displayName,
             endpoint: entry.endpoint,
-            displayPath: entry.displayPath,
             groupIndex: entry.groupIndex,
             isEquivalentToPreviousRecord: entry.isEquivalentToPreviousEntry,
             state: state,
             isEnabled: !replayState.disabledInteractionIDs.contains(entry.interaction.id),
+            isResponseModified: replayManager.responseOverride(forInteractionID: entry.interaction.id) != nil,
             originalInteraction: entry.interaction
         )
     }

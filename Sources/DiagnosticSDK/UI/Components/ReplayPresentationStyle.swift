@@ -140,6 +140,8 @@ extension ReplayRestorationFailure {
             return "“\(traceTitle)” is encrypted. Swipe it in History and tap Replay to enter its password."
         case .traceFileDeleted:
             return "“\(traceTitle)” is no longer in History. Swipe a session in History, then tap Replay."
+        case .traceFileUnreadable:
+            return "“\(traceTitle)” can't be read anymore. Swipe a session in History, then tap Replay."
         }
     }
 }
@@ -148,21 +150,53 @@ extension ReplayRecordingAvailability {
     var title: String {
         switch self {
         case .replayable: return "Ready to replay"
+        case .replayableNetworkFailure: return "Network failure, replayed as recorded"
         case .noResponse: return "No response was recorded"
-        case .missingResponseHeaders: return "Response headers are missing"
-        case .incompleteResponseBody: return "Response body is incomplete"
-        case .unsupportedResponseBody: return "Response body format is not supported"
+        case .cancelledByApplication: return "Cancelled by the app while recording"
+        case .responseBodyOverCaptureLimit(let bodySizeBytes, let captureLimitBytes):
+            return CapturedBodyPresentation.sizeLimitDescription(bodySizeBytes: bodySizeBytes, captureLimitBytes: captureLimitBytes)
+        case .responseBodyDroppedForMemoryBudget: return "Body removed to stay within the memory budget"
+        case .responseBodyNotObservable: return "Body can't be observed for this kind of task"
+        case .binaryResponseBodyNotCaptured(let isImage): return isImage ? "Image not captured" : "Binary response not captured"
+        }
+    }
+
+    var guidance: String {
+        switch self {
+        case .replayable:
+            return "The recorded response is served."
+        case .replayableNetworkFailure:
+            return "The recorded error is returned after the recorded duration."
+        case .noResponse:
+            return "Record this flow again to replay it."
+        case .cancelledByApplication:
+            return "Nothing was received, so this request uses the network."
+        case .responseBodyOverCaptureLimit:
+            return "Larger bodies are never stored, so this request uses the network."
+        case .responseBodyDroppedForMemoryBudget:
+            return "Save the session to History sooner to keep its bodies."
+        case .responseBodyNotObservable:
+            return "Download and stream tasks don't expose their body, so this request uses the network."
+        case .binaryResponseBodyNotCaptured:
+            return "Images and binary files are never stored, so this request uses the network."
         }
     }
 
     var symbolName: String {
         switch self {
         case .replayable: return "checkmark.circle"
+        case .replayableNetworkFailure: return "exclamationmark.icloud"
         case .noResponse: return "wifi.slash"
-        case .missingResponseHeaders: return "list.bullet.rectangle"
-        case .incompleteResponseBody: return "scissors"
-        case .unsupportedResponseBody: return "doc.badge.ellipsis"
+        case .cancelledByApplication: return "xmark.circle"
+        case .responseBodyOverCaptureLimit: return "externaldrive.badge.xmark"
+        case .responseBodyDroppedForMemoryBudget: return "memorychip"
+        case .responseBodyNotObservable: return "eye.slash"
+        case .binaryResponseBodyNotCaptured(let isImage): return isImage ? "photo" : "doc.badge.ellipsis"
         }
+    }
+
+    private static func formattedByteCount(_ byteCount: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(byteCount), countStyle: .binary)
     }
 }
 
@@ -232,16 +266,6 @@ extension ReplayFieldRuleState {
         case .ignoredEverywhere: return "Everywhere"
         case .ignoredAtEndpoint: return "Here"
         }
-    }
-}
-
-enum ReplayRecordGroupStyle {
-    private static let groupTints: [Color] = [.blue, .teal, .indigo, .pink, .orange, .mint]
-    private static let backgroundOpacity = 0.07
-
-    static func background(forGroupIndex groupIndex: Int) -> some View {
-        Color(.secondarySystemGroupedBackground)
-            .overlay(groupTints[groupIndex % groupTints.count].opacity(backgroundOpacity))
     }
 }
 

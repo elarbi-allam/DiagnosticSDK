@@ -85,9 +85,6 @@ struct PlainTextSessionReportRenderer: SessionReportRendering {
             lines += message.headers.map { Self.contentIndentation + "\($0.name): \($0.value)" }
         }
         lines += ["", Self.sectionIndentation + "\(title) BODY · \(message.bodyTitle)"]
-        if let bodyNotice = message.bodyNotice {
-            lines.append(Self.contentIndentation + "! \(bodyNotice)")
-        }
         lines += indentedLines(of: message.body)
         return lines
     }

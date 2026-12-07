@@ -248,7 +248,7 @@ private extension TraceHTTPStatusFilter {
         case .success2xx: return .green
         case .redirect3xx: return .blue
         case .client4xx: return .orange
-        case .server5xx: return .red
+        case .server5xx, .failed: return .red
         }
     }
 }

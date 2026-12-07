@@ -1,6 +1,7 @@
 import UIKit
 import SwiftUI
 
+@MainActor
 public final class DiagnosticUIManager {
     
     public static let shared = DiagnosticUIManager()
@@ -113,6 +114,11 @@ public final class DiagnosticUIManager {
 /// forever since the matching `viewDidDisappear` never came.
 final class DiagnosticDashboardHostingController: UIHostingController<DiagnosticDashboardView> {
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        DiagnosticRuntimeState.isDashboardVisible.update(true)
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         DiagnosticFloatingButtonCoordinator.shared.setSuspended(true)
@@ -120,6 +126,8 @@ final class DiagnosticDashboardHostingController: UIHostingController<Diagnostic
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        DiagnosticRuntimeState.isDashboardVisible.update(false)
+        InteractionComparisonSelection.shared.clear()
         DiagnosticFloatingButtonCoordinator.shared.setSuspended(false)
     }
 }

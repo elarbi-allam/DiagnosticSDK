@@ -9,6 +9,11 @@ import UIKit
 /// 2. The overlay window only accepts touches inside the button frame; every other
 ///    touch falls through to the application.
 /// 3. The window is never made key, so the host keyboard and first responder are untouched.
+enum DiagnosticFloatingButtonPresence {
+    case always
+    case whileReplaying
+}
+
 @MainActor
 final class DiagnosticFloatingButtonCoordinator {
 
@@ -21,6 +26,8 @@ final class DiagnosticFloatingButtonCoordinator {
     private var isStarted = false
     private var isSuspended = false
     private var isReplaySessionRunning = false
+    private var presence = DiagnosticFloatingButtonPresence.always
+    private var isHiddenByUser = false
     private lazy var hostWindowStackObserver = HostWindowStackObserver { [weak self] in
         self?.restackOverlayWindow()
     }
@@ -36,9 +43,10 @@ final class DiagnosticFloatingButtonCoordinator {
     // MARK: - Lifecycle
 
     /// Installs the button. Safe to call several times.
-    func start() {
+    func start(presence: DiagnosticFloatingButtonPresence) {
         guard !isStarted else { return }
         isStarted = true
+        self.presence = presence
         observeReplaySession()
         hostWindowStackObserver.start()
 
@@ -104,11 +112,28 @@ final class DiagnosticFloatingButtonCoordinator {
     /// the application frozen behind an invisible overlay.
     func setSuspended(_ suspended: Bool) {
         isSuspended = suspended
-        window?.rootViewController?.view.isHidden = suspended
-        if suspended {
-            window?.interactiveFrame = .zero
-        } else {
+        if !suspended {
+            isHiddenByUser = false
+        }
+        refreshButtonVisibility()
+    }
+
+    private var isButtonShown: Bool {
+        !isSuspended && !isHiddenByUser && (presence == .always || isReplaySessionRunning)
+    }
+
+    private func hideUntilDashboardIsDismissed() {
+        guard !isReplaySessionRunning else { return }
+        isHiddenByUser = true
+        refreshButtonVisibility()
+    }
+
+    private func refreshButtonVisibility() {
+        window?.rootViewController?.view.isHidden = !isButtonShown
+        if isButtonShown {
             buttonController?.refreshInteractiveFrame()
+        } else {
+            window?.interactiveFrame = .zero
         }
     }
 
@@ -121,7 +146,11 @@ final class DiagnosticFloatingButtonCoordinator {
 
     private func updateReplayIndicator(isReplaySessionRunning: Bool) {
         self.isReplaySessionRunning = isReplaySessionRunning
+        if isReplaySessionRunning {
+            isHiddenByUser = false
+        }
         buttonController?.setReplayIndicatorVisible(isReplaySessionRunning)
+        refreshButtonVisibility()
     }
 
     // MARK: - Window management
@@ -156,20 +185,26 @@ final class DiagnosticFloatingButtonCoordinator {
         overlay.backgroundColor = .clear
         overlay.stackAboveHostWindows(using: .floatingButton)
 
-        let controller = DiagnosticFloatingButtonViewController(configuration: configuration)
+        let controller = DiagnosticFloatingButtonViewController(
+            configuration: configuration,
+            style: DiagnosticFloatingButtonStyle(presence: presence, configuration: configuration)
+        )
         controller.onInteractiveFrameChange = { [weak overlay] frame in
             overlay?.interactiveFrame = frame
         }
         controller.onTap = {
             DiagnosticUIManager.shared.presentDashboard()
         }
+        controller.onHideRequest = { [weak self] in
+            self?.hideUntilDashboardIsDismissed()
+        }
 
         overlay.rootViewController = controller
         // Deliberately not `makeKeyAndVisible`: the host keeps key window status.
         overlay.isHidden = false
-        controller.view.isHidden = isSuspended
-        controller.setReplayIndicatorVisible(isReplaySessionRunning)
         window = overlay
+        controller.setReplayIndicatorVisible(isReplaySessionRunning)
+        refreshButtonVisibility()
 
         print("✅ [DiagnosticSDK] Floating button installed — level \(overlay.windowLevel.rawValue), "
               + "frame \(overlay.frame), scene \(String(describing: overlay.windowScene))")
@@ -200,8 +235,12 @@ final class DiagnosticFloatingButtonWindow: UIWindow, DiagnosticOverlayWindow {
     /// Frame of the button, in window coordinates. Everything outside falls through.
     var interactiveFrame: CGRect = .zero
 
+    override var canBecomeKey: Bool {
+        false
+    }
+
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard !isHidden, !interactiveFrame.isEmpty else { return false }
+        guard !isHidden, rootViewController?.view.isHidden == false, !interactiveFrame.isEmpty else { return false }
         return interactiveFrame.contains(point)
     }
 }
@@ -222,10 +261,16 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     private static let replaySessionAccessibilityValue = "Replay active"
 
     var onTap: (() -> Void)?
+    var onHideRequest: (() -> Void)?
     var onInteractiveFrameChange: ((CGRect) -> Void)?
 
     private let configuration: DiagnosticConfiguration
+    private let style: DiagnosticFloatingButtonStyle
     private var hasPositionedButton = false
+    private var isReplaySessionRunning = false
+    private var dragStartCenter: CGPoint?
+    private let hideTarget = DiagnosticFloatingButtonHideTargetView(frame: .zero)
+    private let hideTargetFeedback = UIImpactFeedbackGenerator(style: .medium)
 
     private var initialPosition: CGPoint? { configuration.floatingButtonInitialPosition }
     private var persistsPosition: Bool { configuration.floatingButtonPersistsPosition }
@@ -235,21 +280,41 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         let size = configuration.floatingButtonSize
         let button = UIButton(type: .system)
         button.frame = CGRect(x: 0, y: 0, width: size, height: size)
-        button.backgroundColor = configuration.floatingButtonColor
-        button.tintColor = configuration.floatingButtonTintColor
-        button.alpha = configuration.floatingButtonOpacity
+        button.backgroundColor = style.backgroundColor
+        button.tintColor = style.tintColor
+        button.alpha = style.opacity
+        button.layer.borderColor = style.borderColor?.cgColor
+        button.layer.borderWidth = style.borderWidth
         button.layer.cornerRadius = size / 2
         button.layer.shadowColor = UIColor.black.cgColor
         button.layer.shadowOpacity = 0.25
         button.layer.shadowRadius = 6
         button.layer.shadowOffset = CGSize(width: 0, height: 2)
         button.layer.shadowPath = UIBezierPath(ovalIn: button.bounds).cgPath
-        button.setImage(Self.resolveIcon(named: configuration.floatingButtonSystemImageName), for: .normal)
+        if !style.backgroundGradientColors.isEmpty {
+            button.setBackgroundImage(makeGradientBackgroundImage(size: button.bounds.size), for: .normal)
+        }
+        button.setImage(Self.resolveIcon(named: style.systemImageName), for: .normal)
         button.accessibilityIdentifier = "diagnostic.floatingButton"
-        button.accessibilityLabel = "Open diagnostics"
+        button.accessibilityLabel = style.accessibilityLabel
         button.addTarget(self, action: #selector(handleTap), for: .touchUpInside)
         return button
     }()
+
+    private func makeGradientBackgroundImage(size: CGSize) -> UIImage {
+        let gradientColors = style.backgroundGradientColors.map(\.cgColor) as CFArray
+        return UIGraphicsImageRenderer(size: size).image { context in
+            let bounds = CGRect(origin: .zero, size: size)
+            UIBezierPath(ovalIn: bounds).addClip()
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: gradientColors, locations: nil) else { return }
+            context.cgContext.drawLinearGradient(
+                gradient,
+                start: CGPoint(x: bounds.midX, y: bounds.minY),
+                end: CGPoint(x: bounds.midX, y: bounds.maxY),
+                options: []
+            )
+        }
+    }
 
     private lazy var replayIndicator: DiagnosticRecordingIndicatorView = {
         let radius = size / 2
@@ -268,6 +333,8 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         return indicator
     }()
 
+    private lazy var replayPulse = DiagnosticReplayPulseView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+
     /// Falls back through a chain of symbols so an unknown name never yields an empty button.
     private static func resolveIcon(named name: String) -> UIImage? {
         let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
@@ -279,8 +346,9 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         return nil
     }
 
-    init(configuration: DiagnosticConfiguration) {
+    init(configuration: DiagnosticConfiguration, style: DiagnosticFloatingButtonStyle) {
         self.configuration = configuration
+        self.style = style
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -297,11 +365,22 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.addSubview(hideTarget)
         view.addSubview(button)
+        button.insertSubview(replayPulse, at: 0)
         button.addSubview(replayIndicator)
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         button.addGestureRecognizer(pan)
+
+        if style.canBeHiddenByDragging {
+            button.accessibilityCustomActions = [
+                UIAccessibilityCustomAction(name: "Hide until the dashboard is opened") { [weak self] _ in
+                    self?.onHideRequest?()
+                    return true
+                }
+            ]
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -313,11 +392,14 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         } else {
             button.center = clamp(button.center)
         }
+        layoutHideTarget()
         publishInteractiveFrame()
     }
 
     func setReplayIndicatorVisible(_ isVisible: Bool) {
-        replayIndicator.isActive = isVisible
+        isReplaySessionRunning = isVisible
+        replayIndicator.isActive = isVisible && style.showsReplayDot
+        replayPulse.isActive = isVisible && style.pulsesWhileReplaying
         button.accessibilityValue = isVisible ? Self.replaySessionAccessibilityValue : nil
     }
 
@@ -328,16 +410,61 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     }
 
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+        if gesture.state == .began {
+            beginDrag()
+        }
+
         let translation = gesture.translation(in: view)
         gesture.setTranslation(.zero, in: view)
 
         button.center = clamp(CGPoint(x: button.center.x + translation.x,
                                       y: button.center.y + translation.y))
         publishInteractiveFrame()
+        updateHideTargetHighlight()
 
         if gesture.state == .ended || gesture.state == .cancelled {
-            storePositionIfNeeded(button.center)
+            endDrag()
         }
+    }
+
+    private var canBeHiddenByDragging: Bool {
+        style.canBeHiddenByDragging && !isReplaySessionRunning
+    }
+
+    private func beginDrag() {
+        dragStartCenter = button.center
+        guard canBeHiddenByDragging else { return }
+        hideTargetFeedback.prepare()
+        hideTarget.setVisible(true)
+    }
+
+    private func updateHideTargetHighlight() {
+        guard canBeHiddenByDragging else { return }
+        let targetCenter = hideTarget.circleCenterInSuperview
+        let distance = hypot(button.center.x - targetCenter.x, button.center.y - targetCenter.y)
+        let isOverTarget = distance <= hideTarget.activationRadius
+        if isOverTarget && !hideTarget.isHighlighted {
+            hideTargetFeedback.impactOccurred()
+        }
+        hideTarget.setHighlighted(isOverTarget)
+    }
+
+    private func endDrag() {
+        let isDroppedOnHideTarget = canBeHiddenByDragging && hideTarget.isHighlighted
+        hideTarget.setVisible(false)
+        defer { dragStartCenter = nil }
+        guard isDroppedOnHideTarget, let dragStartCenter else {
+            storePositionIfNeeded(button.center)
+            return
+        }
+        button.center = dragStartCenter
+        publishInteractiveFrame()
+        onHideRequest?()
+    }
+
+    private func layoutHideTarget() {
+        let targetHeight = DiagnosticFloatingButtonHideTargetView.preferredHeight(bottomSafeAreaInset: view.safeAreaInsets.bottom)
+        hideTarget.frame = CGRect(x: 0, y: view.bounds.maxY - targetHeight, width: view.bounds.width, height: targetHeight)
     }
 
     // MARK: - Positioning

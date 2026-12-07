@@ -4,6 +4,7 @@ struct ReplayConfigurationView: View {
     @StateObject private var viewModel = ReplayConfigurationViewModel()
     @ObservedObject private var comparisonSelection = InteractionComparisonSelection.shared
     @Environment(\.interactionComparisonPresenter) private var presentComparison
+    @State private var isConfirmingOriginalSessionRestore = false
 
     var body: some View {
         Group {
@@ -15,9 +16,13 @@ struct ReplayConfigurationView: View {
                         replayableRecordCount: viewModel.replayableRecordCount,
                         onStop: viewModel.stopReplay
                     )
+                    if viewModel.modifiedResponseCount > 0 {
+                        modifiedResponsesSection
+                    }
                     matchingRulesSection
                     servingOrderSection
-                    recordsSection
+                    recordsFilterSection
+                    recordGroupSections
                 }
                 .listStyle(InsetGroupedListStyle())
             } else if let restorationFailureExplanation = viewModel.restorationFailureExplanation {
@@ -51,6 +56,38 @@ struct ReplayConfigurationView: View {
         }
         .sheet(item: $viewModel.fieldPickerSection) { section in
             ReplayFieldPickerView(section: section, viewModel: viewModel)
+        }
+        .sheet(item: $viewModel.responseEditorTarget) { target in
+            ReplayResponseEditorView(target: target)
+        }
+    }
+
+    private var modifiedResponsesSection: some View {
+        Section {
+            Label {
+                Text(verbatim: viewModel.modifiedResponseCount == 1 ? "1 modified response" : "\(viewModel.modifiedResponseCount) modified responses")
+            } icon: {
+                Image(systemName: "pencil.circle.fill")
+                    .foregroundStyle(.orange)
+            }
+            Button(role: .destructive) {
+                isConfirmingOriginalSessionRestore = true
+            } label: {
+                Label(verbatim: "Restore Original Session", systemImage: "arrow.uturn.backward")
+            }
+            .confirmationDialog(
+                Text(verbatim: "Restore the original session?"),
+                isPresented: $isConfirmingOriginalSessionRestore,
+                titleVisibility: .visible
+            ) {
+                Button(role: .destructive, action: viewModel.restoreOriginalSession) {
+                    Text(verbatim: "Restore Original Session")
+                }
+            } message: {
+                Text(verbatim: "Every modified response goes back to what was recorded, in this session file too.")
+            }
+        } footer: {
+            Text(verbatim: "Modified responses are saved in the session file, so they travel with it when you share it.")
         }
     }
 
@@ -115,45 +152,46 @@ struct ReplayConfigurationView: View {
         }
     }
 
-    private var recordsSection: some View {
+    private var recordsFilterSection: some View {
         Section {
             if viewModel.visibleRecords.isEmpty {
-                Image(systemName: viewModel.recordFilter.symbolName)
-                    .font(.title2)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .accessibilityLabel(verbatim: "No recordings in this filter")
-            } else {
-                ForEach(viewModel.visibleRecords) { record in
+                Text(verbatim: "No recordings in this filter")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } header: {
+            HStack {
+                Text(verbatim: "Recordings")
+                Spacer()
+                ReplayRecordFilterMenu(
+                    selectedFilter: $viewModel.recordFilter,
+                    recordCount: viewModel.recordCount(for:)
+                )
+            }
+            .textCase(nil)
+        }
+    }
+
+    private var recordGroupSections: some View {
+        ForEach(viewModel.visibleRecordGroups) { recordGroup in
+            Section {
+                ForEach(recordGroup.records) { record in
                     let comparableReference = viewModel.comparableReference(of: record)
                     ReplayRecordRow(
                         record: record,
                         onOpen: { openOrCompare(record, comparableReference: comparableReference) },
                         onToggle: { isEnabled in
                             viewModel.setInteractionEnabled(record.id, isEnabled: isEnabled)
-                        }
+                        },
+                        onEditResponse: { viewModel.editResponse(of: record) },
+                        onRestoreOriginalResponse: { viewModel.restoreOriginalResponse(of: record) }
                     )
                     .comparableInteraction(comparableReference, opensComparisonOnTap: false)
                 }
+            } header: {
+                ReplayRecordGroupHeader(endpoint: recordGroup.endpoint, recordCount: recordGroup.records.count)
             }
-        } header: {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(ReplayRecordFilter.allCases, id: \.self) { filter in
-                        ReplayCounterChip(
-                            symbolName: filter.symbolName,
-                            count: viewModel.recordCount(for: filter),
-                            tint: filter.tint,
-                            isSelected: viewModel.recordFilter == filter,
-                            action: { viewModel.recordFilter = filter }
-                        )
-                        .accessibilityLabel(verbatim: "\(filter.accessibilityName), \(viewModel.recordCount(for: filter))")
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            .textCase(nil)
         }
     }
 }

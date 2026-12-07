@@ -1,6 +1,6 @@
 import Foundation
 
-struct NetworkTimingRow: Identifiable {
+struct NetworkTimingRow: Identifiable, Equatable {
     let title: String
     let value: String
 
@@ -15,13 +15,15 @@ enum NetworkTimingRowsBuilder {
         appendDuration(title: "Network", milliseconds: timing.networkDurationMs, to: &rows)
         appendDuration(title: "App perceived", milliseconds: timing.appPerceivedDurationMs, to: &rows)
         if let phases = timing.phases {
-            appendDuration(title: "DNS lookup", milliseconds: phases.domainLookupMs, to: &rows)
-            appendDuration(title: "Connection", milliseconds: phases.connectionMs, to: &rows)
-            appendDuration(title: "TLS handshake", milliseconds: phases.secureConnectionMs, to: &rows)
-            appendDuration(title: "Request sent", milliseconds: phases.requestSendMs, to: &rows)
-            appendDuration(title: "Server wait", milliseconds: phases.serverWaitMs, to: &rows)
-            appendDuration(title: "Download", milliseconds: phases.downloadMs, to: &rows)
+            for phase in NetworkTimingPhase.allCases {
+                appendDuration(title: phase.title, milliseconds: phase.milliseconds(in: phases), to: &rows)
+            }
         }
+        return rows + makeConnectionRows(for: timing)
+    }
+
+    static func makeConnectionRows(for timing: NetworkTiming) -> [NetworkTimingRow] {
+        var rows: [NetworkTimingRow] = []
         if let networkProtocol = timing.networkProtocol {
             rows.append(NetworkTimingRow(title: "Protocol", value: networkProtocol))
         }

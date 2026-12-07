@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum StructuredBodyFormatter {
@@ -33,10 +34,27 @@ enum StructuredBodyFormatter {
     }
 
     static func multipartSummary(from data: Data, contentType: String?) -> String? {
+        let summaries = multipartParts(of: data, contentType: contentType).enumerated().map { partIndex, part in
+            summary(ofPartNumber: partIndex + 1, headers: part.headers, body: part.body)
+        }
+        return summaries.isEmpty ? nil : summaries.joined(separator: "\n\n")
+    }
+
+    static func multipartBodyWithoutBinaryContent(from data: Data, contentType: String?) -> String? {
         guard let boundary = multipartBoundary(of: contentType) else { return nil }
+        let parts = multipartParts(of: data, contentType: contentType)
+        guard !parts.isEmpty else { return nil }
+        let renderedParts = parts.map { part in
+            "--\(boundary)\r\n\(part.headers)\r\n\r\n\(storedText(ofPartWithHeaders: part.headers, body: part.body))\r\n"
+        }
+        return renderedParts.joined() + "--\(boundary)--"
+    }
+
+    private static func multipartParts(of data: Data, contentType: String?) -> [(headers: String, body: Data)] {
+        guard let boundary = multipartBoundary(of: contentType) else { return [] }
         let delimiter = Data("--\(boundary)".utf8)
         let headerSeparator = Data("\r\n\r\n".utf8)
-        var summaries: [String] = []
+        var parts: [(headers: String, body: Data)] = []
         var searchRange = data.startIndex..<data.endIndex
 
         while let delimiterRange = data.range(of: delimiter, in: searchRange) {
@@ -47,13 +65,29 @@ enum StructuredBodyFormatter {
             if let headerSeparatorRange = part.range(of: headerSeparator) {
                 let headers = String(decoding: part[part.startIndex..<headerSeparatorRange.lowerBound], as: UTF8.self)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                let partBody = trimmingTrailingLineBreak(of: part[headerSeparatorRange.upperBound..<part.endIndex])
-                summaries.append(summary(ofPartNumber: summaries.count + 1, headers: headers, body: partBody))
+                parts.append((headers: headers, body: trimmingTrailingLineBreak(of: part[headerSeparatorRange.upperBound..<part.endIndex])))
             }
             guard let nextDelimiterRange else { break }
             searchRange = nextDelimiterRange.lowerBound..<data.endIndex
         }
-        return summaries.isEmpty ? nil : summaries.joined(separator: "\n\n")
+        return parts
+    }
+
+    private static func storedText(ofPartWithHeaders headers: String, body: Data) -> String {
+        if partKind(headers: headers, body: body).isTextual, let text = String(data: body, encoding: .utf8) {
+            return text
+        }
+        let digest = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+        return "[Binary content not stored · \(CapturedBodyPresentation.formattedByteCount(body.count)) · SHA-256 \(digest)]"
+    }
+
+    private static func partKind(headers: String, body: Data) -> NetworkContentKind {
+        let partContentType = headers
+            .components(separatedBy: .newlines)
+            .first { $0.lowercased().hasPrefix("content-type:") }?
+            .dropFirst("content-type:".count)
+            .trimmingCharacters(in: .whitespaces)
+        return NetworkContentType.kind(ofContentType: partContentType, sniffing: body)
     }
 
     static func multipartBoundary(of contentType: String?) -> String? {
@@ -75,14 +109,8 @@ enum StructuredBodyFormatter {
     }
 
     private static func summary(ofPartNumber partNumber: Int, headers: String, body: Data) -> String {
-        let partContentType = headers
-            .components(separatedBy: .newlines)
-            .first { $0.lowercased().hasPrefix("content-type:") }?
-            .dropFirst("content-type:".count)
-            .trimmingCharacters(in: .whitespaces)
-        let partKind = NetworkContentType.kind(ofContentType: partContentType, sniffing: body)
         let renderedBody: String
-        if partKind.isTextual, let text = String(data: body, encoding: .utf8) {
+        if partKind(headers: headers, body: body).isTextual, let text = String(data: body, encoding: .utf8) {
             renderedBody = text
         } else {
             renderedBody = "[Binary content, \(CapturedBodyPresentation.formattedByteCount(body.count))]"

@@ -6,7 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Injects screen tracking into the view controller lifecycle.
 /// Swizzles `viewDidLoad` and `viewWillAppear:` to keep screen context up to date.
-+ (void)diagnostic_swizzleLifecycle;
++ (void)diagnosticSDK_swizzleLifecycle;
 
 @end
 

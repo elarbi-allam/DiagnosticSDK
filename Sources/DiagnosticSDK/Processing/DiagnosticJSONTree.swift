@@ -56,6 +56,28 @@ enum DiagnosticJSONTree {
         return rows
     }
 
+    static func rows(
+        afterTogglingRowAt toggledPath: DiagnosticJSONPath,
+        in currentRows: [DiagnosticJSONTreeRow],
+        expandedPaths: Set<DiagnosticJSONPath>
+    ) -> [DiagnosticJSONTreeRow]? {
+        guard let toggledRowIndex = currentRows.firstIndex(where: { $0.path == toggledPath }) else { return nil }
+        let toggledRow = currentRows[toggledRowIndex]
+        let subtreeEndIndex = currentRows[(toggledRowIndex + 1)...].firstIndex { $0.depth <= toggledRow.depth } ?? currentRows.endIndex
+        var subtreeRows: [DiagnosticJSONTreeRow] = []
+        appendRows(
+            of: toggledRow.value,
+            label: toggledRow.label,
+            path: toggledRow.path,
+            depth: toggledRow.depth,
+            expandedPaths: expandedPaths,
+            to: &subtreeRows
+        )
+        var updatedRows = currentRows
+        updatedRows.replaceSubrange(toggledRowIndex..<subtreeEndIndex, with: subtreeRows)
+        return updatedRows
+    }
+
     private static func collectContainerPaths(
         of value: DiagnosticJSONValue,
         at path: DiagnosticJSONPath,

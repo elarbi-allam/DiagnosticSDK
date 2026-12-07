@@ -4,18 +4,15 @@ enum NetworkEventBuilder {
 
     static func build(
         request: URLRequest,
+        requestModel: RequestModel,
         response: URLResponse?,
         data: Data?,
         receivedByteCount: Int? = nil,
         captureId: String,
         startedAt: Date,
         timing: NetworkTiming,
-        screenName: String?,
-        screenVisitId: Int?,
         error: Error? = nil
     ) -> NetworkEvent {
-        let requestModel = makeRequestModel(from: request, screenName: screenName, screenVisitId: screenVisitId)
-
         let httpResponse = response as? HTTPURLResponse
         let responseHeaders = httpResponse?.allHeaderFields as? [String: String] ?? [:]
         let responseBody = CapturedBody(
@@ -31,8 +28,10 @@ enum NetworkEventBuilder {
             bodySizeBytes: responseBody.sizeBytes,
             errorDescription: error?.localizedDescription,
             bodyEncoding: responseBody.encoding,
-            isBodyTruncated: responseBody.isTruncated ? true : nil,
-            bodyOmission: responseBody.omission
+            bodyCaptureLimitBytes: responseBody.captureLimitBytes,
+            bodyOmission: responseBody.omission,
+            networkError: CapturedNetworkError(capturing: error),
+            finalURL: finalURL(of: httpResponse, requestedURL: request.url)
         )
 
         return NetworkEvent(
@@ -44,6 +43,11 @@ enum NetworkEventBuilder {
             startedAt: startedAt,
             timing: timing
         )
+    }
+
+    private static func finalURL(of response: HTTPURLResponse?, requestedURL: URL?) -> String? {
+        guard let responseURL = response?.url, responseURL != requestedURL else { return nil }
+        return responseURL.absoluteString
     }
 
     static func makeRequestModel(from request: URLRequest, screenName: String?, screenVisitId: Int?) -> RequestModel {
@@ -63,7 +67,7 @@ enum NetworkEventBuilder {
             screenVisitId: screenVisitId,
             bodySizeBytes: requestBody.sizeBytes,
             bodyEncoding: requestBody.encoding,
-            isBodyTruncated: requestBody.isTruncated ? true : nil,
+            bodyCaptureLimitBytes: requestBody.captureLimitBytes,
             bodyOmission: requestBody.omission,
             bodyFingerprint: requestBodyFingerprint
         )

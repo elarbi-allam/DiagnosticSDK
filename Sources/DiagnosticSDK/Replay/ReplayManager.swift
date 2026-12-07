@@ -17,49 +17,29 @@ public enum ReplayError: LocalizedError {
 public final class ReplayManager: ObservableObject {
     public static let shared = ReplayManager()
 
-    // UI writes these flags; networking core reads them to decide replay behavior.
-    @Published public var isReplayActive: Bool = false {
-        didSet { publishNetworkingState() }
-    }
-    @Published public private(set) var matchingRules: ReplayMatchingRules {
-        didSet {
-            persistenceStore.matchingRules = matchingRules
-            publishNetworkingState()
-        }
-    }
-    @Published public var disabledInteractionIDs: Set<String> = [] {
-        didSet {
-            if let activeTraceFileName {
-                persistenceStore.setDisabledInteractionIDs(disabledInteractionIDs, forTraceFileName: activeTraceFileName)
-            }
-            publishNetworkingState()
-        }
-    }
-
-    /// Active trace loaded from selected history JSON.
-    @Published public var activeTrace: SessionTrace? {
-        didSet { publishNetworkingState() }
-    }
-
-    /// Identifier of the trace file used for the current replay session (history selection / deletion logic).
-    @Published public var activeReplayTraceFileId: String? {
-        didSet {
-            persistenceStore.activeTraceFileName = activeTraceFileName
-        }
-    }
-
+    @Published public private(set) var isReplayActive = false
+    @Published public private(set) var matchingRules: ReplayMatchingRules
+    @Published public private(set) var disabledInteractionIDs: Set<String> = []
+    @Published public private(set) var activeTrace: SessionTrace?
+    @Published public private(set) var activeReplayTraceFileId: String?
     @Published private(set) var restorationFailure: ReplayRestorationFailure?
 
     nonisolated static func traceTitle(ofTraceFileID traceFileID: String?) -> String? {
         traceFileID.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
     }
 
+    nonisolated static func traceFileName(ofTraceFileID traceFileID: String?) -> String? {
+        traceFileID.map { URL(fileURLWithPath: $0).lastPathComponent }
+    }
+
     private var activeTraceFileName: String? {
-        activeReplayTraceFileId.map { URL(fileURLWithPath: $0).lastPathComponent }
+        Self.traceFileName(ofTraceFileID: activeReplayTraceFileId)
     }
 
     private let persistenceStore: ReplayPersistenceStore
     private let serveJournal: ReplayServeJournal
+    private let networkingStateSubject = CurrentValueSubject<ReplayNetworkingState, Never>(.inactive)
+    private var replayedTrace: SessionTrace?
 
     private init(
         persistenceStore: ReplayPersistenceStore = ReplayPersistenceStore(),
@@ -67,7 +47,7 @@ public final class ReplayManager: ObservableObject {
     ) {
         self.persistenceStore = persistenceStore
         self.serveJournal = serveJournal
-        self.matchingRules = persistenceStore.matchingRules
+        self.matchingRules = persistenceStore.matchingRules(forTraceFileName: nil)
         publishNetworkingState()
     }
 
@@ -75,27 +55,45 @@ public final class ReplayManager: ObservableObject {
         guard !trace.screens.isEmpty else { throw ReplayError.emptyTrace }
 
         serveJournal.reset()
+        let traceFileName = Self.traceFileName(ofTraceFileID: traceFileId)
         activeReplayTraceFileId = traceFileId
-        disabledInteractionIDs = activeTraceFileName.map { persistenceStore.disabledInteractionIDs(forTraceFileName: $0) } ?? []
-        activeTrace = trace
+        matchingRules = persistenceStore.matchingRules(forTraceFileName: traceFileName)
+        disabledInteractionIDs = traceFileName.map(persistenceStore.disabledInteractionIDs(forTraceFileName:)) ?? []
+        replaceActiveTrace(with: trace.removingResponseOverrides())
         isReplayActive = true
         restorationFailure = nil
+        persistenceStore.activeTraceFileName = traceFileName
+        recordReplayUse()
+        publishNetworkingState()
     }
 
     func reportRestorationFailure(_ failure: ReplayRestorationFailure) {
         restorationFailure = failure
     }
 
+    func recordReplayUse() {
+        guard isReplaySessionRunning else { return }
+        persistenceStore.lastReplayUseDate = Date()
+    }
+
     public func deactivate() {
-        resetReplayState()
+        serveJournal.reset()
+        activeTrace = nil
+        replayedTrace = nil
+        activeReplayTraceFileId = nil
+        disabledInteractionIDs = []
+        isReplayActive = false
+        matchingRules = persistenceStore.matchingRules(forTraceFileName: nil)
+        persistenceStore.activeTraceFileName = nil
+        publishNetworkingState()
+    }
+
+    func forgetReplaySettings(ofTraceFileIDs traceFileIDs: [String]) {
+        traceFileIDs.compactMap(Self.traceFileName(ofTraceFileID:)).forEach(persistenceStore.forgetReplaySettings(ofTraceFileName:))
     }
 
     public func setInteractionEnabled(_ interactionID: String, isEnabled: Bool) {
-        if isEnabled {
-            disabledInteractionIDs.remove(interactionID)
-        } else {
-            disabledInteractionIDs.insert(interactionID)
-        }
+        setInteractionsEnabled([interactionID], isEnabled: isEnabled)
     }
 
     public func setInteractionsEnabled(_ interactionIDs: Set<String>, isEnabled: Bool) {
@@ -104,44 +102,78 @@ public final class ReplayManager: ObservableObject {
         } else {
             disabledInteractionIDs.formUnion(interactionIDs)
         }
+        if let activeTraceFileName {
+            persistenceStore.setDisabledInteractionIDs(disabledInteractionIDs, forTraceFileName: activeTraceFileName)
+        }
+        publishNetworkingState()
     }
 
     public func setSection(_ section: ReplayMatchingSection, isCompared: Bool) {
-        matchingRules.setSection(section, isCompared: isCompared)
+        updateMatchingRules { $0.setSection(section, isCompared: isCompared) }
     }
 
     public func ignore(_ ignoredField: ReplayIgnoredField) {
-        matchingRules.ignoredFields.insert(ignoredField)
+        updateMatchingRules { $0.ignoredFields.insert(ignoredField) }
     }
 
     public func stopIgnoring(_ ignoredField: ReplayIgnoredField) {
-        matchingRules.ignoredFields.remove(ignoredField)
+        updateMatchingRules { $0.ignoredFields.remove(ignoredField) }
     }
 
     public func setBasePath(_ basePath: String, of endpoint: ReplayEndpoint) {
-        matchingRules.setBasePath(basePath, of: endpoint)
+        updateMatchingRules { $0.setBasePath(basePath, of: endpoint) }
     }
 
     public func setServesMatchesInSequence(_ servesMatchesInSequence: Bool) {
-        matchingRules.servesMatchesInSequence = servesMatchesInSequence
+        updateMatchingRules { $0.servesMatchesInSequence = servesMatchesInSequence }
     }
 
-    private func resetReplayState() {
-        serveJournal.reset()
-        activeTrace = nil
-        activeReplayTraceFileId = nil
-        disabledInteractionIDs = []
-        isReplayActive = false
+    func originalInteraction(withID interactionID: String) -> NetworkInteraction? {
+        activeTrace?.interaction(withID: interactionID)
+    }
+
+    func responseOverride(forInteractionID interactionID: String) -> ReplayResponseOverride? {
+        activeTrace?.responseOverrides?[interactionID]
+    }
+
+    public func setResponseOverride(_ responseOverride: ReplayResponseOverride?, forInteractionID interactionID: String) {
+        guard let activeTrace else { return }
+        updateActiveTrace(with: activeTrace.settingResponseOverride(responseOverride, forInteractionID: interactionID))
+    }
+
+    public func removeAllResponseOverrides() {
+        guard let activeTrace, activeTrace.hasResponseOverrides else { return }
+        updateActiveTrace(with: activeTrace.removingResponseOverrides())
+    }
+
+    private func updateActiveTrace(with updatedTrace: SessionTrace) {
+        replaceActiveTrace(with: updatedTrace)
+        publishNetworkingState()
+    }
+
+    private func replaceActiveTrace(with trace: SessionTrace) {
+        let replayedTrace = trace.applyingResponseOverrides()
+        ReplayMatchEngine.shared.prepareCandidatesInBackground(for: replayedTrace)
+        self.replayedTrace = replayedTrace
+        activeTrace = trace
+    }
+
+    private func updateMatchingRules(_ update: (inout ReplayMatchingRules) -> Void) {
+        update(&matchingRules)
+        persistenceStore.setMatchingRules(matchingRules, forTraceFileName: activeTraceFileName)
+        publishNetworkingState()
     }
 
     private func publishNetworkingState() {
-        ReplayStateMirror.current.update(networkingState)
+        let state = networkingState
+        ReplayStateMirror.current.update(state)
+        networkingStateSubject.send(state)
     }
 
     var networkingState: ReplayNetworkingState {
         ReplayNetworkingState(
             isReplayActive: isReplayActive,
-            activeTrace: activeTrace,
+            activeTrace: replayedTrace,
             disabledInteractionIDs: disabledInteractionIDs,
             matchingRules: matchingRules
         )
@@ -165,15 +197,7 @@ extension ReplayManager: ReplaySessionStatusProviding {
     }
 
     var replayNetworkingStatePublisher: AnyPublisher<ReplayNetworkingState, Never> {
-        Publishers.CombineLatest4($isReplayActive, $activeTrace, $disabledInteractionIDs, $matchingRules)
-            .map { isReplayActive, activeTrace, disabledInteractionIDs, matchingRules in
-                ReplayNetworkingState(
-                    isReplayActive: isReplayActive,
-                    activeTrace: activeTrace,
-                    disabledInteractionIDs: disabledInteractionIDs,
-                    matchingRules: matchingRules
-                )
-            }
+        networkingStateSubject
             .receive(on: RunLoop.main)
             .eraseToAnyPublisher()
     }

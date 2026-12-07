@@ -8,6 +8,8 @@ final class UndoableRemovalTests: XCTestCase {
         let store = DiagnosticSessionStore()
         store.save(event: Self.event(captureId: "first"))
         let viewModel = LiveSessionViewModel(store: store)
+        let loadedSnapshot = expectation(for: NSPredicate { _, _ in !viewModel.snapshot.screens.isEmpty }, evaluatedWith: nil)
+        wait(for: [loadedSnapshot], timeout: 2)
 
         viewModel.clearCurrentSession()
 
@@ -93,6 +95,10 @@ private final class RecordingHistoryFileManager: SessionHistoryFileManaging, @un
         return SessionHistoryFileService.DeletionReport(deleted: true, deletedPath: fileURL.path, debugMessage: "")
     }
 
+    func inspectImportedTrace(at sourceURL: URL) throws -> TraceImportCandidate {
+        throw CocoaError(.featureUnsupported)
+    }
+
     func copyImportedTrace(from sourceURL: URL) throws -> URL {
         throw CocoaError(.featureUnsupported)
     }
@@ -114,5 +120,5 @@ private struct InertReplayCoordinator: SessionReplayCoordinating {
     func activateReplay(for file: DiagnosticTraceFileInfo, password: String?) async throws {}
     func stopReplay() {}
     func isReplaySelected(_ file: DiagnosticTraceFileInfo) -> Bool { false }
-    func deactivateReplayIfNeeded(for filesToDelete: [DiagnosticTraceFileInfo]) {}
+    func releaseReplay(of deletedFiles: [DiagnosticTraceFileInfo]) {}
 }

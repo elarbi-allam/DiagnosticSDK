@@ -49,13 +49,14 @@ final class TaskCaptureRegistry {
     func appendResponseData(_ data: Data, to task: URLSessionTask) {
         let declaredContentKind = NetworkContentType.kind(ofDeclaredContentType: task.response?.mimeType)
         let isResponseBodyCapturable = declaredContentKind?.isCapturable ?? true
+        let maximumStoredResponseByteCount = DiagnosticConfiguration.current.captureLimits.maximumStoredBodyByteCount
 
         lock.lock()
         defer { lock.unlock() }
 
         guard let entry = activeEntry(of: task), entry.channel == .sessionDelegate else { return }
         entry.receivedResponseByteCount += data.count
-        let remainingCapacity = CapturedBody.maximumStoredByteCount + 1 - entry.accumulatedResponseBody.count
+        let remainingCapacity = maximumStoredResponseByteCount + 1 - entry.accumulatedResponseBody.count
         guard isResponseBodyCapturable, remainingCapacity > 0 else { return }
         entry.accumulatedResponseBody.append(data.prefix(remainingCapacity))
     }

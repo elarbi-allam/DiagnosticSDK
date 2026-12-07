@@ -172,43 +172,41 @@ struct ReplayRecordRow: View {
     let record: ReplayRecordItem
     let onOpen: () -> Void
     let onToggle: (Bool) -> Void
+    let onEditResponse: () -> Void
+    let onRestoreOriginalResponse: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Button(action: onOpen) {
-                HStack(spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    ReplayRecordStateSymbol(state: record.state)
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
-                            if record.isEquivalentToPreviousRecord {
-                                Image(systemName: "equal.circle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityLabel(verbatim: "Matches like the previous recording")
-                            }
                             Text(record.displayName)
-                                .font(.body.weight(.semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                                .truncationMode(.middle)
+                                .font(.subheadline.weight(.semibold))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            ReplayMethodBadge(method: record.endpoint.method)
-                            Text(record.displayPath)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .truncationMode(.middle)
+                        recordingDetails
+                            .font(.caption.monospacedDigit())
+                        HStack(spacing: 6) {
+                            ReplayRecordStateTag(state: record.state)
+                            if record.isResponseModified {
+                                ReplayModifiedTag()
+                            }
+                            if record.isEquivalentToPreviousRecord {
+                                Text(verbatim: "Same match as above")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         if let unavailability = record.state.unavailability {
-                            Label(unavailability.title, systemImage: unavailability.symbolName)
-                                .font(.caption.weight(.medium))
+                            Text(unavailability.title)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Spacer(minLength: 6)
-                    ReplayRecordStateBadge(state: record.state)
+                    Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
@@ -220,45 +218,149 @@ struct ReplayRecordRow: View {
                     .accessibilityLabel(verbatim: "Include in replay")
             }
         }
-        .padding(.vertical, 4)
-        .opacity(record.isEnabled ? 1 : 0.5)
+        .padding(.vertical, 2)
+        .opacity(record.isEnabled ? 1 : 0.45)
         .animation(.easeInOut(duration: 0.2), value: record.isEnabled)
-        .listRowBackground(ReplayRecordGroupStyle.background(forGroupIndex: record.groupIndex))
+        .contextMenu {
+            Button(action: onEditResponse) {
+                Label(verbatim: "Edit Response", systemImage: "pencil")
+            }
+            if record.isResponseModified {
+                Button(action: onRestoreOriginalResponse) {
+                    Label(verbatim: "Restore Original Response", systemImage: "arrow.uturn.backward")
+                }
+            }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button(action: onEditResponse) {
+                Label(verbatim: "Edit", systemImage: "pencil")
+            }
+            .tint(.accentColor)
+            if record.isResponseModified {
+                Button(action: onRestoreOriginalResponse) {
+                    Label(verbatim: "Original", systemImage: "arrow.uturn.backward")
+                }
+                .tint(Color(.systemGray2))
+            }
+        }
+    }
+
+    private var recordingDetails: Text {
+        let time = Text(verbatim: record.originalInteraction.startedAt.formatted(date: .omitted, time: .standard))
+            .foregroundColor(.secondary)
+        guard let status = record.originalInteraction.response?.status, status > 0 else { return time }
+        return Text(verbatim: "\(status)").fontWeight(.semibold).foregroundColor(HTTPStatusCodeStyle.tint(of: status))
+            + Text(verbatim: " · ").foregroundColor(.secondary)
+            + time
     }
 }
 
-private struct ReplayRecordStateBadge: View {
+struct ReplayRecordGroupHeader: View {
+    let endpoint: ReplayEndpoint
+    let recordCount: Int
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            ReplayMethodBadge(method: endpoint.method)
+            Text(endpoint.path)
+                .font(.caption.monospaced().weight(.medium))
+                .foregroundColor(Color(.label))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Text(verbatim: "\(recordCount)")
+                .font(.caption.monospacedDigit())
+                .foregroundColor(Color(.secondaryLabel))
+        }
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct ReplayRecordFilterMenu: View {
+    @Binding var selectedFilter: ReplayRecordFilter
+    let recordCount: (ReplayRecordFilter) -> Int
+
+    var body: some View {
+        Menu {
+            Picker(selection: $selectedFilter) {
+                ForEach(ReplayRecordFilter.allCases, id: \.self) { filter in
+                    Text(verbatim: "\(filter.title) (\(recordCount(filter)))").tag(filter)
+                }
+            } label: {
+                EmptyView()
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: "\(selectedFilter.title) · \(recordCount(selectedFilter))")
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(.footnote.weight(.medium))
+        }
+        .textCase(nil)
+    }
+}
+
+private struct ReplayRecordStateSymbol: View {
     let state: ReplayRecordState
 
     var body: some View {
-        Group {
-            if case .served(let count, let latestMissedLiveInteractionID) = state {
-                VStack(alignment: .trailing, spacing: 4) {
-                    HStack(spacing: 4) {
-                        Image(systemName: state.symbolName)
-                        Text(verbatim: "\(count)")
-                    }
-                    .font(.caption.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(state.tint)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(state.tint.opacity(0.14), in: Capsule())
-                    if latestMissedLiveInteractionID != nil {
-                        Image(systemName: ReplayLiveRequestSource.missed.symbolName)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ReplayLiveRequestSource.missed.tint)
-                    }
-                }
-            } else {
-                Image(systemName: state.symbolName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(state.tint)
-            }
+        Image(systemName: state.symbolName)
+            .font(.subheadline)
+            .foregroundStyle(state.tint)
+            .frame(width: 18)
+            .accessibilityLabel(state.accessibilityLabel)
+    }
+}
+
+private struct ReplayModifiedTag: View {
+    var body: some View {
+        Label {
+            Text(verbatim: "Modified")
+        } icon: {
+            Image(systemName: "pencil.circle.fill")
         }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(state.accessibilityLabel)
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(Color.indigo)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Color.indigo.opacity(0.14), in: Capsule())
+        .labelStyle(ReplayCompactTagLabelStyle())
+        .accessibilityLabel(verbatim: "Response modified")
+    }
+}
+
+private struct ReplayCompactTagLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+private struct ReplayRecordStateTag: View {
+    let state: ReplayRecordState
+
+    var body: some View {
+        Text(verbatim: title)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(state.tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(state.tint.opacity(0.12), in: Capsule())
+            .accessibilityHidden(true)
+    }
+
+    private var title: String {
+        switch state {
+        case .served(let count, let latestMissedLiveInteractionID):
+            let servedTitle = count == 1 ? "Served" : "Served \(count)\u{00D7}"
+            return latestMissedLiveInteractionID == nil ? servedTitle : servedTitle + " · then not matched"
+        case .missed: return "Not matched"
+        case .waiting: return "Not requested yet"
+        case .unavailable: return "Can't be replayed"
+        }
     }
 }
 

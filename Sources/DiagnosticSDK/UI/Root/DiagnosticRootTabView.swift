@@ -32,19 +32,19 @@ struct DiagnosticRootTabView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            tabContent { LiveSessionView() }
+            tabContent(title: "Live") { LiveSessionView() }
                 .tabItem {
                     Label(verbatim: "Live", systemImage: "waveform.path.ecg")
                 }
                 .tag(DiagnosticRootTab.live)
 
-            tabContent { SessionHistoryView() }
+            tabContent(title: "History") { SessionHistoryView() }
                 .tabItem {
                     Label(verbatim: "History", systemImage: "clock.arrow.circlepath")
                 }
                 .tag(DiagnosticRootTab.history)
 
-            tabContent { ReplayConfigurationView() }
+            tabContent(title: "Replay") { ReplayConfigurationView() }
                 .tabItem {
                     Label(verbatim: "Replay", systemImage: "play.rectangle.on.rectangle")
                 }
@@ -60,10 +60,10 @@ struct DiagnosticRootTabView: View {
         }
     }
 
-    private func tabContent<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    private func tabContent<Content: View>(title: String, @ViewBuilder _ content: () -> Content) -> some View {
         NavigationView {
             content()
-                .navigationBarTitle(verbatim: "Diagnostic", displayMode: .inline)
+                .navigationBarTitle(Text(verbatim: title), displayMode: .inline)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button {

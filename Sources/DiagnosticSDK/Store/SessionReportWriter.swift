@@ -14,9 +14,8 @@ enum SessionReportFormat {
 
 enum SessionReportWriter {
 
-    static func writeReport(of session: SessionTrace, format: SessionReportFormat, redaction: DiagnosticExportRedaction) throws -> URL {
+    static func writeReport(of session: SessionTrace, format: SessionReportFormat, redactor: SessionTraceRedactor) throws -> URL {
         let renderer = format.renderer
-        let redactor = SessionTraceRedactor(redaction: redaction)
         let reportURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(reportFileName(for: session, fileExtension: renderer.fileExtension))
         FileManager.default.createFile(atPath: reportURL.path, contents: nil)
@@ -40,9 +39,9 @@ enum SessionReportWriter {
         return reportURL
     }
 
-    static func writeRequestReport(of interaction: NetworkInteraction, redaction: DiagnosticExportRedaction) throws -> URL {
+    static func writeRequestReport(of interaction: NetworkInteraction, redactor: SessionTraceRedactor) throws -> URL {
         let renderer = PlainTextSessionReportRenderer()
-        let entry = SessionReportEntry(number: 1, interaction: SessionTraceRedactor(redaction: redaction).redacting(interaction))
+        let entry = SessionReportEntry(number: 1, interaction: redactor.redacting(interaction))
         let reportURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(requestReportFileName(for: entry, fileExtension: renderer.fileExtension))
         try Data(renderer.renderEntry(entry).utf8).write(to: reportURL, options: .atomic)

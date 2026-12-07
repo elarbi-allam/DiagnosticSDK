@@ -84,6 +84,15 @@ enum NetworkContentType {
         return sniffedKind(of: data)
     }
 
+    static func inferredContentType(of data: Data?) -> String? {
+        switch sniffedKind(of: data) {
+        case .json: return "application/json"
+        case .xml: return "application/xml"
+        case .plainText: return "text/plain; charset=utf-8"
+        case .jsonLines, .formURLEncoded, .html, .multipart, .image, .binary: return nil
+        }
+    }
+
     static func textEncoding(of contentType: String?) -> String.Encoding? {
         guard let contentType else { return nil }
         let charsetName = contentType
@@ -109,8 +118,11 @@ enum NetworkContentType {
         return mediaType
     }
 
+    private static let sniffedByteCount = 512
+    private static let maximumCutCharacterByteCount = 3
+
     private static func sniffedKind(of data: Data?) -> NetworkContentKind {
-        guard let data, !data.isEmpty, !data.contains(0), let text = String(data: data, encoding: .utf8) else {
+        guard let sample = data?.prefix(sniffedByteCount), !sample.isEmpty, !sample.contains(0), let text = utf8Text(ofSample: sample) else {
             return .binary
         }
         let leadingCharacter = text.first { !$0.isWhitespace }
@@ -121,5 +133,13 @@ enum NetworkContentType {
             return .xml
         }
         return .plainText
+    }
+
+    private static func utf8Text(ofSample sample: Data) -> String? {
+        (0...maximumCutCharacterByteCount)
+            .lazy
+            .filter { $0 < sample.count }
+            .compactMap { String(data: sample.dropLast($0), encoding: .utf8) }
+            .first
     }
 }

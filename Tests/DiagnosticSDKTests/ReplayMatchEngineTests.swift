@@ -392,17 +392,17 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(ReplayRecordingCatalog.displayBaseName(of: ReplayEndpoint(method: "GET", path: "/"), host: "api.example.com"), "api.example.com")
     }
 
-    func testRecordingAvailabilityExplainsWhyARecordingCannotBeReplayed() {
+    func testRecordingAvailabilityExplainsWhyARecordingCannotBeReplayedAndServesHeaderlessResponses() {
         var failed = makeRecordedInteraction(url: "https://api.example.com/token", method: "POST")
         failed.response = ResponseDetails(status: 0, headers: nil, bodyBase64: nil, bodySizeBytes: 0, errorDescription: "The request timed out.")
         var headerless = makeRecordedInteraction(url: "https://api.example.com/accounts", method: "POST")
-        headerless.response = ResponseDetails(status: 200, headers: [:], bodyBase64: "{}", bodySizeBytes: 2, errorDescription: nil)
+        headerless.response = ResponseDetails(status: 200, headers: [:], bodyBase64: "{}", bodySizeBytes: 2, errorDescription: nil, bodyEncoding: .text)
         var pending = makeRecordedInteraction(url: "https://api.example.com/accounts")
         pending.response = nil
 
         XCTAssertEqual(ReplayRecordingAvailability(of: makeRecordedInteraction(url: "https://api.example.com/feed")), .replayable)
         XCTAssertEqual(ReplayRecordingAvailability(of: failed), .noResponse)
-        XCTAssertEqual(ReplayRecordingAvailability(of: headerless), .missingResponseHeaders)
+        XCTAssertEqual(ReplayRecordingAvailability(of: headerless), .replayable)
         XCTAssertEqual(ReplayRecordingAvailability(of: pending), .noResponse)
     }
 

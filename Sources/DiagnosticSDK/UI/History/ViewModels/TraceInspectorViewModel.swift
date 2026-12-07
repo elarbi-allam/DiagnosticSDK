@@ -1,6 +1,25 @@
 import Foundation
 import Combine
 
+private struct PreparedTrace: @unchecked Sendable {
+    let interactionIndex: [String: NetworkInteraction]
+    let snapshot: DiagnosticSessionSnapshot
+    let filteringResult: TraceListFilteringResult
+
+    init(trace: SessionTrace, searchText: String, filters: TraceListFilters) {
+        let interactionIndex = TraceSessionFileLoader.interactionIndex(from: trace)
+        let snapshot = DiagnosticSessionSnapshot(sessionTrace: trace)
+        self.interactionIndex = interactionIndex
+        self.snapshot = snapshot
+        self.filteringResult = TraceSessionListFiltering.filteringResult(
+            of: snapshot,
+            searchText: searchText,
+            filters: filters,
+            interactionPayload: { interactionIndex[$0] }
+        )
+    }
+}
+
 @MainActor
 final class TraceInspectorViewModel: ObservableObject {
     @Published private(set) var snapshot: DiagnosticSessionSnapshot?
@@ -57,9 +76,17 @@ final class TraceInspectorViewModel: ObservableObject {
         interactionIndex = [:]
         
         let url = fileURL
+        let searchText = searchText
+        let filters = filters
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result: Result<TraceSessionFileLoader.DecodedTraceContent, Error> = Result {
                 try TraceSessionFileLoader.decodeTraceContent(from: url)
+            }
+            let preparedTrace: PreparedTrace?
+            if case .success(.plain(let trace)) = result {
+                preparedTrace = PreparedTrace(trace: trace, searchText: searchText, filters: filters)
+            } else {
+                preparedTrace = nil
             }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -67,8 +94,8 @@ final class TraceInspectorViewModel: ObservableObject {
                 switch result {
                 case .success(let content):
                     switch content {
-                    case .plain(let trace):
-                        self.apply(trace: trace)
+                    case .plain:
+                        if let preparedTrace { self.apply(preparedTrace) }
                     case .encrypted(let wrapper):
                         self.encryptedWrapper = wrapper
                         self.unlockErrorMessage = nil
@@ -92,9 +119,15 @@ final class TraceInspectorViewModel: ObservableObject {
         errorMessage = nil
         unlockErrorMessage = nil
         
+        let searchText = searchText
+        let filters = filters
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result: Result<SessionTrace, Error> = Result {
-                try TraceSessionFileLoader.decryptSession(wrapper: wrapper, password: password)
+            let result: Result<PreparedTrace, Error> = Result {
+                PreparedTrace(
+                    trace: try TraceSessionFileLoader.decryptSession(wrapper: wrapper, password: password),
+                    searchText: searchText,
+                    filters: filters
+                )
             }
             
             DispatchQueue.main.async {
@@ -104,10 +137,10 @@ final class TraceInspectorViewModel: ObservableObject {
                 self.isLoading = false
                 self.isUnlocking = false
                 switch result {
-                case .success(let trace):
+                case .success(let preparedTrace):
                     self.needsPassword = false
                     self.isViewingDecryptedSafeTrace = true
-                    self.apply(trace: trace)
+                    self.apply(preparedTrace)
                 case .failure(let error):
                     if let loaderError = error as? TraceSessionFileLoaderError {
                         switch loaderError {
@@ -154,6 +187,11 @@ final class TraceInspectorViewModel: ObservableObject {
         filters = TraceListFilters()
     }
     
+    var requestCountTitle: String {
+        let isFiltered = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || filters.hasActiveFilters
+        return TraceSessionListFiltering.requestCountTitle(visibleScreens: filteredScreens, totalCount: totalRequests, isFiltered: isFiltered)
+    }
+
     var totalRequests: Int {
         guard let snapshot else { return 0 }
         return snapshot.screens.reduce(into: 0) { $0 += $1.interactions.count }
@@ -163,17 +201,11 @@ final class TraceInspectorViewModel: ObservableObject {
         interactionIndex[id]
     }
     
-    private func apply(trace: SessionTrace) {
-        interactionIndex = TraceSessionFileLoader.interactionIndex(from: trace)
-        interactionIndexForFiltering.update(interactionIndex)
-        let traceSnapshot = DiagnosticSessionSnapshot(sessionTrace: trace)
-        filteringResult = TraceSessionListFiltering.filteringResult(
-            of: traceSnapshot,
-            searchText: searchText,
-            filters: filters,
-            interactionPayload: { interactionIndex[$0] }
-        )
-        snapshot = traceSnapshot
+    private func apply(_ preparedTrace: PreparedTrace) {
+        interactionIndex = preparedTrace.interactionIndex
+        interactionIndexForFiltering.update(preparedTrace.interactionIndex)
+        filteringResult = preparedTrace.filteringResult
+        snapshot = preparedTrace.snapshot
     }
     
     private func requestPasswordPrompt() {

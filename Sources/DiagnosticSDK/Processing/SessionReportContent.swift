@@ -18,7 +18,12 @@ struct SessionReportSummary {
         let interactions = session.screens.flatMap(\.networkInteractions)
         sessionId = session.sessionId
         startedAtText = SessionReportDateFormatting.dateTimeText(of: session.startedAt)
-        applicationText = "App \(metadata.appVersion) · iOS \(metadata.osVersion) · \(deviceName)"
+        applicationText = [
+            metadata.bundleIdentifier ?? TraceMetadata.unavailableValue,
+            "App \(metadata.appVersion) (\(metadata.appBuild ?? TraceMetadata.unavailableValue))",
+            "iOS \(metadata.osVersion)",
+            deviceName
+        ].joined(separator: " · ")
         requestCount = interactions.count
         failedRequestCount = interactions.filter { SessionReportStatus(response: $0.response).isFailure }.count
         screens = session.screens.enumerated().map { index, screen in
@@ -95,10 +100,14 @@ enum SessionReportStatus {
     var reasonPhrase: String? {
         switch self {
         case .success(let code), .redirection(let code), .clientError(let code), .serverError(let code):
-            return Self.reasonPhrases[code]
+            return Self.reasonPhrase(ofStatusCode: code)
         case .transportFailure, .noResponse:
             return nil
         }
+    }
+
+    static func reasonPhrase(ofStatusCode statusCode: Int) -> String? {
+        reasonPhrases[statusCode]
     }
 
     private static let reasonPhrases: [Int: String] = [
@@ -140,7 +149,6 @@ struct SessionReportMessage {
     let headers: [(name: String, value: String)]
     let bodyTitle: String
     let body: SessionReportBody
-    let bodyNotice: String?
     let hasBody: Bool
 
     init(request: RequestDetails) {
@@ -149,8 +157,7 @@ struct SessionReportMessage {
             contentType: request.contentType,
             bodyData: request.bodyData,
             sizeBytes: request.bodySizeBytes,
-            formattedBody: request.formattedBody,
-            bodyNotice: request.bodyTruncationNotice
+            formattedBody: request.formattedBody
         )
     }
 
@@ -160,8 +167,7 @@ struct SessionReportMessage {
             contentType: response.contentType,
             bodyData: response.bodyData,
             sizeBytes: response.bodySizeBytes,
-            formattedBody: response.formattedBody,
-            bodyNotice: response.bodyTruncationNotice
+            formattedBody: response.formattedBody
         )
     }
 
@@ -170,8 +176,7 @@ struct SessionReportMessage {
         contentType: String?,
         bodyData: Data?,
         sizeBytes: Int,
-        formattedBody: FormattedHTTPBody,
-        bodyNotice: String?
+        formattedBody: FormattedHTTPBody
     ) {
         self.headers = (headers ?? [:])
             .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
@@ -193,7 +198,6 @@ struct SessionReportMessage {
         case .notCaptured(let message):
             body = .placeholder(message)
         }
-        self.bodyNotice = bodyNotice
     }
 }
 

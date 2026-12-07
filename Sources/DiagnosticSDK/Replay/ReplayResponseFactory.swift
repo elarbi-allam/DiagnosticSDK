@@ -22,16 +22,16 @@ public final class ReplayResponseFactory {
     }
 
     public func makePayload(for request: URLRequest, from interaction: NetworkInteraction) -> ReplayMockPayload? {
-        guard let requestURL = request.url else { return nil }
+        guard let responseURL = interaction.response?.finalURL.flatMap(URL.init(string:)) ?? request.url else { return nil }
 
         let statusCode = interaction.response?.status ?? 200
         let bodyData = interaction.response?.bodyData
         guard
             let response = HTTPURLResponse(
-                url: requestURL,
+                url: responseURL,
                 statusCode: statusCode,
                 httpVersion: "HTTP/1.1",
-                headerFields: Self.replayedHeaders(from: interaction.response?.headers, bodyByteCount: bodyData?.count ?? 0)
+                headerFields: Self.replayedHeaders(from: interaction.response?.headers, bodyData: bodyData)
             )
         else {
             return nil
@@ -40,10 +40,18 @@ public final class ReplayResponseFactory {
         return ReplayMockPayload(response: response, bodyData: bodyData)
     }
 
-    private static func replayedHeaders(from recordedHeaders: [String: String]?, bodyByteCount: Int) -> [String: String]? {
-        guard let recordedHeaders else { return nil }
+    private static func replayedHeaders(from recordedHeaders: [String: String]?, bodyData: Data?) -> [String: String] {
+        guard let recordedHeaders, !recordedHeaders.isEmpty else {
+            return inferredHeaders(for: bodyData)
+        }
         var headers = recordedHeaders.filter { !transportHeaderNames.contains($0.key.lowercased()) }
-        headers["Content-Length"] = String(bodyByteCount)
+        headers["Content-Length"] = String(bodyData?.count ?? 0)
+        return headers
+    }
+
+    private static func inferredHeaders(for bodyData: Data?) -> [String: String] {
+        var headers = ["Content-Length": String(bodyData?.count ?? 0)]
+        headers["Content-Type"] = NetworkContentType.inferredContentType(of: bodyData)
         return headers
     }
 }

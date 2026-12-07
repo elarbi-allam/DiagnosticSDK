@@ -83,7 +83,7 @@ struct TraceInspectorView: View {
     
     private var historySummaryBar: some View {
         HStack(spacing: 12) {
-            Label(verbatim: "Total Requests: \(viewModel.totalRequests)", systemImage: "network")
+            Label(verbatim: viewModel.requestCountTitle, systemImage: "network")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.primary)
             
@@ -140,7 +140,11 @@ struct TraceInspectorView: View {
 
     private func interactionRow(for interaction: DiagnosticSessionSnapshot.Interaction) -> some View {
         NavigationLink {
-            archivedDetail(for: interaction.id)
+            NetworkInteractionPagedDetailView(
+                interactionIDs: viewModel.filteredScreens.displayedInteractionIDs,
+                initialInteractionID: interaction.id,
+                detail: archivedDetail(for:)
+            )
         } label: {
             TraceNetworkInteractionRow(interaction: interaction)
         }

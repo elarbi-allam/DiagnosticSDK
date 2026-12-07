@@ -16,10 +16,24 @@ struct DiagnosticJSONDepthGuides: View {
     }
 }
 
+struct DiagnosticJSONDisclosureIndicator: View {
+    let row: DiagnosticJSONTreeRow
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundColor(.secondary)
+            .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
+            .opacity(row.isExpandable ? 1 : 0)
+            .frame(width: 12)
+    }
+}
+
 struct DiagnosticJSONFieldMenu: View {
     let path: DiagnosticJSONPath
     let value: DiagnosticJSONValue
     let replayFieldEndpoint: ReplayEndpoint?
+    var onCopy: () -> Void = {}
 
     private var isReplayIgnorable: Bool {
         replayFieldEndpoint != nil && ReplayManager.shared.isReplayActive && (value.childCount ?? 0) == 0
@@ -28,12 +42,14 @@ struct DiagnosticJSONFieldMenu: View {
     var body: some View {
         Button {
             UIPasteboard.general.string = DiagnosticJSONPrinter.copyableText(of: value)
+            onCopy()
         } label: {
             Label(verbatim: "Copy Value", systemImage: "doc.on.doc")
         }
         if path != .root {
             Button {
                 UIPasteboard.general.string = path.displayText
+                onCopy()
             } label: {
                 Label(verbatim: "Copy Path", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
                 Text(path.displayText)

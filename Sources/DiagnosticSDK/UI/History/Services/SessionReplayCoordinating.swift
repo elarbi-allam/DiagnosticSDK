@@ -5,7 +5,7 @@ protocol SessionReplayCoordinating {
     func activateReplay(for file: DiagnosticTraceFileInfo, password: String?) async throws
     func stopReplay()
     func isReplaySelected(_ file: DiagnosticTraceFileInfo) -> Bool
-    func deactivateReplayIfNeeded(for filesToDelete: [DiagnosticTraceFileInfo])
+    func releaseReplay(of deletedFiles: [DiagnosticTraceFileInfo])
 }
 
 @MainActor
@@ -39,11 +39,12 @@ struct SessionReplayCoordinator: SessionReplayCoordinating {
         replayManager.activeReplayTraceFileId == file.id && replayManager.isReplayActive
     }
 
-    func deactivateReplayIfNeeded(for filesToDelete: [DiagnosticTraceFileInfo]) {
-        guard replayManager.isReplayActive else { return }
-        guard let activeReplayTraceFileId = replayManager.activeReplayTraceFileId else { return }
-        let deletingActiveReplayFile = filesToDelete.contains { $0.id == activeReplayTraceFileId }
-        guard deletingActiveReplayFile else { return }
-        replayManager.deactivate()
+    func releaseReplay(of deletedFiles: [DiagnosticTraceFileInfo]) {
+        let deletedFileIDs = deletedFiles.map(\.id)
+        if replayManager.isReplayActive, let activeReplayTraceFileId = replayManager.activeReplayTraceFileId,
+           deletedFileIDs.contains(activeReplayTraceFileId) {
+            replayManager.deactivate()
+        }
+        replayManager.forgetReplaySettings(ofTraceFileIDs: deletedFileIDs)
     }
 }

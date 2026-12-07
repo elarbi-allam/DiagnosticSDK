@@ -51,6 +51,8 @@ struct TraceSessionMetadataDetailView: View {
             
             Section(verbatim: "Environment") {
                 metadataRow("App Version", metadata.appVersion)
+                metadataRow("Build", metadata.appBuild)
+                metadataRow("Bundle ID", metadata.bundleIdentifier)
                 metadataRow("OS Version", metadata.osVersion)
                 metadataRow("Device", metadata.deviceName)
                 metadataRow("Hardware identifier", metadata.deviceModel)
@@ -115,8 +117,7 @@ struct TraceNetworkInteractionRow: View {
                 case .received:
                     TraceStatusPill(status: interaction.status)
                 case .awaiting:
-                    ProgressView()
-                        .controlSize(.small)
+                    DiagnosticPendingIndicator()
                         .accessibilityLabel(verbatim: "Request in progress")
                 case .neverReceived:
                     EmptyView()
@@ -205,6 +206,17 @@ extension TraceDurationSeverity {
     }
 }
 
+enum HTTPStatusCodeStyle {
+    static func tint(of status: Int) -> Color {
+        switch status {
+        case 200..<300: return .green
+        case 300..<400: return .blue
+        case 400..<500: return .orange
+        default: return .red
+        }
+    }
+}
+
 struct TraceStatusPill: View {
     let status: Int?
     
@@ -220,21 +232,15 @@ struct TraceStatusPill: View {
     
     private var statusText: String {
         guard let status else { return TraceValuePlaceholder.unavailable }
-        return "\(status)"
+        return status == 0 ? "Failed" : "\(status)"
     }
     
     private var statusColor: Color {
-        guard let status else { return .gray }
-        switch status {
-        case 200..<300: return .green
-        case 300..<400: return .blue
-        case 400..<500: return .orange
-        default: return .red
-        }
+        status.map(HTTPStatusCodeStyle.tint(of:)) ?? .gray
     }
     
     private var accessibilityLabelText: String {
         guard let status else { return "No response" }
-        return "Status \(status)"
+        return status == 0 ? "Request failed" : "Status \(status)"
     }
 }

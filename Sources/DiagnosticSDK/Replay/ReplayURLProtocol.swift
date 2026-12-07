@@ -8,9 +8,13 @@ import DiagnosticSDKObjC
 final class ReplayURLProtocol: URLProtocol {
 
     private static let deliveryService = ReplayDeliveryService()
+    private static let networkRelaySession = DiagnosticInternalSessionFactory.makeNetworkRelaySession()
+
+    private var networkRelayTask: URLSessionDataTask?
+    private var networkFailureDeliveryTimer: Timer?
 
     override class func canInit(with request: URLRequest) -> Bool {
-        guard isReplayRunning, let liveDescription = liveDescription(of: request) else { return false }
+        guard hasReplayCandidates(for: request), let liveDescription = liveDescription(of: request) else { return false }
         return replayedInteraction(
             for: liveDescription,
             servedCountsByInteractionID: ReplayServeJournal.shared.servedCountsByInteractionID
@@ -18,7 +22,8 @@ final class ReplayURLProtocol: URLProtocol {
     }
 
     override class func canInit(with task: URLSessionTask) -> Bool {
-        guard isReplayRunning, let liveRequest = appRequest(of: task), let liveDescription = liveDescription(of: liveRequest) else {
+        guard let taskRequest = task.originalRequest ?? task.currentRequest, hasReplayCandidates(for: taskRequest),
+              let liveDescription = liveDescription(of: requestIncludingUploadBody(taskRequest, of: task)) else {
             return false
         }
         guard let matchedInteraction = replayedInteraction(
@@ -36,29 +41,44 @@ final class ReplayURLProtocol: URLProtocol {
     }
 
     override func startLoading() {
-        let taskMatch = task.flatMap(ReplayTaskMatchStore.match(of:))
-        let liveDescription = taskMatch?.liveDescription ?? Self.liveDescription(of: task.flatMap(Self.appRequest(of:)) ?? request)
-        let servedInteraction = liveDescription.flatMap { liveDescription in
-            ReplayServeJournal.shared.recordServing { servedCounts in
-                Self.replayedInteraction(for: liveDescription, servedCountsByInteractionID: servedCounts)
-            }
-        } ?? keptInteraction(of: taskMatch)
-
         guard
-            let servedInteraction,
-            let payload = Self.deliveryService.makePayload(request: request, interaction: servedInteraction)
+            let servedInteraction = servedInteraction(),
+            let delivery = Self.deliveryService.makeDelivery(request: request, interaction: servedInteraction)
         else {
-            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            relayToNetwork()
             return
         }
 
         if let task {
             DiagnosticSDKNetworkHooks.markTask(task, asReplayedFromRecordingWithID: servedInteraction.id)
         }
-        Self.deliveryService.deliver(payload: payload, via: self)
+        switch delivery {
+        case .response(let payload):
+            Self.deliveryService.deliver(payload: payload, via: self)
+        case .networkFailure(let error, let delay):
+            deliverNetworkFailure(error, after: delay)
+        }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        networkFailureDeliveryTimer?.invalidate()
+        networkFailureDeliveryTimer = nil
+        networkRelayTask?.cancel()
+        networkRelayTask = nil
+    }
+
+    private func servedInteraction() -> NetworkInteraction? {
+        let taskMatch = task.flatMap(ReplayTaskMatchStore.match(of:))
+        if let taskMatch, !ReplayStateMirror.current.value.matchingRules.servesMatchesInSequence {
+            return keptInteraction(of: taskMatch)
+        }
+        let liveDescription = taskMatch?.liveDescription ?? Self.liveDescription(of: task.flatMap(Self.appRequest(of:)) ?? request)
+        return liveDescription.flatMap { liveDescription in
+            ReplayServeJournal.shared.recordServing { servedCounts in
+                Self.replayedInteraction(for: liveDescription, servedCountsByInteractionID: servedCounts)
+            }
+        } ?? keptInteraction(of: taskMatch)
+    }
 
     private func keptInteraction(of taskMatch: ReplayTaskMatch?) -> NetworkInteraction? {
         guard let keptInteraction = taskMatch?.interaction else { return nil }
@@ -66,8 +86,45 @@ final class ReplayURLProtocol: URLProtocol {
         return keptInteraction
     }
 
+    private func deliverNetworkFailure(_ error: NSError, after delay: TimeInterval) {
+        let deliveryTimer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.networkFailureDeliveryTimer = nil
+            self.client?.urlProtocol(self, didFailWithError: error)
+        }
+        RunLoop.current.add(deliveryTimer, forMode: .common)
+        networkFailureDeliveryTimer = deliveryTimer
+    }
+
+    private func relayToNetwork() {
+        let relayedRequest = task.flatMap(Self.appRequest(of:)) ?? request
+        let relayTask = Self.networkRelaySession.dataTask(with: relayedRequest) { [weak self] data, response, error in
+            guard let self else { return }
+            if let error {
+                self.client?.urlProtocol(self, didFailWithError: error)
+                return
+            }
+            if let response {
+                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            }
+            if let data {
+                self.client?.urlProtocol(self, didLoad: data)
+            }
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
+        networkRelayTask = relayTask
+        relayTask.resume()
+    }
+
     private static var isReplayRunning: Bool {
         DiagnosticRuntimeState.isRunning.value && ReplayStateMirror.current.value.isReplayActive
+    }
+
+    private static func hasReplayCandidates(for request: URLRequest) -> Bool {
+        guard isReplayRunning, request.url?.usesHTTPScheme == true, let liveEndpoint = ReplayEndpoint(liveRequest: request) else {
+            return false
+        }
+        return ReplayMatchEngine.shared.hasEnabledCandidates(at: liveEndpoint, in: ReplayStateMirror.current.value)
     }
 
     private static func liveDescription(of request: URLRequest) -> ReplayRequestDescription? {

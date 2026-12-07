@@ -13,10 +13,23 @@ struct ReplayEndpointRulesTarget: Identifiable, Equatable {
     }
 }
 
+enum ReplayEndpointRulesTab: Hashable {
+    case path
+    case section(ReplayMatchingSection)
+
+    var title: String {
+        switch self {
+        case .path: return "Path"
+        case .section(let section): return section.title
+        }
+    }
+}
+
 @MainActor
 final class ReplayEndpointRulesViewModel: ObservableObject {
     @Published private(set) var sectionRules: [ReplayEndpointSectionRules] = []
     @Published private(set) var recordedPath: ReplayRecordedPath?
+    @Published var selectedTab: ReplayEndpointRulesTab
 
     let endpoint: ReplayEndpoint
     let recordedInteraction: NetworkInteraction?
@@ -32,6 +45,7 @@ final class ReplayEndpointRulesViewModel: ObservableObject {
         self.replayManager = replayManager
         self.recordedDescription = target.recordedInteraction.flatMap { ReplayRequestDescription(recordedRequest: $0.request) }
         self.matchingRules = replayManager.matchingRules
+        self.selectedTab = target.recordedInteraction == nil ? .section(.query) : .path
         reloadSectionRules()
 
         stateCancellable = replayManager.replayNetworkingStatePublisher
@@ -41,6 +55,16 @@ final class ReplayEndpointRulesViewModel: ObservableObject {
                 self?.matchingRules = matchingRules
                 self?.reloadSectionRules()
             }
+    }
+
+    var availableTabs: [ReplayEndpointRulesTab] {
+        let pathTabs: [ReplayEndpointRulesTab] = recordedPath == nil ? [] : [.path]
+        return pathTabs + sectionRules.map { .section($0.section) }
+    }
+
+    var selectedSectionRule: ReplayEndpointSectionRules? {
+        guard case .section(let section) = selectedTab else { return nil }
+        return sectionRules.first { $0.section == section }
     }
 
     var endpointIgnoredFieldCount: Int {

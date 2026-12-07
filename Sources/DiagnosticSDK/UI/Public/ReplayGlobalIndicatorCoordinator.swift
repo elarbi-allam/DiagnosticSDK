@@ -81,7 +81,7 @@ private struct ReplayGlobalIndicatorView: View {
     var body: some View {
         GeometryReader { _ in
             RoundedRectangle(cornerRadius: 0, style: .continuous)
-                .stroke(replayRed.opacity(0.9), lineWidth: 3)
+                .stroke(replayRed.opacity(0.9), lineWidth: 6)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

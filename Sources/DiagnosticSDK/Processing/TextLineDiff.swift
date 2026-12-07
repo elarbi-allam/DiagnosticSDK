@@ -100,31 +100,106 @@ enum TextLineDiff {
     }
 
     private static func edits(old oldLines: [String], new newLines: [String]) -> [Edit] {
-        var commonPrefixCount = 0
-        while commonPrefixCount < min(oldLines.count, newLines.count), oldLines[commonPrefixCount] == newLines[commonPrefixCount] {
-            commonPrefixCount += 1
+        var lineIdentifiers: [String: Int] = [:]
+        let identifier: (String) -> Int = { line in
+            if let knownIdentifier = lineIdentifiers[line] { return knownIdentifier }
+            let newIdentifier = lineIdentifiers.count
+            lineIdentifiers[line] = newIdentifier
+            return newIdentifier
         }
-        var commonSuffixCount = 0
-        while commonSuffixCount < min(oldLines.count, newLines.count) - commonPrefixCount,
-              oldLines[oldLines.count - 1 - commonSuffixCount] == newLines[newLines.count - 1 - commonSuffixCount] {
-            commonSuffixCount += 1
-        }
-
-        let prefixEdits = (0..<commonPrefixCount).map { Edit.keep(oldIndex: $0, newIndex: $0) }
-        let middleEdits = shortestEditScript(
-            old: oldLines[commonPrefixCount..<(oldLines.count - commonSuffixCount)],
-            new: newLines[commonPrefixCount..<(newLines.count - commonSuffixCount)]
-        )
-        let suffixEdits = (0..<commonSuffixCount).map { suffixOffset in
-            Edit.keep(
-                oldIndex: oldLines.count - commonSuffixCount + suffixOffset,
-                newIndex: newLines.count - commonSuffixCount + suffixOffset
-            )
-        }
-        return prefixEdits + middleEdits + suffixEdits
+        let oldIdentifiers = oldLines.map(identifier)
+        let newIdentifiers = newLines.map(identifier)
+        return anchoredEdits(old: oldIdentifiers[...], new: newIdentifiers[...])
     }
 
-    private static func shortestEditScript(old oldLines: ArraySlice<String>, new newLines: ArraySlice<String>) -> [Edit] {
+    private static func anchoredEdits(old oldLines: ArraySlice<Int>, new newLines: ArraySlice<Int>) -> [Edit] {
+        var oldLower = oldLines.startIndex
+        var newLower = newLines.startIndex
+        var prefixEdits: [Edit] = []
+        while oldLower < oldLines.endIndex, newLower < newLines.endIndex, oldLines[oldLower] == newLines[newLower] {
+            prefixEdits.append(.keep(oldIndex: oldLower, newIndex: newLower))
+            oldLower += 1
+            newLower += 1
+        }
+        var oldUpper = oldLines.endIndex
+        var newUpper = newLines.endIndex
+        var suffixEdits: [Edit] = []
+        while oldUpper > oldLower, newUpper > newLower, oldLines[oldUpper - 1] == newLines[newUpper - 1] {
+            oldUpper -= 1
+            newUpper -= 1
+            suffixEdits.append(.keep(oldIndex: oldUpper, newIndex: newUpper))
+        }
+
+        let oldMiddle = oldLines[oldLower..<oldUpper]
+        let newMiddle = newLines[newLower..<newUpper]
+        let anchors = uniqueLineAnchors(old: oldMiddle, new: newMiddle)
+        var middleEdits: [Edit] = []
+        if anchors.isEmpty {
+            middleEdits = shortestEditScript(old: oldMiddle, new: newMiddle)
+        } else {
+            var oldGapStart = oldLower
+            var newGapStart = newLower
+            for anchor in anchors {
+                middleEdits += anchoredEdits(old: oldLines[oldGapStart..<anchor.oldIndex], new: newLines[newGapStart..<anchor.newIndex])
+                middleEdits.append(.keep(oldIndex: anchor.oldIndex, newIndex: anchor.newIndex))
+                oldGapStart = anchor.oldIndex + 1
+                newGapStart = anchor.newIndex + 1
+            }
+            middleEdits += anchoredEdits(old: oldLines[oldGapStart..<oldUpper], new: newLines[newGapStart..<newUpper])
+        }
+        return prefixEdits + middleEdits + suffixEdits.reversed()
+    }
+
+    private static func uniqueLineAnchors(old oldLines: ArraySlice<Int>, new newLines: ArraySlice<Int>) -> [(oldIndex: Int, newIndex: Int)] {
+        var occurrences: [Int: (oldCount: Int, oldIndex: Int, newCount: Int, newIndex: Int)] = [:]
+        for oldIndex in oldLines.indices {
+            let current = occurrences[oldLines[oldIndex]] ?? (0, oldIndex, 0, 0)
+            occurrences[oldLines[oldIndex]] = (current.oldCount + 1, current.oldIndex, current.newCount, current.newIndex)
+        }
+        for newIndex in newLines.indices {
+            guard let current = occurrences[newLines[newIndex]] else { continue }
+            occurrences[newLines[newIndex]] = (current.oldCount, current.oldIndex, current.newCount + 1, newIndex)
+        }
+        let uniquePairs = occurrences.values
+            .filter { $0.oldCount == 1 && $0.newCount == 1 }
+            .map { (oldIndex: $0.oldIndex, newIndex: $0.newIndex) }
+            .sorted { $0.oldIndex < $1.oldIndex }
+        return longestIncreasingSubsequence(of: uniquePairs)
+    }
+
+    private static func longestIncreasingSubsequence(of pairs: [(oldIndex: Int, newIndex: Int)]) -> [(oldIndex: Int, newIndex: Int)] {
+        var tailPairIndices: [Int] = []
+        var previousPairIndices = [Int](repeating: -1, count: pairs.count)
+        for pairIndex in pairs.indices {
+            var lowerBound = 0
+            var upperBound = tailPairIndices.count
+            while lowerBound < upperBound {
+                let middle = (lowerBound + upperBound) / 2
+                if pairs[tailPairIndices[middle]].newIndex < pairs[pairIndex].newIndex {
+                    lowerBound = middle + 1
+                } else {
+                    upperBound = middle
+                }
+            }
+            if lowerBound > 0 {
+                previousPairIndices[pairIndex] = tailPairIndices[lowerBound - 1]
+            }
+            if lowerBound == tailPairIndices.count {
+                tailPairIndices.append(pairIndex)
+            } else {
+                tailPairIndices[lowerBound] = pairIndex
+            }
+        }
+        var subsequence: [(oldIndex: Int, newIndex: Int)] = []
+        var pairIndex = tailPairIndices.last ?? -1
+        while pairIndex >= 0 {
+            subsequence.append(pairs[pairIndex])
+            pairIndex = previousPairIndices[pairIndex]
+        }
+        return subsequence.reversed()
+    }
+
+    private static func shortestEditScript(old oldLines: ArraySlice<Int>, new newLines: ArraySlice<Int>) -> [Edit] {
         let oldCount = oldLines.count
         let newCount = newLines.count
         let oldStart = oldLines.startIndex

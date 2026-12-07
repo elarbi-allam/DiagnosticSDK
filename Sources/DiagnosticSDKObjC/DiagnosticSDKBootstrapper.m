@@ -16,7 +16,7 @@
         [DiagnosticSDKNetworkHooks installHooks];
         
         // Initialize the UI navigation tracker
-        [UIViewController diagnostic_swizzleLifecycle];
+        [UIViewController diagnosticSDK_swizzleLifecycle];
         
         NSLog(@"✅ [DiagnosticSDK] Network and Navigation interceptors successfully activated.");
     });

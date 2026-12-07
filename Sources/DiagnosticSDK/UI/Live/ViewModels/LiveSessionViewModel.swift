@@ -8,14 +8,17 @@ struct LiveSessionShareItem: Identifiable {
 
 @MainActor
 final class LiveSessionViewModel: ObservableObject {
-    @Published private(set) var snapshot: DiagnosticSessionSnapshot
+    @Published private(set) var snapshot = DiagnosticSessionSnapshot.empty
+    @Published private(set) var hasLoadedSnapshot = false
     @Published var searchText: String = ""
     @Published var filters = TraceListFilters()
-    @Published private(set) var filteringResult: TraceListFilteringResult
+    @Published private(set) var filteringResult = TraceListFilteringResult.empty
     @Published private(set) var isClearUndoAvailable = false
     @Published var shareItem: LiveSessionShareItem?
     @Published var exportErrorMessage: String?
     @Published var historySaveResultMessage: String?
+    @Published private(set) var isExporting = false
+    @Published private(set) var isTipsCardVisible: Bool
     @Published private(set) var replayDiagnosis: ReplayLiveSessionDiagnosis = .empty
     @Published var isShowingMissedReplaysOnly = false
     @Published var mismatchTarget: ReplayMismatchTarget?
@@ -23,7 +26,7 @@ final class LiveSessionViewModel: ObservableObject {
     private var updateCancellable: AnyCancellable?
     private var replayStateCancellable: AnyCancellable?
     private var filteringCancellable: AnyCancellable?
-    private var storeSnapshot: DiagnosticSessionSnapshot
+    private var storeSnapshot = DiagnosticSessionSnapshot.empty
     private var clearedBeforeDate: Date?
     private var clearedBeforeDateBeforePendingClear: Date?
     private var pendingClearTask: Task<Void, Never>?
@@ -31,17 +34,13 @@ final class LiveSessionViewModel: ObservableObject {
     private let replayDiagnoser = ReplayLiveSessionDiagnoser()
     private let refreshQueue = DispatchQueue(label: "com.diagnosticsdk.livesession.refresh", qos: .userInitiated)
     
-    init(store: DiagnosticSessionStore = .shared, replayManager: ReplayManager = .shared) {
+    private static let tipsDismissedDefaultsKey = "com.diagnosticsdk.tips.dismissed"
+    private let userDefaults: UserDefaults
+
+    init(store: DiagnosticSessionStore = .shared, replayManager: ReplayManager = .shared, userDefaults: UserDefaults = .standard) {
         self.store = store
-        let initialSnapshot = store.makeSnapshot()
-        self.storeSnapshot = initialSnapshot
-        self.snapshot = initialSnapshot
-        self.filteringResult = TraceSessionListFiltering.filteringResult(
-            of: initialSnapshot,
-            searchText: "",
-            filters: TraceListFilters(),
-            interactionPayload: store.getInteraction(byId:)
-        )
+        self.userDefaults = userDefaults
+        self.isTipsCardVisible = !userDefaults.bool(forKey: Self.tipsDismissedDefaultsKey)
         
         updateCancellable = NotificationCenter.default
             .publisher(for: .diagnosticSessionStoreDidUpdate)
@@ -64,21 +63,28 @@ final class LiveSessionViewModel: ObservableObject {
         )
         .sink { [weak self] filteringResult in
             self?.filteringResult = filteringResult
+            self?.hasLoadedSnapshot = true
         }
+        refresh()
     }
     
     private let store: DiagnosticSessionStore
     
     private func refresh() {
         let store = store
-        let isReplayActive = replayState.isReplayActive
+        let replayState = replayState
+        let replayDiagnoser = replayDiagnoser
+        let clearedBeforeDate = clearedBeforeDate
         refreshQueue.async { [weak self] in
             let refreshedSnapshot = store.makeSnapshot()
-            let completedLiveRequests = isReplayActive ? store.makeCompletedLiveRequests() : []
+            let visibleLiveRequests = replayState.isReplayActive
+                ? store.makeCompletedLiveRequests().filter { liveRequest in
+                    clearedBeforeDate.map { liveRequest.interaction.startedAt >= $0 } ?? true
+                }
+                : []
+            let refreshedReplayDiagnosis = replayDiagnoser.diagnose(visibleLiveRequests, in: replayState)
             DispatchQueue.main.async {
-                guard let self else { return }
-                let visibleLiveRequests = completedLiveRequests.filter { self.isVisible(startedAt: $0.interaction.startedAt) }
-                self.apply(refreshedSnapshot, self.replayDiagnoser.diagnose(visibleLiveRequests, in: self.replayState))
+                self?.apply(refreshedSnapshot, refreshedReplayDiagnosis)
             }
         }
     }
@@ -99,10 +105,6 @@ final class LiveSessionViewModel: ObservableObject {
         if displayedSnapshot != snapshot {
             snapshot = displayedSnapshot
         }
-    }
-    
-    private func isVisible(startedAt: Date) -> Bool {
-        clearedBeforeDate.map { startedAt >= $0 } ?? true
     }
     
     var isReplayDiagnosisAvailable: Bool {
@@ -150,8 +152,20 @@ final class LiveSessionViewModel: ObservableObject {
         }
     }
     
+    var discardedBodiesMessage: String? {
+        let discardedBodyCount = snapshot.discardedBodyCount
+        guard discardedBodyCount > 0 else { return nil }
+        let budget = CapturedBodyPresentation.formattedByteCount(DiagnosticConfiguration.current.captureLimits.sessionBodyByteBudget)
+        let bodies = discardedBodyCount == 1 ? "1 body" : "\(discardedBodyCount) bodies"
+        return "\(bodies) removed to stay within the \(budget) memory budget. These requests can't be replayed."
+    }
+
     var totalRequests: Int {
         snapshot.screens.reduce(into: 0) { $0 += $1.interactions.count }
+    }
+
+    var requestCountTitle: String {
+        TraceSessionListFiltering.requestCountTitle(visibleScreens: filteredScreens, totalCount: totalRequests, isFiltered: hasActiveSearchOrFilters)
     }
     
     var availableHosts: [String] {
@@ -162,6 +176,11 @@ final class LiveSessionViewModel: ObservableObject {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || filters.hasActiveFilters || isShowingMissedReplaysOnly
     }
     
+    func dismissTips() {
+        userDefaults.set(true, forKey: Self.tipsDismissedDefaultsKey)
+        isTipsCardVisible = false
+    }
+
     func resetSearchAndFilters() {
         searchText = ""
         filters = TraceListFilters()
@@ -169,43 +188,51 @@ final class LiveSessionViewModel: ObservableObject {
     }
     
     func exportCurrentSession() {
-        commitPendingClear()
+        beginExport()
         store.exportSessionForSharing { [weak self] exportedURL in
-            guard let exportedURL else { return }
-            self?.shareItem = LiveSessionShareItem(url: exportedURL)
+            self?.finishExport(sharing: exportedURL, failureMessage: "The session could not be exported.")
         }
     }
     
     func saveCurrentSessionToHistory() {
-        commitPendingClear()
+        beginExport()
         store.saveSessionToHistory { [weak self] savedURL in
-            self?.historySaveResultMessage = savedURL.map { "Session saved to history as \($0.lastPathComponent)." }
-                ?? "The session could not be saved to history."
+            guard let self else { return }
+            self.isExporting = false
+            self.historySaveResultMessage = savedURL.map { savedURL in
+                (["Session saved to history as \(savedURL.lastPathComponent)."] + [self.discardedBodiesMessage].compactMap { $0 })
+                    .joined(separator: " ")
+            } ?? "The session could not be saved to history."
         }
     }
     
     func exportReadableReport(format: SessionReportFormat) {
-        commitPendingClear()
-        exportErrorMessage = nil
+        beginExport()
         store.exportSessionReport(format: format) { [weak self] reportURL in
-            guard let reportURL else {
-                self?.exportErrorMessage = "The readable report could not be created."
-                return
-            }
-            self?.shareItem = LiveSessionShareItem(url: reportURL)
+            self?.finishExport(sharing: reportURL, failureMessage: "The readable report could not be created.")
         }
     }
     
     func exportCurrentSessionSafely(password: String) {
+        beginExport()
+        store.exportSessionSafely(password: password) { [weak self] exportedURL in
+            self?.finishExport(sharing: exportedURL, failureMessage: "The encrypted export could not be created.")
+        }
+    }
+
+    private func beginExport() {
         commitPendingClear()
         exportErrorMessage = nil
-        store.exportSessionSafely(password: password) { [weak self] exportedURL in
-            guard let exportedURL else {
-                self?.exportErrorMessage = "Safe export failed. Check password and try again."
-                return
-            }
-            self?.shareItem = LiveSessionShareItem(url: exportedURL)
+        isExporting = true
+    }
+
+    private func finishExport(sharing exportedURL: URL?, failureMessage: String) {
+        isExporting = false
+        guard let exportedURL else {
+            exportErrorMessage = failureMessage
+            return
         }
+        shareItem = LiveSessionShareItem(url: exportedURL)
     }
     
     func clearCurrentSession() {

@@ -3,13 +3,25 @@ import Foundation
 struct SessionTraceRedactor {
     static let mask = "***"
 
-    private let isEnabled: Bool
+    static let disabled = SessionTraceRedactor(redaction: .disabled, invalidatesTokenSignatures: false)
+
+    static var sharing: SessionTraceRedactor {
+        let configuration = DiagnosticConfiguration.current
+        return SessionTraceRedactor(
+            redaction: configuration.exportRedaction,
+            invalidatesTokenSignatures: configuration.invalidatesTokensWhenSharing
+        )
+    }
+
+    let isEnabled: Bool
+    private let invalidatesTokenSignatures: Bool
     private let headerNames: Set<String>
     private let queryParameterNames: Set<String>
     private let bodyFieldNames: Set<String>
 
-    init(redaction: DiagnosticExportRedaction) {
-        isEnabled = redaction.isEnabled
+    init(redaction: DiagnosticExportRedaction, invalidatesTokenSignatures: Bool) {
+        isEnabled = redaction.isEnabled || invalidatesTokenSignatures
+        self.invalidatesTokenSignatures = invalidatesTokenSignatures
         headerNames = Set(redaction.headerNames.map(Self.comparableName))
         queryParameterNames = Set(redaction.queryParameterNames.map(Self.comparableName))
         bodyFieldNames = Set(redaction.bodyFieldNames.map(Self.comparableName))
@@ -31,13 +43,13 @@ struct SessionTraceRedactor {
 
     private func redacting(_ request: RequestDetails) -> RequestDetails {
         RequestDetails(
-            url: redactingQuery(of: request.url),
+            url: invalidatingTokenSignatures(in: redactingQuery(of: request.url)),
             method: request.method,
             headers: redacting(request.headers),
             bodyBase64: redactingBody(request.bodyBase64, encoding: request.bodyEncoding ?? .text, headers: request.headers),
             bodySizeBytes: request.bodySizeBytes,
             bodyEncoding: request.bodyEncoding,
-            isBodyTruncated: request.isBodyTruncated,
+            bodyCaptureLimitBytes: request.bodyCaptureLimitBytes,
             bodyOmission: request.bodyOmission,
             bodyFingerprint: request.bodyFingerprint
         )
@@ -51,15 +63,17 @@ struct SessionTraceRedactor {
             bodySizeBytes: response.bodySizeBytes,
             errorDescription: response.errorDescription,
             bodyEncoding: response.bodyEncoding,
-            isBodyTruncated: response.isBodyTruncated,
-            bodyOmission: response.bodyOmission
+            bodyCaptureLimitBytes: response.bodyCaptureLimitBytes,
+            bodyOmission: response.bodyOmission,
+            networkError: response.networkError,
+            finalURL: response.finalURL.map { invalidatingTokenSignatures(in: redactingQuery(of: $0)) }
         )
     }
 
     private func redacting(_ headers: [String: String]?) -> [String: String]? {
         headers.map { headers in
             headers.reduce(into: [:]) { redactedHeaders, header in
-                redactedHeaders[header.key] = headerNames.contains(Self.comparableName(header.key)) ? Self.mask : header.value
+                redactedHeaders[header.key] = headerNames.contains(Self.comparableName(header.key)) ? Self.mask : invalidatingTokenSignatures(in: header.value)
             }
         }
     }
@@ -80,16 +94,25 @@ struct SessionTraceRedactor {
     }
 
     private func redactingBody(_ storedValue: String?, encoding: CapturedBodyEncoding?, headers: [String: String]?) -> String? {
-        guard !bodyFieldNames.isEmpty, encoding == .text, let storedValue, !storedValue.isEmpty else { return storedValue }
+        guard encoding == .text, let storedValue, !storedValue.isEmpty else { return storedValue }
+        return invalidatingTokenSignatures(in: redactingFields(of: storedValue, headers: headers))
+    }
+
+    private func redactingFields(of body: String, headers: [String: String]?) -> String {
+        guard !bodyFieldNames.isEmpty else { return body }
         let contentType = NetworkContentType.contentTypeHeader(in: headers)
-        switch NetworkContentType.kind(ofContentType: contentType, sniffing: Data(storedValue.utf8)) {
+        switch NetworkContentType.kind(ofContentType: contentType, sniffing: Data(body.utf8)) {
         case .json:
-            return redactingJSONBody(storedValue) ?? storedValue
+            return redactingJSONBody(body) ?? body
         case .formURLEncoded:
-            return redactingFormBody(storedValue)
+            return redactingFormBody(body)
         case .jsonLines, .xml, .html, .plainText, .multipart, .image, .binary:
-            return storedValue
+            return body
         }
+    }
+
+    private func invalidatingTokenSignatures(in text: String) -> String {
+        invalidatesTokenSignatures ? SignedTokenInvalidator.invalidatingSignatures(in: text) : text
     }
 
     private func redactingJSONBody(_ body: String) -> String? {

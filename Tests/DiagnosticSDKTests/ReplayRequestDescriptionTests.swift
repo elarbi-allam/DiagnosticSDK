@@ -52,15 +52,15 @@ final class ReplayRequestDescriptionTests: XCTestCase {
         XCTAssertNil(description.bodyFields)
     }
 
-    func testTruncatedRecordedBodyCannotBeCompared() {
+    func testRecordedBodyOverTheLimitCannotBeCompared() {
         let request = RequestDetails(
             url: "https://api.example.com/cart",
             method: "post",
             headers: ["Content-Type": "application/json"],
-            bodyBase64: #"{"items":"#,
+            bodyBase64: nil,
             bodySizeBytes: 9_000_000,
-            bodyEncoding: .text,
-            isBodyTruncated: true
+            bodyCaptureLimitBytes: 2_097_152,
+            bodyOmission: .sizeLimitExceeded
         )
 
         let description = ReplayRequestDescription(recordedRequest: request)
@@ -105,12 +105,42 @@ final class ReplayRequestDescriptionTests: XCTestCase {
             scope: .endpoint(ReplayEndpoint(method: "GET", path: "/feed"))
         ))
 
-        XCTAssertEqual(persistenceStore.matchingRules, .default)
-        persistenceStore.matchingRules = rules
+        XCTAssertEqual(persistenceStore.matchingRules(forTraceFileName: "Dx_session.json"), .default)
+        persistenceStore.setMatchingRules(rules, forTraceFileName: "Dx_session.json")
         persistenceStore.activeTraceFileName = "Dx_session.json"
 
-        XCTAssertEqual(ReplayPersistenceStore(userDefaults: userDefaults).matchingRules, rules)
+        XCTAssertEqual(ReplayPersistenceStore(userDefaults: userDefaults).matchingRules(forTraceFileName: "Dx_session.json"), rules)
+        XCTAssertEqual(ReplayPersistenceStore(userDefaults: userDefaults).matchingRules(forTraceFileName: "Dx_home.json"), .default)
         XCTAssertEqual(ReplayPersistenceStore(userDefaults: userDefaults).activeTraceFileName, "Dx_session.json")
+    }
+
+    func testTraceWithoutOwnRulesStartsFromTheSharedRules() throws {
+        let suiteName = "ReplayRequestDescriptionTests.\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let persistenceStore = ReplayPersistenceStore(userDefaults: userDefaults)
+        var sharedRules = ReplayMatchingRules.default
+        sharedRules.servesMatchesInSequence = true
+
+        persistenceStore.setMatchingRules(sharedRules, forTraceFileName: nil)
+
+        XCTAssertEqual(persistenceStore.matchingRules(forTraceFileName: "Dx_checkout.json"), sharedRules)
+    }
+
+    func testForgettingATraceFileDropsItsRulesAndDisabledRecordings() throws {
+        let suiteName = "ReplayRequestDescriptionTests.\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let persistenceStore = ReplayPersistenceStore(userDefaults: userDefaults)
+        var traceRules = ReplayMatchingRules.default
+        traceRules.servesMatchesInSequence = true
+        persistenceStore.setMatchingRules(traceRules, forTraceFileName: "Dx_checkout.json")
+        persistenceStore.setDisabledInteractionIDs(["save-2"], forTraceFileName: "Dx_checkout.json")
+
+        persistenceStore.forgetReplaySettings(ofTraceFileName: "Dx_checkout.json")
+
+        XCTAssertEqual(persistenceStore.matchingRules(forTraceFileName: "Dx_checkout.json"), .default)
+        XCTAssertEqual(persistenceStore.disabledInteractionIDs(forTraceFileName: "Dx_checkout.json"), [])
     }
 
     func testDisabledRecordingsAreRememberedPerTraceFile() throws {

@@ -28,6 +28,7 @@ public final class NetworkInterceptor: NSObject, NetworkInterceptorProtocol {
         guard !wasAlreadyRunning else { return }
 
         DiagnosticSDKBootstrapper.start()
+        ShakeDetector.install()
         DiagnosticSDKNetworkHooks.eventObserver = NetworkTaskObserver(recorder: trafficRecorder)
         URLProtocol.registerClass(ReplayURLProtocol.self)
         restorePersistedReplay()
@@ -50,17 +51,19 @@ public final class NetworkInterceptor: NSObject, NetworkInterceptorProtocol {
 
     private func restorePersistedReplay() {
         guard Thread.isMainThread else {
-            Task { @MainActor in ReplaySessionRestoreScheduler.shared.restoreNowAndWhenApplicationBecomesActive() }
+            Task { @MainActor in ReplaySessionRestorer.shared.start() }
             return
         }
         MainActor.assumeIsolated {
-            ReplaySessionRestoreScheduler.shared.restoreNowAndWhenApplicationBecomesActive()
+            ReplaySessionRestorer.shared.start()
         }
     }
 
     private func installFloatingButtonIfNeeded(_ configuration: DiagnosticConfiguration) {
         guard configuration.triggers.contains(.floatingButton) else {
-            print("ℹ️ [DiagnosticSDK] Floating button not requested (triggers = \(configuration.triggers.rawValue))")
+            Task { @MainActor in
+                DiagnosticFloatingButtonCoordinator.shared.start(presence: .whileReplaying)
+            }
             return
         }
 
@@ -73,7 +76,7 @@ public final class NetworkInterceptor: NSObject, NetworkInterceptorProtocol {
 
         print("ℹ️ [DiagnosticSDK] Installing floating button…")
         Task { @MainActor in
-            DiagnosticFloatingButtonCoordinator.shared.start()
+            DiagnosticFloatingButtonCoordinator.shared.start(presence: .always)
         }
     }
 }

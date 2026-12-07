@@ -28,6 +28,36 @@ final class SessionStoreBodyBudgetTests: XCTestCase {
         XCTAssertEqual(store.getInteraction(byId: "second")?.response?.bodyBase64, "abcdefgh")
     }
 
+    func testBodyCompletedAfterTheEvictionPassedItCanStillBeDiscardedLater() {
+        let store = DiagnosticSessionStore(retainedBodyByteBudget: 12)
+
+        store.beginInteraction(NetworkInteractionStart(
+            id: "slow",
+            startedAt: Date(),
+            requestModel: RequestModel(url: "https://example.com/slow", method: "GET", headers: [:], body: nil),
+            screenName: nil,
+            screenVisitId: nil
+        ))
+        store.save(event: makeEvent(captureId: "first", responseBody: "12345678"))
+        store.save(event: makeEvent(captureId: "second", responseBody: "abcdefgh"))
+        store.save(event: makeEvent(captureId: "slow", responseBody: "slowbody"))
+        store.save(event: makeEvent(captureId: "third", responseBody: "thirdone"))
+
+        XCTAssertEqual(store.getInteraction(byId: "slow")?.response?.bodyOmission, .memoryBudget)
+        XCTAssertEqual(store.getInteraction(byId: "third")?.response?.bodyBase64, "thirdone")
+        XCTAssertEqual(store.makeSnapshot().discardedBodyCount, 3)
+    }
+
+    func testClearingTheSessionResetsTheDiscardedBodyCount() {
+        let store = DiagnosticSessionStore(retainedBodyByteBudget: 12)
+        store.save(event: makeEvent(captureId: "first", responseBody: "12345678"))
+        store.save(event: makeEvent(captureId: "second", responseBody: "abcdefgh"))
+
+        store.clearCurrentSessionContent()
+
+        XCTAssertEqual(store.makeSnapshot().discardedBodyCount, 0)
+    }
+
     private func makeEvent(captureId: String, responseBody: String) -> NetworkEvent {
         NetworkEvent(
             request: RequestModel(url: "https://example.com/\(captureId)", method: "GET", headers: [:], body: nil),

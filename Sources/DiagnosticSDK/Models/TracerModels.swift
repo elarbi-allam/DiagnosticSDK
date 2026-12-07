@@ -9,6 +9,7 @@ public struct SessionTrace: Codable {
     public let startedAt: Date
     public let metadata: TraceMetadata
     public var screens: [ScreenNode]
+    public var responseOverrides: [String: ReplayResponseOverride]?
     
     public init() {
         self.sessionId = UUID().uuidString
@@ -22,14 +23,18 @@ public struct SessionTrace: Codable {
 
 /// Device and application context for the captured session.
 public struct TraceMetadata: Codable {
+    public static let unavailableValue = "-"
+
     public let appVersion: String
+    public let appBuild: String?
+    public let bundleIdentifier: String?
     public let osVersion: String
     public let deviceModel: String
     public let isSimulator: Bool?
     
     /// Generates metadata based on current device and bundle information.
     public static func current() -> TraceMetadata {
-        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? unavailableValue
         let osVersion = UIDevice.current.systemVersion
         
         // Hardware identifier (for example, "iPhone14,2").
@@ -42,6 +47,8 @@ public struct TraceMetadata: Codable {
         let simulatorModelIdentifier = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
         return TraceMetadata(
             appVersion: appVersion,
+            appBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String,
+            bundleIdentifier: Bundle.main.bundleIdentifier,
             osVersion: osVersion,
             deviceModel: simulatorModelIdentifier ?? modelCode,
             isSimulator: simulatorModelIdentifier != nil
@@ -120,7 +127,7 @@ public struct RequestDetails: Codable {
     public let bodyBase64: String?
     public let bodySizeBytes: Int
     public let bodyEncoding: CapturedBodyEncoding?
-    public let isBodyTruncated: Bool?
+    public let bodyCaptureLimitBytes: Int?
     public let bodyOmission: CapturedBodyOmission?
     public let bodyFingerprint: String?
     
@@ -131,7 +138,7 @@ public struct RequestDetails: Codable {
         bodyBase64: String?,
         bodySizeBytes: Int,
         bodyEncoding: CapturedBodyEncoding? = nil,
-        isBodyTruncated: Bool? = nil,
+        bodyCaptureLimitBytes: Int? = nil,
         bodyOmission: CapturedBodyOmission? = nil,
         bodyFingerprint: String? = nil
     ) {
@@ -141,7 +148,7 @@ public struct RequestDetails: Codable {
         self.bodyBase64 = bodyBase64
         self.bodySizeBytes = bodySizeBytes
         self.bodyEncoding = bodyEncoding
-        self.isBodyTruncated = isBodyTruncated
+        self.bodyCaptureLimitBytes = bodyCaptureLimitBytes
         self.bodyOmission = bodyOmission
         self.bodyFingerprint = bodyFingerprint
     }
@@ -155,8 +162,10 @@ public struct ResponseDetails: Codable {
     public let bodySizeBytes: Int
     public let errorDescription: String?
     public let bodyEncoding: CapturedBodyEncoding?
-    public let isBodyTruncated: Bool?
+    public let bodyCaptureLimitBytes: Int?
     public let bodyOmission: CapturedBodyOmission?
+    public let networkError: CapturedNetworkError?
+    public let finalURL: String?
     
     public init(
         status: Int,
@@ -165,8 +174,10 @@ public struct ResponseDetails: Codable {
         bodySizeBytes: Int,
         errorDescription: String?,
         bodyEncoding: CapturedBodyEncoding? = nil,
-        isBodyTruncated: Bool? = nil,
-        bodyOmission: CapturedBodyOmission? = nil
+        bodyCaptureLimitBytes: Int? = nil,
+        bodyOmission: CapturedBodyOmission? = nil,
+        networkError: CapturedNetworkError? = nil,
+        finalURL: String? = nil
     ) {
         self.status = status
         self.headers = headers
@@ -174,8 +185,10 @@ public struct ResponseDetails: Codable {
         self.bodySizeBytes = bodySizeBytes
         self.errorDescription = errorDescription
         self.bodyEncoding = bodyEncoding
-        self.isBodyTruncated = isBodyTruncated
+        self.bodyCaptureLimitBytes = bodyCaptureLimitBytes
         self.bodyOmission = bodyOmission
+        self.networkError = networkError
+        self.finalURL = finalURL
     }
 }
 

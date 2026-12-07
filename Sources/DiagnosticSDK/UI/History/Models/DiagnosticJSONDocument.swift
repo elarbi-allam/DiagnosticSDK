@@ -7,11 +7,11 @@ final class DiagnosticJSONDocument: @unchecked Sendable {
 
     let root: DiagnosticJSONValue
     let lines: [DiagnosticJSONLine]
-    let prettyJSON: String
     let previewLines: [DiagnosticJSONLine]
     let requiresFullScreen: Bool
     let replayFieldEndpoint: ReplayEndpoint?
 
+    private let prettyJSONCache: LockedValue<String?>
     private let styledTextCache = LockedValue<NSAttributedString?>(nil)
     private let previewStyledTextCache = LockedValue<NSAttributedString?>(nil)
 
@@ -26,9 +26,10 @@ final class DiagnosticJSONDocument: @unchecked Sendable {
 
     convenience init(root: DiagnosticJSONValue) {
         let lines = DiagnosticJSONPrinter.lines(of: root)
-        let prettyJSON = DiagnosticJSONPrinter.prettyText(of: lines)
-        let requiresFullScreen = lines.count > Self.previewLineLimit
-            || prettyJSON.count > Self.previewCharacterLimit
+        let isShortEnoughForPreview = lines.count <= Self.previewLineLimit
+        let prettyJSON = isShortEnoughForPreview ? DiagnosticJSONPrinter.prettyText(of: lines) : nil
+        let requiresFullScreen = !isShortEnoughForPreview
+            || (prettyJSON?.count ?? 0) > Self.previewCharacterLimit
             || lines.contains { line in line.tokens.contains { $0.text.count > Self.previewValueLengthLimit } }
         self.init(
             root: root,
@@ -42,13 +43,13 @@ final class DiagnosticJSONDocument: @unchecked Sendable {
     private init(
         root: DiagnosticJSONValue,
         lines: [DiagnosticJSONLine],
-        prettyJSON: String,
+        prettyJSON: String?,
         requiresFullScreen: Bool,
         replayFieldEndpoint: ReplayEndpoint?
     ) {
         self.root = root
         self.lines = lines
-        self.prettyJSON = prettyJSON
+        self.prettyJSONCache = LockedValue(prettyJSON)
         self.requiresFullScreen = requiresFullScreen
         self.previewLines = requiresFullScreen ? Array(lines.prefix(Self.previewLineLimit)) : lines
         self.replayFieldEndpoint = replayFieldEndpoint
@@ -62,10 +63,19 @@ final class DiagnosticJSONDocument: @unchecked Sendable {
         DiagnosticJSONDocument(
             root: root,
             lines: lines,
-            prettyJSON: prettyJSON,
+            prettyJSON: prettyJSONCache.value,
             requiresFullScreen: requiresFullScreen,
             replayFieldEndpoint: replayFieldEndpoint
         )
+    }
+
+    var prettyJSON: String {
+        if let cachedPrettyJSON = prettyJSONCache.value {
+            return cachedPrettyJSON
+        }
+        let prettyJSON = DiagnosticJSONPrinter.prettyText(of: lines)
+        prettyJSONCache.update(prettyJSON)
+        return prettyJSON
     }
 
     func previewStyledText() -> NSAttributedString {

@@ -14,6 +14,7 @@ struct DiagnosticReadOnlyTextView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> DiagnosticSelectableTextView {
         let textView = context.coordinator.makeTextView(textViewClass: DiagnosticSelectableTextView.self)
+        textView.layoutManager.allowsNonContiguousLayout = true
         textView.isScrollEnabled = true
         textView.alwaysBounceVertical = true
         textView.backgroundColor = .systemBackground
@@ -39,6 +40,17 @@ struct DiagnosticSelectableText: View {
     @State private var measuredHeight: CGFloat = 0
 
     var body: some View {
+        if #available(iOS 16.0, *) {
+            selfSizingTextView
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            selfSizingTextView
+                .frame(height: max(measuredHeight, 1))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var selfSizingTextView: some View {
         DiagnosticSelfSizingTextView(
             attributedText: attributedText,
             maximumLineCount: maximumLineCount,
@@ -48,8 +60,6 @@ struct DiagnosticSelectableText: View {
                 }
             }
         )
-        .frame(height: max(measuredHeight, 1))
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -79,6 +89,15 @@ private struct DiagnosticSelfSizingTextView: UIViewRepresentable {
         }
         context.coordinator.display(attributedText)
         textView.reportHeightIfNeeded()
+    }
+
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView textView: SelfSizingTextView, context: Context) -> CGSize? {
+        guard let proposedWidth = proposal.width, proposedWidth > 0, proposedWidth.isFinite else { return nil }
+        textView.textContainer.maximumNumberOfLines = maximumLineCount
+        context.coordinator.display(attributedText)
+        let fittingHeight = textView.sizeThatFits(CGSize(width: proposedWidth, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: proposedWidth, height: ceil(fittingHeight))
     }
 }
 
