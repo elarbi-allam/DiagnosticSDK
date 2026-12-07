@@ -29,12 +29,12 @@ struct DiagnosticFloatingButtonStyle {
             canBeHiddenByDragging = configuration.triggers.contains(.shake)
         case .whileReplaying:
             backgroundColor = .black
-            backgroundGradientColors = [UIColor(white: 0.26, alpha: 1), UIColor(white: 0.04, alpha: 1)]
+            backgroundGradientColors = [UIColor(white: 0.30, alpha: 1), UIColor(white: 0.06, alpha: 1)]
             tintColor = .white
             opacity = 1
             borderColor = .systemRed
             borderWidth = 2
-            systemImageName = "play.fill"
+            systemImageName = "memories"
             accessibilityLabel = "Replay is on. Open diagnostics"
             showsReplayDot = false
             pulsesWhileReplaying = true

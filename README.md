@@ -1,56 +1,80 @@
+<div align="center">
+
 # DiagnosticSDK
-Network inspection and local replay for iOS apps.
 
-**iOS 15+**
+**Record it once. Replay it forever.**
+
+The in-app network interceptor for iOS with session replay.<br>
+Capture every `URLSession` request by screen, share encrypted sessions, and replay a tester's bug on your own device.<br>
+No proxy, no certificate.
+
+[![iOS 15+](https://img.shields.io/badge/iOS-15%2B-000000?logo=apple&logoColor=white)](https://diagnostic-sdk.allamelarbi.com/docs/installation)
+[![Swift Package Manager](https://img.shields.io/badge/SPM-compatible-F05138?logo=swift&logoColor=white)](https://diagnostic-sdk.allamelarbi.com/docs/installation)
+[![Dependencies](https://img.shields.io/badge/dependencies-none-2ea44f)](Package.swift)
+[![Version](https://img.shields.io/github/v/tag/elarbi-allam/DiagnosticSDK?label=version&color=5856D6)](https://github.com/elarbi-allam/DiagnosticSDK/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0A84FF)](LICENSE)
+
+### [🌐 Website](https://diagnostic-sdk.allamelarbi.com) · [📖 Docs](https://diagnostic-sdk.allamelarbi.com/docs) · [🎛️ Playground](https://diagnostic-sdk.allamelarbi.com/playground) · [🧪 Session Studio](https://diagnostic-sdk.allamelarbi.com/studio)
+
+</div>
 
 ---
 
-## Install
+## ✨ What it does
 
-- Add the `DiagnosticSDK` package (SPM) or embed the framework in your app target.
+| | Feature | What you get |
+|:-:|---|---|
+| 📡 | **Live** | Every request in real time: headers, readable bodies, decoded JWTs, status and timing. |
+| 🗺️ | **Screen Map** | Requests filed under the screen that started them, in navigation order. |
+| 🗂️ | **Session History** | Save, import, share and delete sessions on the phone. |
+| ▶️ | **Replay** | Matching requests get the recorded response. Edit a response or simulate a network error. |
+| 🔐 | **Safe Export** | Share a session encrypted with a password (AES-256-GCM). |
+| ⏱️ | **Timing** | DNS, connection, TLS, server wait and download, explained for each request. |
+
+> [!TIP]
+> See it in action without installing anything: open the **[Playground](https://diagnostic-sdk.allamelarbi.com/playground)**, set the options on a virtual iPhone, and copy the Swift code.
 
 ---
 
-## Integrate
+## 🚀 Install
 
-Import the SDK, create a `NetworkInterceptor`, and call `start()` at app launch. **That is the full integration.**
+In Xcode, choose **File → Add Package Dependencies…**, paste the URL below, and add the `DiagnosticSDK` library to your app target.
 
-### UIKit (`AppDelegate`)
+```text
+https://github.com/elarbi-allam/DiagnosticSDK.git
+```
+
+<details>
+<summary><b>Using a <code>Package.swift</code>?</b></summary>
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/elarbi-allam/DiagnosticSDK.git", from: "2.0.0")
+]
+```
+
+</details>
+
+---
+
+## ⚡ Quick start
+
+Create a `NetworkInterceptor` and call `start()` at launch. **That is the whole integration.**
+
+<table>
+<tr><th>UIKit</th><th>SwiftUI</th></tr>
+<tr>
+<td>
 
 ```swift
 import UIKit
-import DiagnosticSDK
-
-class AppDelegate: UIResponder, UIApplicationDelegate {
-
-    private lazy var networkInterceptor = NetworkInterceptor()
-
-    func application(
-        _ application: UIApplication,
-        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-    ) -> Bool {
-        // Your existing startup code…
-
-        networkInterceptor.start()
-        return true
-    }
-}
-```
-
-After `start()`, the SDK captures traffic automatically. No other setup is required in the host app.
-
-### Keep it out of App Store builds
-
-The SDK does nothing until `start()` is called, so guard the import and the call with a compilation condition. Use `DEBUG`, or add your own flag (for example `DIAGNOSTICS`) to **Active Compilation Conditions** of the Debug and QA configurations only:
-
-```swift
-#if DEBUG || DIAGNOSTICS
+#if DEBUG
 import DiagnosticSDK
 #endif
 
-class AppDelegate: UIResponder, UIApplicationDelegate {
-
-    #if DEBUG || DIAGNOSTICS
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    #if DEBUG
     private lazy var networkInterceptor = NetworkInterceptor()
     #endif
 
@@ -58,7 +82,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        #if DEBUG || DIAGNOSTICS
+        #if DEBUG
         networkInterceptor.start()
         #endif
         return true
@@ -66,123 +90,145 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 ```
 
-This removes every runtime effect from production. It does not remove the SDK from the binary: Xcode links a package product in every configuration of a target. To ship zero bytes of the SDK to the App Store, add the `DiagnosticSDK` product only to the targets you distribute internally (a QA or staging target), never to the App Store target.
-
----
-
-## Open the dashboard
-
-- **Shake** the device or simulator (default), or
-- Tap the **floating button**, if you enabled it (see below), or
-- Call `DiagnosticUIManager.shared.presentDashboard()` from your app.
-
----
-
-## Choose the trigger (optional)
-
-`start()` alone enables **both** the shake gesture and the floating button.
-To change that, pass a `DiagnosticConfiguration`:
+</td>
+<td>
 
 ```swift
-// Default: shake + floating button
-networkInterceptor.start()
+import SwiftUI
+#if DEBUG
+import DiagnosticSDK
+#endif
 
-// Floating button only
-networkInterceptor.start(configuration: DiagnosticConfiguration(triggers: .floatingButton))
+@main
+struct MyApp: App {
+    #if DEBUG
+    private let networkInterceptor = NetworkInterceptor()
+    #endif
 
-// Shake only
-networkInterceptor.start(configuration: DiagnosticConfiguration(triggers: .shake))
+    init() {
+        #if DEBUG
+        networkInterceptor.start()
+        #endif
+    }
 
-// Neither: your app opens the dashboard itself, from a debug menu for instance
-networkInterceptor.start(configuration: DiagnosticConfiguration(triggers: .manualOnly))
-DiagnosticUIManager.shared.presentDashboard()   // ← always available, with any trigger
-
-// Custom look
-networkInterceptor.start(configuration: DiagnosticConfiguration(
-    floatingButtonColor: UIColor(red: 0.2, green: 0.5, blue: 1, alpha: 1),
-    floatingButtonOpacity: 0.7,
-    floatingButtonSystemImageName: "ant.circle.fill",
-    floatingButtonSize: 60
-))
+    var body: some Scene {
+        WindowGroup { ContentView() }
+    }
+}
 ```
 
-| Option | Type | Default | Purpose |
-|---|---|---|---|
-| `triggers` | `DiagnosticTrigger` | `.all` | `.shake`, `.floatingButton`, `.all`, `.manualOnly` |
-| `floatingButtonColor` | `UIColor` | `#FFDE90` | Background of the button |
-| `floatingButtonTintColor` | `UIColor` | dark grey | Icon colour |
-| `floatingButtonOpacity` | `CGFloat` | `0.95` | Clamped to `0…1` |
-| `floatingButtonSystemImageName` | `String` | `"ladybug.fill"` | SF Symbol; unknown name falls back silently |
-| `floatingButtonSize` | `CGFloat` | `52` | Diameter in points, minimum `32` |
-| `floatingButtonInitialPosition` | `CGPoint?` | `nil` | `nil` = last position used, else bottom-trailing |
-| `floatingButtonPersistsPosition` | `Bool` | `true` | Remember where the user dragged it |
-| `allowsFloatingButtonInReleaseBuilds` | `Bool` | `false` | Kept for source compatibility; the button now honours `triggers` in every configuration |
-| `exportRedaction` | `DiagnosticExportRedaction` | `.disabled` | Opt-in filter that masks values in everything you share: `.standard` or your own lists |
-| `invalidatesTokensWhenSharing` | `Bool` | `true` | Replace the signature of every JWT in shared files and reports, so it stays readable but the server refuses it |
-| `captureLimits` | `DiagnosticCaptureLimits` | `.standard` | 2 MiB per stored body, 48 MiB of bodies per session, 5,000 requests in Live |
-| `logsRequestsToConsole` | `Bool` | `false` | One line per request in the Xcode console |
-| `logsRequestPathsPublicly` | `Bool` | `false` | Show request paths in the Mac Console app instead of `<private>` |
+</td>
+</tr>
+</table>
 
-**About capture limits**
+> [!IMPORTANT]
+> `#if DEBUG` keeps the SDK inactive in production. To ship **zero bytes** of it to the App Store, add the package product only to the targets you distribute internally (Debug, QA, staging). [Installation guide →](https://diagnostic-sdk.allamelarbi.com/docs/installation)
 
-- The defaults are plenty for normal API traffic. Raise them only for very large payloads or very long sessions:
+---
+
+## 📱 Open the dashboard
+
+| Trigger | How |
+|---|---|
+| 📳 **Shake** | Shake the device or the simulator (on by default). |
+| 🐞 **Floating button** | Tap the button floating over your app (on by default). |
+| 🧑‍💻 **From your code** | `DiagnosticUIManager.shared.presentDashboard()`, from a debug menu for instance. |
+
+Drag the floating button onto **Hide** at the bottom of the screen to put it away. A shake brings it back.
+
+---
+
+## ⚙️ Configuration
+
+Everything is optional. Pass only what you want to change:
 
 ```swift
 networkInterceptor.start(configuration: DiagnosticConfiguration(
+    triggers: .shake,
+    exportRedaction: .standard,
     captureLimits: DiagnosticCaptureLimits(maximumStoredBodyByteCount: 8 * 1024 * 1024)
 ))
 ```
 
-- A body larger than `maximumStoredBodyByteCount` is not stored at all: the response says so, with its size and the limit, and it cannot be replayed.
-- Beyond `sessionBodyByteBudget`, Live drops the oldest bodies first and shows how many were dropped.
+| Area | Options | Default |
+|---|---|---|
+| 🎯 **Triggers** | `triggers`: `.all`, `.shake`, `.floatingButton`, `.manualOnly` | `.all` |
+| 🎨 **Floating button** | `floatingButtonColor`, `…TintColor`, `…Opacity`, `…SystemImageName`, `…Size`, `…InitialPosition`, `…PersistsPosition` | yellow ladybug, 52 pt |
+| 🔑 **Sharing** | `invalidatesTokensWhenSharing`, `exportRedaction` | tokens invalidated, nothing masked |
+| 📦 **Capture limits** | `captureLimits` | 2 MiB per body, 48 MiB per session, 5,000 requests |
+| 🖥️ **Xcode console** | `logsRequestsToConsole`, `logsRequestPathsPublicly` | off |
 
-**About the floating button**
-
-- It lives in its own overlay `UIWindow`; your view hierarchy is never modified.
-- Only the button itself captures touches — everything around it passes through to your app.
-- The dashboard is always presented in your application window, never in the overlay.
-- It is draggable, and hides itself while the dashboard is open.
-- It is installed whenever `.floatingButton` is in `triggers`. In a non-DEBUG build it still
-  appears, but the SDK logs a loud warning — never ship such a build to end users.
-- Its accessibility identifier is `diagnostic.floatingButton` (useful to exclude it from UI tests).
-- The SDK's own screens are excluded from screen tracking, so they never pollute a trace.
-
-**About shared files**
-
-- By default nothing is masked. Every share (session file, Safe export, readable report, single request) replaces the signature of each signed token (JWT) with `InvalidatedByDiagnosticSDK`: its header and claims stay readable, and the server that issued it refuses it.
-- Tokens without a signature (opaque tokens, session cookies, API keys) are shared as they are; add them to a filter to mask them.
-- Keep tokens valid in shares with `invalidatesTokensWhenSharing: false`.
-- The filter is opt-in. `exportRedaction: .standard` masks tokens, cookies and passwords with `***`: `Authorization`, `Cookie`, `Set-Cookie`, API key headers, and query or JSON/form fields such as `access_token`, `refresh_token`, `password` or `client_secret`. Names match whatever their case, with or without `_` and `-`.
-- `DiagnosticExportRedaction(headerNames:queryParameterNames:bodyFieldNames:)` masks only your own lists; the standard list is then ignored. A token that is not in your lists is still invalidated.
-- Live and History keep the real values on the phone, so inspection and replay work as before.
-- Safe export encrypts with AES-256-GCM and a PBKDF2-SHA256 key (600,000 iterations). Any non-empty password works, and files from earlier versions still open.
+**[Every option, explained →](https://diagnostic-sdk.allamelarbi.com/docs/configuration)**
 
 ---
 
-## Dashboard
+## 🔒 Private by default
 
-| Tab | Purpose |
-|-----|---------|
-| **Live** | Current session traffic |
-| **History** | Saved sessions — import, export, start replay |
-| **Replay** | Enable/disable replayed requests while testing |
+- **Nothing leaves the phone** unless someone shares a session. No server, no account, no telemetry.
+- **Shared tokens stop working.** Every share replaces the signature of signed tokens (JWT): they stay readable, but the server refuses them.
+- **Masking is one line away.** `exportRedaction: .standard` hides `Authorization`, cookies, API keys, tokens and passwords with `***`.
+- **Safe Export** encrypts the whole session with a password (AES-256-GCM, PBKDF2-SHA256, 600,000 iterations).
 
-- **Request detail → Timing** shows the network time measured by iOS, split into DNS, connection, TLS, request, server wait and download, next to the time felt by your app. It says what dominates for that request; **?** explains every value.
-- **Session details** list the app version, build, bundle identifier, iOS version and device. A value the app does not provide is shown as `-`, never guessed.
-
-**Replay:** pick a session in History → Replay → use your app. Matching calls are served from the saved session.
-
-- In the Replay tab, swipe a recording and tap **Edit** to change its status, headers or JSON, form or XML body, or to simulate a network error (timeout, offline, lost connection, unknown host, TLS failure). Edits apply to the current replay only and are never written to the session file.
-- When the app relaunches with replay on, its first requests wait while you choose **Start with replay** or **Start without replay**. Replay stays on for 24 hours after its last use.
+[Data & security →](https://diagnostic-sdk.allamelarbi.com/security)
 
 ---
 
-## Tips
+## 🔁 Replay a bug in 3 steps
 
-- If a request is not replayed, open it in Live: **Match check** shows which field differs, and you can ignore that field for one endpoint or everywhere.
+1. **Record.** The tester reproduces the bug, then shares the session from the dashboard.
+2. **Import.** You open the file in **History** on your device and tap **Replay**.
+3. **Reproduce.** Use the app: matching requests get the recorded responses. Edit one, or simulate a timeout, to test the edge cases.
+
+[Replay a session, step by step →](https://diagnostic-sdk.allamelarbi.com/docs/guides/replay-a-session)
+
+<details>
+<summary><b>More details</b></summary>
+
+<br>
+
+**Floating button**
+
+- Lives in its own overlay window: your view hierarchy is never touched, and only the button catches touches.
+- Outside a replay it can be hidden only when shake is on, so a shake can bring it back.
+- During a replay any button can be hidden, including the replay button shown when there is no floating button. It comes back after 10 seconds to remind you that replay is on.
+- Accessibility identifier: `diagnostic.floatingButton`, handy to exclude it from UI tests.
+
+**Replay**
+
+- Edit a recorded response for the current replay only: status, headers, JSON / form / XML body, or a network error (timeout, offline, lost connection, unknown host, TLS failure). Edits are never written to the file.
+- When the app relaunches with replay on, its first requests wait while you choose **Start with replay** or **Start without replay**.
+- A request not replayed? Open it in Live: **Match check** shows which field differs.
+
+**Session details**
+
+- Each session records the app version, build, bundle identifier, iOS version and device. A value the app does not provide is shown as `-`, never guessed.
+
+</details>
 
 ---
 
-## License
+## 📋 Requirements
 
-DiagnosticSDK is available under the MIT license. See [LICENSE](LICENSE).
+| iOS | Xcode | Dependencies | Frameworks |
+|:-:|:-:|:-:|:-:|
+| 15.0+ | 16+ | None | UIKit & SwiftUI |
+
+---
+
+## 🤝 Contributing & support
+
+| | |
+|---|---|
+| 🐞 **Found a bug?** | [Open a bug report](https://github.com/elarbi-allam/DiagnosticSDK/issues/new?template=bug_report.md) |
+| 💡 **Have an idea?** | [Suggest a feature](https://github.com/elarbi-allam/DiagnosticSDK/issues/new?template=feature_request.md) |
+| 🛠️ **Want to help?** | Read the [contributing guide](CONTRIBUTING.md) |
+| 🔒 **Security issue?** | Report it privately, see the [security policy](SECURITY.md) |
+| 🤗 **Community** | Please follow the [code of conduct](CODE_OF_CONDUCT.md) |
+
+---
+
+<div align="center">
+
+**MIT licensed** · Made for iOS developers and QA teams · [diagnostic-sdk.allamelarbi.com](https://diagnostic-sdk.allamelarbi.com)
+
+</div>

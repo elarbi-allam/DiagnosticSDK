@@ -6,6 +6,9 @@ final class DiagnosticFloatingButtonHideTargetView: UIView {
         static let circleDiameter: CGFloat = 56
         static let labelSpacing: CGFloat = 6
         static let labelHeight: CGFloat = 18
+        static let hintHeight: CGFloat = 16
+        static let hintSpacing: CGFloat = 2
+        static let hintHorizontalInset: CGFloat = 24
         static let bottomSpacing: CGFloat = 12
         static let backdropHeight: CGFloat = 220
         static let highlightedScale: CGFloat = 1.18
@@ -29,6 +32,7 @@ final class DiagnosticFloatingButtonHideTargetView: UIView {
         withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
     ))
     private let titleLabel = UILabel()
+    private let hintLabel = UILabel()
 
     private(set) var isHighlighted = false
 
@@ -69,6 +73,13 @@ final class DiagnosticFloatingButtonHideTargetView: UIView {
         titleLabel.textColor = .white
         titleLabel.textAlignment = .center
         addSubview(titleLabel)
+
+        hintLabel.font = .preferredFont(forTextStyle: .caption2)
+        hintLabel.textColor = UIColor.white.withAlphaComponent(0.85)
+        hintLabel.textAlignment = .center
+        hintLabel.adjustsFontSizeToFitWidth = true
+        hintLabel.minimumScaleFactor = 0.8
+        addSubview(hintLabel)
     }
 
     @available(*, unavailable)
@@ -83,11 +94,22 @@ final class DiagnosticFloatingButtonHideTargetView: UIView {
         backdropLayer.frame = bounds
         CATransaction.commit()
 
-        let labelMinY = bounds.maxY - safeAreaInsets.bottom - Metrics.bottomSpacing - Metrics.labelHeight
+        let hintMinY = bounds.maxY - safeAreaInsets.bottom - Metrics.bottomSpacing - Metrics.hintHeight
+        hintLabel.frame = CGRect(
+            x: Metrics.hintHorizontalInset,
+            y: hintMinY,
+            width: bounds.width - Metrics.hintHorizontalInset * 2,
+            height: Metrics.hintHeight
+        )
+        let labelMinY = hintMinY - Metrics.hintSpacing - Metrics.labelHeight
         titleLabel.frame = CGRect(x: 0, y: labelMinY, width: bounds.width, height: Metrics.labelHeight)
         circleView.bounds = CGRect(x: 0, y: 0, width: Metrics.circleDiameter, height: Metrics.circleDiameter)
         circleView.center = CGPoint(x: bounds.midX, y: labelMinY - Metrics.labelSpacing - Metrics.circleDiameter / 2)
         iconView.frame = circleView.bounds
+    }
+
+    func setHint(_ hint: String) {
+        hintLabel.text = hint
     }
 
     func setVisible(_ isVisible: Bool) {

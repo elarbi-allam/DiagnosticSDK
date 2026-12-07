@@ -28,6 +28,7 @@ final class DiagnosticFloatingButtonCoordinator {
     private var isReplaySessionRunning = false
     private var presence = DiagnosticFloatingButtonPresence.always
     private var isHiddenByUser = false
+    private var replayReminderTask: Task<Void, Never>?
     private lazy var hostWindowStackObserver = HostWindowStackObserver { [weak self] in
         self?.restackOverlayWindow()
     }
@@ -102,6 +103,7 @@ final class DiagnosticFloatingButtonCoordinator {
         isStarted = false
         isSuspended = false
         isReplaySessionRunning = false
+        cancelReplayReminder()
     }
 
     /// Hides the button while the dashboard itself is on screen, so it never
@@ -114,6 +116,7 @@ final class DiagnosticFloatingButtonCoordinator {
         isSuspended = suspended
         if !suspended {
             isHiddenByUser = false
+            cancelReplayReminder()
         }
         refreshButtonVisibility()
     }
@@ -122,9 +125,35 @@ final class DiagnosticFloatingButtonCoordinator {
         !isSuspended && !isHiddenByUser && (presence == .always || isReplaySessionRunning)
     }
 
-    private func hideUntilDashboardIsDismissed() {
-        guard !isReplaySessionRunning else { return }
+    private var hidingPolicy: DiagnosticFloatingButtonHidingPolicy {
+        DiagnosticFloatingButtonHidingPolicy(style: DiagnosticFloatingButtonStyle(presence: presence, configuration: .current))
+    }
+
+    private func hideButton() {
+        guard hidingPolicy.canBeHidden(isReplaySessionRunning: isReplaySessionRunning) else { return }
         isHiddenByUser = true
+        scheduleReplayReminderIfNeeded()
+        refreshButtonVisibility()
+    }
+
+    private func scheduleReplayReminderIfNeeded() {
+        cancelReplayReminder()
+        guard let revealDelay = hidingPolicy.revealDelay(isReplaySessionRunning: isReplaySessionRunning) else { return }
+        replayReminderTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(revealDelay * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.revealHiddenButton()
+        }
+    }
+
+    private func cancelReplayReminder() {
+        replayReminderTask?.cancel()
+        replayReminderTask = nil
+    }
+
+    private func revealHiddenButton() {
+        replayReminderTask = nil
+        isHiddenByUser = false
         refreshButtonVisibility()
     }
 
@@ -146,7 +175,8 @@ final class DiagnosticFloatingButtonCoordinator {
 
     private func updateReplayIndicator(isReplaySessionRunning: Bool) {
         self.isReplaySessionRunning = isReplaySessionRunning
-        if isReplaySessionRunning {
+        cancelReplayReminder()
+        if isReplaySessionRunning || !hidingPolicy.canBeHidden(isReplaySessionRunning: false) {
             isHiddenByUser = false
         }
         buttonController?.setReplayIndicatorVisible(isReplaySessionRunning)
@@ -196,7 +226,7 @@ final class DiagnosticFloatingButtonCoordinator {
             DiagnosticUIManager.shared.presentDashboard()
         }
         controller.onHideRequest = { [weak self] in
-            self?.hideUntilDashboardIsDismissed()
+            self?.hideButton()
         }
 
         overlay.rootViewController = controller
@@ -266,6 +296,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
 
     private let configuration: DiagnosticConfiguration
     private let style: DiagnosticFloatingButtonStyle
+    private let hidingPolicy: DiagnosticFloatingButtonHidingPolicy
     private var hasPositionedButton = false
     private var isReplaySessionRunning = false
     private var dragStartCenter: CGPoint?
@@ -349,6 +380,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     init(configuration: DiagnosticConfiguration, style: DiagnosticFloatingButtonStyle) {
         self.configuration = configuration
         self.style = style
+        self.hidingPolicy = DiagnosticFloatingButtonHidingPolicy(style: style)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -372,15 +404,21 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         button.addGestureRecognizer(pan)
+        refreshHideAccessibilityAction()
+    }
 
-        if style.canBeHiddenByDragging {
-            button.accessibilityCustomActions = [
-                UIAccessibilityCustomAction(name: "Hide until the dashboard is opened") { [weak self] _ in
-                    self?.onHideRequest?()
-                    return true
-                }
-            ]
+    private func refreshHideAccessibilityAction() {
+        guard canBeHiddenByDragging else {
+            button.accessibilityCustomActions = nil
+            return
         }
+        let hint = hidingPolicy.hint(isReplaySessionRunning: isReplaySessionRunning)
+        button.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "Hide. \(hint)") { [weak self] _ in
+                self?.onHideRequest?()
+                return true
+            }
+        ]
     }
 
     override func viewDidLayoutSubviews() {
@@ -401,6 +439,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         replayIndicator.isActive = isVisible && style.showsReplayDot
         replayPulse.isActive = isVisible && style.pulsesWhileReplaying
         button.accessibilityValue = isVisible ? Self.replaySessionAccessibilityValue : nil
+        refreshHideAccessibilityAction()
     }
 
     // MARK: - Interaction
@@ -428,13 +467,14 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     }
 
     private var canBeHiddenByDragging: Bool {
-        style.canBeHiddenByDragging && !isReplaySessionRunning
+        hidingPolicy.canBeHidden(isReplaySessionRunning: isReplaySessionRunning)
     }
 
     private func beginDrag() {
         dragStartCenter = button.center
         guard canBeHiddenByDragging else { return }
         hideTargetFeedback.prepare()
+        hideTarget.setHint(hidingPolicy.hint(isReplaySessionRunning: isReplaySessionRunning))
         hideTarget.setVisible(true)
     }
 
