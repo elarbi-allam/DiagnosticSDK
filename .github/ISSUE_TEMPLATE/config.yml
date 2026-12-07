@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 Documentation
+    url: https://diagnostic-sdk.allamelarbi.com/docs
+    about: Installation, configuration, replay and guides.
+  - name: 🎛️ Playground
+    url: https://diagnostic-sdk.allamelarbi.com/playground
+    about: Try every option on a virtual iPhone and copy the Swift code.
+  - name: 🔒 Report a security vulnerability
+    url: https://github.com/elarbi-allam/DiagnosticSDK/security/advisories/new
+    about: Please report security problems privately, never in a public issue.
