@@ -34,7 +34,7 @@ struct DiagnosticFloatingButtonStyle {
             opacity = 1
             borderColor = .systemRed
             borderWidth = 2
-            systemImageName = "play.rectangle.on.rectangle.fill"
+            systemImageName = "memories"
             accessibilityLabel = "Replay is on. Open diagnostics"
             showsReplayDot = false
             pulsesWhileReplaying = true

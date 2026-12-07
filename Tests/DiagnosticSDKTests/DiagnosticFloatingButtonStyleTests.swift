@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import DiagnosticSDK
 
 final class DiagnosticFloatingButtonStyleTests: XCTestCase {
@@ -11,10 +12,11 @@ final class DiagnosticFloatingButtonStyleTests: XCTestCase {
         XCTAssertFalse(buttonOnly.canBeHiddenByDragging)
     }
 
-    func testReplayButtonUsesTheReplayTabSymbolAndIsHiddenOnlyDuringReplay() {
+    func testReplayButtonUsesTheReplaySymbolAndIsHiddenOnlyDuringReplay() {
         let replayStyle = DiagnosticFloatingButtonStyle(presence: .whileReplaying, configuration: DiagnosticConfiguration(triggers: .shake))
 
-        XCTAssertEqual(replayStyle.systemImageName, "play.rectangle.on.rectangle.fill")
+        XCTAssertEqual(replayStyle.systemImageName, "memories")
+        XCTAssertNotNil(UIImage(systemName: replayStyle.systemImageName))
         XCTAssertEqual(replayStyle.backgroundGradientColors.count, 2)
         XCTAssertTrue(replayStyle.pulsesWhileReplaying)
         XCTAssertFalse(replayStyle.showsReplayDot)
