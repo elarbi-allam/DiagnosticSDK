@@ -17,6 +17,30 @@ final class SessionReportWriterTests: XCTestCase {
         XCTAssertTrue(report.contains("Status 500"))
     }
 
+    func testHTMLReportMarksBodySyntaxForStructuredPresentation() throws {
+        let reportURL = try SessionReportWriter.writeReport(of: makeSession(), format: .html, redactor: .disabled)
+        defer { try? FileManager.default.removeItem(at: reportURL) }
+
+        let report = try String(contentsOf: reportURL, encoding: .utf8)
+
+        XCTAssertTrue(report.contains("data-language=\"form-fields\">username = ada@example.com</pre>"))
+        XCTAssertTrue(report.contains("data-language=\"markup\">&lt;b&gt;bold&lt;/b&gt;</pre>"))
+        XCTAssertTrue(report.contains("function parseJSONTree("))
+    }
+
+    func testHTMLReportSplitsRequestURLIntoParts() throws {
+        let reportURL = try SessionReportWriter.writeReport(of: makeSession(), format: .html, redactor: .disabled)
+        defer { try? FileManager.default.removeItem(at: reportURL) }
+
+        let report = try String(contentsOf: reportURL, encoding: .utf8)
+
+        XCTAssertTrue(report.contains("<span class=\"row-path\">/page</span>"))
+        XCTAssertTrue(report.contains("<span>2 params</span>"))
+        XCTAssertTrue(report.contains("<dt>lang</dt><dd><span class=\"value\">en</span></dd><dt>tab</dt><dd><span class=\"value\">home</span></dd>"))
+        XCTAssertTrue(report.contains("data-base-url=\"https://example.com\""))
+        XCTAssertTrue(report.contains("data-tab=\"response\""))
+    }
+
     func testHTMLReportEscapesContentAndMarksJSONBodies() throws {
         let reportURL = try SessionReportWriter.writeReport(of: makeSession(), format: .html, redactor: .disabled)
         defer { try? FileManager.default.removeItem(at: reportURL) }
@@ -54,7 +78,7 @@ final class SessionReportWriterTests: XCTestCase {
             bodyEncoding: .text
         )
         var failingRequest = NetworkInteraction(request: RequestDetails(
-            url: "https://example.com/page",
+            url: "https://example.com/page?lang=en&tab=home",
             method: "GET",
             headers: nil,
             bodyBase64: nil,

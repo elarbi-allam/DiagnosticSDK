@@ -23,6 +23,13 @@ struct SessionHistoryView: View {
     
     var body: some View {
         contentView
+        .overlay {
+            if viewModel.isExporting {
+                DiagnosticExportProgressOverlay()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: viewModel.isExporting)
         .overlay(alignment: .bottom) {
             if viewModel.pendingDeletionFile != nil {
                 DiagnosticUndoToast(
