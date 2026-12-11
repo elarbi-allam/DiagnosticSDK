@@ -4,11 +4,9 @@ final class ReplayMatchEngine {
     static let shared = ReplayMatchEngine()
 
     private let cacheLock = NSLock()
+    private let preparationLock = NSLock()
     private var cachedTraceIdentity: ReplayTraceIdentity?
-    private var cachedCandidates: [ReplayCandidate] = []
-    private var cachedCandidatesByEndpoint: [ReplayEndpoint: [ReplayCandidate]] = [:]
-    private var cachedCandidatesByInteractionID: [String: ReplayCandidate] = [:]
-    private var cachedUnavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]] = [:]
+    private var cachedPreparation: ReplayCandidatePreparation?
     private var preparationGeneration = 0
 
     func findMatch(
@@ -37,15 +35,11 @@ final class ReplayMatchEngine {
         return !enabledCandidates(at: liveEndpoint, in: trace, state: state).isEmpty
     }
 
-    func prepareCandidatesInBackground(for trace: SessionTrace) {
-        cacheLock.lock()
-        let requestedGeneration = preparationGeneration
-        cacheLock.unlock()
-        DispatchQueue.global(qos: .userInitiated).async { [self] in
-            cacheLock.lock()
-            defer { cacheLock.unlock() }
-            guard preparationGeneration == requestedGeneration else { return }
-            prepareCandidatesIfNeeded(for: trace)
+    @discardableResult
+    func prepareCandidatesInBackground(for trace: SessionTrace) -> Task<Void, Never> {
+        let requestedGeneration = currentPreparationGeneration()
+        return Task.detached(priority: .userInitiated) { [self] in
+            _ = preparation(for: trace, requestedAtGeneration: requestedGeneration)
         }
     }
 
@@ -54,10 +48,7 @@ final class ReplayMatchEngine {
         defer { cacheLock.unlock() }
         preparationGeneration += 1
         cachedTraceIdentity = nil
-        cachedCandidates = []
-        cachedCandidatesByEndpoint = [:]
-        cachedCandidatesByInteractionID = [:]
-        cachedUnavailableRecordingsByEndpoint = [:]
+        cachedPreparation = nil
     }
 
     func comparisons(
@@ -83,27 +74,19 @@ final class ReplayMatchEngine {
     }
 
     func replayableCandidates(in trace: SessionTrace) -> [ReplayCandidate] {
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        prepareCandidatesIfNeeded(for: trace)
-        return cachedCandidates
+        preparation(for: trace).candidates
     }
 
     func replayableCandidate(withInteractionID interactionID: String, in state: ReplayNetworkingState) -> ReplayCandidate? {
         guard let trace = state.activeTrace else { return nil }
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        prepareCandidatesIfNeeded(for: trace)
-        return cachedCandidatesByInteractionID[interactionID]
+        return preparation(for: trace).candidatesByInteractionID[interactionID]
     }
 
     func unavailableRecordings(at liveEndpoint: ReplayEndpoint, in state: ReplayNetworkingState) -> [ReplayUnavailableRecording] {
         guard let trace = state.activeTrace else { return [] }
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        prepareCandidatesIfNeeded(for: trace)
+        let unavailableRecordingsByEndpoint = preparation(for: trace).unavailableRecordingsByEndpoint
         return recordedEndpoints(accepting: liveEndpoint, rules: state.matchingRules)
-            .flatMap { cachedUnavailableRecordingsByEndpoint[$0] ?? [] }
+            .flatMap { unavailableRecordingsByEndpoint[$0] ?? [] }
             .filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
     }
 
@@ -112,13 +95,11 @@ final class ReplayMatchEngine {
         in trace: SessionTrace,
         state: ReplayNetworkingState
     ) -> [ReplayCandidate] {
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        prepareCandidatesIfNeeded(for: trace)
+        let candidatesByEndpoint = preparation(for: trace).candidatesByEndpoint
         let acceptingEndpoints = recordedEndpoints(accepting: liveEndpoint, rules: state.matchingRules)
         let candidates = acceptingEndpoints.count == 1
-            ? cachedCandidatesByEndpoint[acceptingEndpoints[0]] ?? []
-            : acceptingEndpoints.flatMap { cachedCandidatesByEndpoint[$0] ?? [] }.sorted { $0.recordingOrder < $1.recordingOrder }
+            ? candidatesByEndpoint[acceptingEndpoints[0]] ?? []
+            : acceptingEndpoints.flatMap { candidatesByEndpoint[$0] ?? [] }.sorted { $0.recordingOrder < $1.recordingOrder }
         return candidates.filter { !state.disabledInteractionIDs.contains($0.interaction.id) }
     }
 
@@ -130,10 +111,45 @@ final class ReplayMatchEngine {
         return acceptingEndpoints
     }
 
-    private func prepareCandidatesIfNeeded(for trace: SessionTrace) {
+    private func preparation(for trace: SessionTrace, requestedAtGeneration requestedGeneration: Int? = nil) -> ReplayCandidatePreparation {
         let traceIdentity = ReplayTraceIdentity(trace: trace)
-        guard cachedTraceIdentity != traceIdentity else { return }
+        let requestedGeneration = requestedGeneration ?? currentPreparationGeneration()
+        if let cachedPreparation = cachedPreparation(matching: traceIdentity) { return cachedPreparation }
 
+        preparationLock.lock()
+        defer { preparationLock.unlock() }
+        if let cachedPreparation = cachedPreparation(matching: traceIdentity) { return cachedPreparation }
+
+        let preparation = ReplayCandidatePreparation(trace: trace)
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        if preparationGeneration == requestedGeneration {
+            cachedTraceIdentity = traceIdentity
+            cachedPreparation = preparation
+        }
+        return preparation
+    }
+
+    private func cachedPreparation(matching traceIdentity: ReplayTraceIdentity) -> ReplayCandidatePreparation? {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return cachedTraceIdentity == traceIdentity ? cachedPreparation : nil
+    }
+
+    private func currentPreparationGeneration() -> Int {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return preparationGeneration
+    }
+}
+
+private struct ReplayCandidatePreparation {
+    let candidates: [ReplayCandidate]
+    let candidatesByEndpoint: [ReplayEndpoint: [ReplayCandidate]]
+    let candidatesByInteractionID: [String: ReplayCandidate]
+    let unavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]]
+
+    init(trace: SessionTrace) {
         var candidates: [ReplayCandidate] = []
         var unavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]] = [:]
         let interactions = trace.screens.flatMap(\.networkInteractions).sorted { $0.startedAt < $1.startedAt }
@@ -148,11 +164,10 @@ final class ReplayMatchEngine {
             }
         }
 
-        cachedCandidates = candidates
-        cachedCandidatesByEndpoint = Dictionary(grouping: candidates, by: \.description.endpoint)
-        cachedCandidatesByInteractionID = Dictionary(candidates.map { ($0.interaction.id, $0) }, uniquingKeysWith: { firstCandidate, _ in firstCandidate })
-        cachedUnavailableRecordingsByEndpoint = unavailableRecordingsByEndpoint
-        cachedTraceIdentity = traceIdentity
+        self.candidates = candidates
+        candidatesByEndpoint = Dictionary(grouping: candidates, by: \.description.endpoint)
+        candidatesByInteractionID = Dictionary(candidates.map { ($0.interaction.id, $0) }, uniquingKeysWith: { firstCandidate, _ in firstCandidate })
+        self.unavailableRecordingsByEndpoint = unavailableRecordingsByEndpoint
     }
 }
 

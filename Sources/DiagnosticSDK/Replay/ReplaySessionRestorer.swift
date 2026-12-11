@@ -129,6 +129,7 @@ final class ReplaySessionRestorer {
     private var applicationObservers: [NSObjectProtocol] = []
     private var launchPrompt: ReplayLaunchPromptViewModel?
     private var encryptedTrace: EncryptedReplayTrace?
+    private var candidatePreparation: Task<Void, Never>?
 
     private init(
         replayManager: ReplayManager = .shared,
@@ -216,6 +217,7 @@ final class ReplaySessionRestorer {
         switch restoration {
         case .restorable(let trace, let traceFileID):
             encryptedTrace = nil
+            candidatePreparation = ReplayMatchEngine.shared.prepareCandidatesInBackground(for: trace)
             launchPrompt.showReady(trace: trace, traceFileID: traceFileID)
         case .passwordRequired(let encryptedTrace):
             self.encryptedTrace = encryptedTrace
@@ -254,6 +256,19 @@ final class ReplaySessionRestorer {
         self.launchPrompt = nil
         encryptedTrace = nil
         ReplayLaunchPromptCoordinator.shared.dismiss()
+        let candidatePreparation = candidatePreparation
+        self.candidatePreparation = nil
+        guard replayManager.isReplayActive, let candidatePreparation else {
+            releaseHeldTasks()
+            return
+        }
+        Task { @MainActor [weak self] in
+            await candidatePreparation.value
+            self?.releaseHeldTasks()
+        }
+    }
+
+    private func releaseHeldTasks() {
         DiagnosticSDKNetworkHooks.taskResumeGate = nil
         taskResumeGate.releaseHeldTasks()
     }
