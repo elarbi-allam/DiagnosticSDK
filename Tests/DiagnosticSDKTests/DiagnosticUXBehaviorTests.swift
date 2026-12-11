@@ -3,6 +3,32 @@ import XCTest
 
 final class DiagnosticUXBehaviorTests: XCTestCase {
 
+    func testSelfSizingTextHeightMatchesAFreshMeasureAfterTextWidthOrLineLimitChanges() {
+        let coordinator = DiagnosticTextViewCoordinator()
+        let textView = coordinator.makeTextView(textViewClass: SelfSizingTextView.self)
+        textView.isScrollEnabled = false
+        textView.textContainerInset = .zero
+        let freshHeight = { (width: CGFloat) in ceil(textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height) }
+
+        coordinator.display(NSAttributedString(string: "short"))
+        let shortTextHeight = coordinator.fittingHeight(of: textView, width: 200)
+        XCTAssertEqual(shortTextHeight, freshHeight(200))
+
+        coordinator.display(NSAttributedString(string: String(repeating: "wrapping words ", count: 40)))
+        let longTextHeight = coordinator.fittingHeight(of: textView, width: 200)
+        XCTAssertEqual(longTextHeight, freshHeight(200))
+        XCTAssertGreaterThan(longTextHeight, shortTextHeight)
+        XCTAssertEqual(coordinator.fittingHeight(of: textView, width: 200), longTextHeight)
+
+        let narrowHeight = coordinator.fittingHeight(of: textView, width: 120)
+        XCTAssertEqual(narrowHeight, freshHeight(120))
+        XCTAssertGreaterThan(narrowHeight, longTextHeight)
+
+        textView.textContainer.maximumNumberOfLines = 2
+        XCTAssertEqual(coordinator.fittingHeight(of: textView, width: 120), freshHeight(120))
+        XCTAssertLessThan(coordinator.fittingHeight(of: textView, width: 120), narrowHeight)
+    }
+
     func testSafeExportNeedsTwoMatchingNonEmptyPasswords() {
         XCTAssertFalse(DiagnosticSafeExportPassword.isAcceptable(password: "", confirmation: ""))
         XCTAssertFalse(DiagnosticSafeExportPassword.isAcceptable(password: "   ", confirmation: "   "))
