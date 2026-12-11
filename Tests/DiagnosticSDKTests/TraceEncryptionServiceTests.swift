@@ -95,4 +95,81 @@ final class TraceEncryptionServiceTests: XCTestCase {
             }
         }
     }
+
+    func testEncryptedFileIsRecognisedWhereverItsMarkerIsWritten() throws {
+        let largePayload = String(repeating: "A", count: 50_000)
+        let markerFirst = #"{"isEncrypted":true,"salt":"c2FsdA==","encryptedData":"\#(largePayload)"}"#
+        let markerLast = #"{"salt":"c2FsdA==","encryptedData":"\#(largePayload)","isEncrypted":true}"#
+
+        for json in [markerFirst, markerLast] {
+            guard case .encrypted(let wrapper) = try TraceSessionFileLoader.decodeTraceContent(from: try temporaryFile(containing: json)) else {
+                return XCTFail("Expected an encrypted trace")
+            }
+            XCTAssertEqual(wrapper.encryptedData.count, largePayload.count)
+        }
+    }
+
+    func testPlainTraceIsDecodedAsPlain() throws {
+        let plainTraceJSON = String(decoding: try SessionTraceJSONCodec.encode(SessionTrace()), as: UTF8.self)
+
+        guard case .plain = try TraceSessionFileLoader.decodeTraceContent(from: try temporaryFile(containing: plainTraceJSON)) else {
+            return XCTFail("Expected a plain trace")
+        }
+    }
+
+    func testInspectionAcceptsEveryTraceTheFullDecoderAccepts() throws {
+        var trace = SessionTrace()
+        let screen = ScreenNode(name: "Home")
+        var interaction = NetworkInteraction(
+            request: RequestDetails(url: "https://api.example.com/cart?page=1", method: "POST", headers: ["Content-Type": "application/json"], bodyBase64: #"{"id":1}"#, bodySizeBytes: 8, bodyEncoding: .text, bodyOmission: nil, bodyFingerprint: nil)
+        )
+        interaction.response = ResponseDetails(status: 200, headers: ["Content-Type": "application/json"], bodyBase64: #"{"ok":true}"#, bodySizeBytes: 11, errorDescription: nil, bodyEncoding: .text)
+        screen.networkInteractions = [interaction, NetworkInteraction(request: RequestDetails(url: "https://api.example.com/profile", method: "GET", headers: nil, bodyBase64: nil, bodySizeBytes: 0, bodyEncoding: nil, bodyOmission: nil, bodyFingerprint: nil))]
+        trace.screens = [screen, ScreenNode(name: "Empty")]
+        let fileURL = try temporaryFile(containing: String(decoding: try SessionTraceJSONCodec.encode(trace), as: UTF8.self))
+
+        guard case .plain = try TraceSessionFileLoader.inspectTraceContent(from: fileURL) else {
+            return XCTFail("Expected a plain trace")
+        }
+        let decodedTrace = try TraceSessionFileLoader.decodePlainTrace(from: fileURL)
+        XCTAssertEqual(decodedTrace.sessionId, trace.sessionId)
+        XCTAssertEqual(decodedTrace.screens.flatMap(\.networkInteractions).map(\.id), [interaction.id, screen.networkInteractions[1].id])
+    }
+
+    func testInspectionRecognisesEncryptedAndRejectsUnreadableTraces() throws {
+        let encryptedFileURL = try temporaryFile(containing: #"{"isEncrypted":true,"salt":"c2FsdA==","encryptedData":"AAAA"}"#)
+        guard case .encrypted = try TraceSessionFileLoader.inspectTraceContent(from: encryptedFileURL) else {
+            return XCTFail("Expected an encrypted trace")
+        }
+
+        let truncatedFileURL = try temporaryFile(containing: #"{"sessionId":"A","screens":[{"networkInteractions":[{"id":"#)
+        XCTAssertThrowsError(try TraceSessionFileLoader.inspectTraceContent(from: truncatedFileURL))
+        XCTAssertThrowsError(try TraceSessionFileLoader.decodePlainTrace(from: truncatedFileURL)) { error in
+            guard case TraceSessionFileLoaderError.unsupportedFormat = error else {
+                return XCTFail("Unexpected error \(error)")
+            }
+        }
+        XCTAssertThrowsError(try TraceSessionFileLoader.decodePlainTrace(from: truncatedFileURL.appendingPathExtension("missing"))) { error in
+            guard case TraceSessionFileLoaderError.fileReadFailed = error else {
+                return XCTFail("Unexpected error \(error)")
+            }
+        }
+    }
+
+    func testUnencryptedWrapperIsRejected() throws {
+        let fileURL = try temporaryFile(containing: #"{"isEncrypted":false,"salt":"c2FsdA==","encryptedData":"AAAA"}"#)
+
+        XCTAssertThrowsError(try TraceSessionFileLoader.decodeTraceContent(from: fileURL)) { error in
+            guard case TraceSessionFileLoaderError.unsupportedFormat = error else {
+                return XCTFail("Unexpected error \(error)")
+            }
+        }
+    }
+
+    private func temporaryFile(containing json: String) throws -> URL {
+        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try Data(json.utf8).write(to: fileURL)
+        addTeardownBlock { try? FileManager.default.removeItem(at: fileURL) }
+        return fileURL
+    }
 }

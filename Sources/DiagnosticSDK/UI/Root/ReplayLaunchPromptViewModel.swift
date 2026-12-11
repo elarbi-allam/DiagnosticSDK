@@ -14,9 +14,9 @@ enum ReplayLaunchStatus: Equatable {
     case unavailable(ReplayLaunchUnavailability)
 }
 
-struct ReplayLaunchReadyTrace {
-    let trace: SessionTrace
-    let traceFileID: String
+enum ReplayLaunchReadyTrace {
+    case decoded(trace: SessionTrace, traceFileID: String)
+    case loadableOnStart(ReplayTraceFile)
 }
 
 @MainActor
@@ -75,8 +75,8 @@ final class ReplayLaunchPromptViewModel: ObservableObject {
         status = .loading
     }
 
-    func showReady(trace: SessionTrace, traceFileID: String) {
-        readyTrace = ReplayLaunchReadyTrace(trace: trace, traceFileID: traceFileID)
+    func showReady(_ readyTrace: ReplayLaunchReadyTrace) {
+        self.readyTrace = readyTrace
         password = ""
         status = .ready
     }
@@ -86,6 +86,7 @@ final class ReplayLaunchPromptViewModel: ObservableObject {
     }
 
     func showUnavailable(reason: ReplayLaunchUnavailability) {
+        readyTrace = nil
         status = .unavailable(reason)
     }
 }

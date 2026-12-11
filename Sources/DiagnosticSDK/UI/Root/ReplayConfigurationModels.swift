@@ -108,7 +108,8 @@ struct ReplayRecordItem: Identifiable, Equatable {
     let state: ReplayRecordState
     let isEnabled: Bool
     let isResponseModified: Bool
-    let originalInteraction: NetworkInteraction
+    let recordedAt: Date
+    let recordedResponseStatus: Int?
 
     static func == (leftItem: ReplayRecordItem, rightItem: ReplayRecordItem) -> Bool {
         leftItem.id == rightItem.id
@@ -124,6 +125,22 @@ struct ReplayRecordGroup: Identifiable, Equatable {
     let id: Int
     let endpoint: ReplayEndpoint
     let records: [ReplayRecordItem]
+
+    static func consecutiveGroups(of records: [ReplayRecordItem]) -> [ReplayRecordGroup] {
+        var groups: [ReplayRecordGroup] = []
+        var currentGroupRecords: [ReplayRecordItem] = []
+        for record in records {
+            if let currentGroupFirstRecord = currentGroupRecords.first, currentGroupFirstRecord.groupIndex != record.groupIndex {
+                groups.append(ReplayRecordGroup(id: currentGroupFirstRecord.groupIndex, endpoint: currentGroupFirstRecord.endpoint, records: currentGroupRecords))
+                currentGroupRecords = []
+            }
+            currentGroupRecords.append(record)
+        }
+        if let currentGroupFirstRecord = currentGroupRecords.first {
+            groups.append(ReplayRecordGroup(id: currentGroupFirstRecord.groupIndex, endpoint: currentGroupFirstRecord.endpoint, records: currentGroupRecords))
+        }
+        return groups
+    }
 }
 
 struct ReplaySectionRule: Identifiable, Equatable {

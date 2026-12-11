@@ -5,22 +5,65 @@ final class ReplayTraceRestorationResolverTests: XCTestCase {
 
     private static let traceFileName = "Dx_ABC.json"
 
-    func testExistingReadableTraceIsRestorable() {
+    func testExistingReadableTraceIsLoadableOnStartWithoutBeingDecoded() {
         let resolver = ReplayTraceRestorationResolver(
             fileService: StubTraceFileService(listing: .success([Self.traceFile(named: Self.traceFileName)])),
-            loadTrace: { _, _ in SessionTrace() }
+            inspectTraceContent: { _ in .plain(Self.plainTraceOutline) },
+            decodePlainTrace: { _ in
+                XCTFail("The trace must not be decoded before the replay starts")
+                return SessionTrace()
+            }
         )
 
-        guard case .restorable(_, let traceFileID) = resolver.restoration(ofTraceNamed: Self.traceFileName) else {
+        guard case .loadableOnStart(let traceFile) = resolver.restoration(ofTraceNamed: Self.traceFileName) else {
+            return XCTFail("Expected a trace loadable on start")
+        }
+        XCTAssertEqual(traceFile.traceFileID, Self.traceFile(named: Self.traceFileName).id)
+        XCTAssertEqual(traceFile.url, Self.traceFile(named: Self.traceFileName).url)
+    }
+
+    func testLoadableTraceIsDecodedWhenTheReplayStarts() {
+        let traceFile = ReplayTraceFile(url: Self.traceFile(named: Self.traceFileName).url, traceFileID: "trace-id")
+        let resolver = ReplayTraceRestorationResolver(
+            fileService: StubTraceFileService(listing: .failure(CocoaError(.fileReadNoPermission))),
+            decodePlainTrace: { url in
+                XCTAssertEqual(url, traceFile.url)
+                return SessionTrace()
+            }
+        )
+
+        guard case .restorable(_, let traceFileID) = resolver.restoration(of: traceFile) else {
             return XCTFail("Expected a restorable trace")
         }
-        XCTAssertEqual(traceFileID, Self.traceFile(named: Self.traceFileName).id)
+        XCTAssertEqual(traceFileID, "trace-id")
+    }
+
+    func testLoadableTraceThatCannotBeDecodedOnStartIsUnreadable() {
+        let resolver = ReplayTraceRestorationResolver(
+            fileService: StubTraceFileService(listing: .success([])),
+            decodePlainTrace: { _ in throw TraceSessionFileLoaderError.unsupportedFormat }
+        )
+
+        guard case .unreadable = resolver.restoration(of: ReplayTraceFile(url: Self.traceFile(named: Self.traceFileName).url, traceFileID: "trace-id")) else {
+            return XCTFail("Expected the trace to be reported as unreadable")
+        }
+    }
+
+    func testLoadableTraceThatCannotBeReadOnStartIsTemporarilyUnreadable() {
+        let resolver = ReplayTraceRestorationResolver(
+            fileService: StubTraceFileService(listing: .success([])),
+            decodePlainTrace: { _ in throw TraceSessionFileLoaderError.fileReadFailed }
+        )
+
+        guard case .temporarilyUnreadable = resolver.restoration(of: ReplayTraceFile(url: Self.traceFile(named: Self.traceFileName).url, traceFileID: "trace-id")) else {
+            return XCTFail("Expected a temporary failure")
+        }
     }
 
     func testDeletedTraceIsReportedAsDeleted() {
         let resolver = ReplayTraceRestorationResolver(
             fileService: StubTraceFileService(listing: .success([Self.traceFile(named: "Dx_OTHER.json")])),
-            loadTrace: { _, _ in SessionTrace() }
+            inspectTraceContent: { _ in .plain(Self.plainTraceOutline) }
         )
 
         guard case .traceFileDeleted = resolver.restoration(ofTraceNamed: Self.traceFileName) else {
@@ -31,7 +74,7 @@ final class ReplayTraceRestorationResolverTests: XCTestCase {
     func testUnlistableDocumentsKeepTheReplayForLater() {
         let resolver = ReplayTraceRestorationResolver(
             fileService: StubTraceFileService(listing: .failure(CocoaError(.fileReadNoPermission))),
-            loadTrace: { _, _ in SessionTrace() }
+            inspectTraceContent: { _ in .plain(Self.plainTraceOutline) }
         )
 
         guard case .temporarilyUnreadable = resolver.restoration(ofTraceNamed: Self.traceFileName) else {
@@ -42,7 +85,7 @@ final class ReplayTraceRestorationResolverTests: XCTestCase {
     func testCorruptedTraceIsReportedAsUnreadable() {
         let resolver = ReplayTraceRestorationResolver(
             fileService: StubTraceFileService(listing: .success([Self.traceFile(named: Self.traceFileName)])),
-            loadTrace: { _, _ in throw TraceSessionFileLoaderError.unsupportedFormat }
+            inspectTraceContent: { _ in throw TraceSessionFileLoaderError.unsupportedFormat }
         )
 
         guard case .unreadable = resolver.restoration(ofTraceNamed: Self.traceFileName) else {
@@ -52,30 +95,58 @@ final class ReplayTraceRestorationResolverTests: XCTestCase {
 
     func testWrongPasswordIsReportedAsRejected() {
         let resolver = ReplayTraceRestorationResolver(
-            fileService: StubTraceFileService(listing: .success([Self.traceFile(named: Self.traceFileName)])),
-            loadTrace: { _, _ in throw TraceSessionFileLoaderError.wrongPasswordOrCorruptedFile }
+            fileService: StubTraceFileService(listing: .success([])),
+            decryptTrace: { _, _ in throw TraceSessionFileLoaderError.wrongPasswordOrCorruptedFile }
         )
 
-        guard case .passwordRejected = resolver.restoration(ofTraceNamed: Self.traceFileName, password: "wrong") else {
+        guard case .passwordRejected = resolver.restoration(of: Self.encryptedTrace, password: "wrong") else {
             return XCTFail("Expected the password to be rejected")
         }
+    }
+
+    func testBlankPasswordKeepsAskingForThePassword() {
+        let resolver = ReplayTraceRestorationResolver(
+            fileService: StubTraceFileService(listing: .success([])),
+            decryptTrace: { _, _ in SessionTrace() }
+        )
+
+        guard case .passwordRequired = resolver.restoration(of: Self.encryptedTrace, password: "  ") else {
+            return XCTFail("Expected the trace to still require a password")
+        }
+    }
+
+    func testUnlockDecryptsTheKeptWrapperWithoutReadingTheFileAgain() {
+        let resolver = ReplayTraceRestorationResolver(
+            fileService: StubTraceFileService(listing: .failure(CocoaError(.fileReadNoPermission))),
+            inspectTraceContent: { _ in throw TraceSessionFileLoaderError.fileReadFailed },
+            decryptTrace: { wrapper, password in
+                XCTAssertEqual(wrapper, Self.encryptedTrace.wrapper)
+                XCTAssertEqual(password, "secret")
+                return SessionTrace()
+            }
+        )
+
+        guard case .restorable(_, let traceFileID) = resolver.restoration(of: Self.encryptedTrace, password: " secret ") else {
+            return XCTFail("Expected the unlocked trace to be restorable")
+        }
+        XCTAssertEqual(traceFileID, Self.encryptedTrace.traceFileID)
     }
 
     func testTraceCanBeNamedWithoutItsExtension() {
         let resolver = ReplayTraceRestorationResolver(
             fileService: StubTraceFileService(listing: .success([Self.traceFile(named: Self.traceFileName)])),
-            loadTrace: { _, _ in SessionTrace() }
+            inspectTraceContent: { _ in .plain(Self.plainTraceOutline) }
         )
 
-        guard case .restorable = resolver.restoration(ofTraceNamed: "Dx_ABC") else {
-            return XCTFail("Expected a restorable trace")
+        guard case .loadableOnStart = resolver.restoration(ofTraceNamed: "Dx_ABC") else {
+            return XCTFail("Expected a trace loadable on start")
         }
     }
 
     func testFileReadFailureKeepsTheReplayForLater() {
         let resolver = ReplayTraceRestorationResolver(
             fileService: StubTraceFileService(listing: .success([Self.traceFile(named: Self.traceFileName)])),
-            loadTrace: { _, _ in throw TraceSessionFileLoaderError.fileReadFailed }
+            inspectTraceContent: { _ in throw TraceSessionFileLoaderError.fileReadFailed }
         )
 
         guard case .temporarilyUnreadable = resolver.restoration(ofTraceNamed: Self.traceFileName) else {
@@ -86,13 +157,21 @@ final class ReplayTraceRestorationResolverTests: XCTestCase {
     func testEncryptedTraceIsReportedAsPasswordRequired() {
         let resolver = ReplayTraceRestorationResolver(
             fileService: StubTraceFileService(listing: .success([Self.traceFile(named: Self.traceFileName)])),
-            loadTrace: { _, _ in throw TraceSessionFileLoaderError.passwordRequired }
+            inspectTraceContent: { _ in .encrypted(Self.encryptedTrace.wrapper) }
         )
 
-        guard case .passwordRequired = resolver.restoration(ofTraceNamed: Self.traceFileName) else {
+        guard case .passwordRequired(let encryptedTrace) = resolver.restoration(ofTraceNamed: Self.traceFileName) else {
             return XCTFail("Expected the trace to require a password")
         }
+        XCTAssertEqual(encryptedTrace.traceFileID, Self.traceFile(named: Self.traceFileName).id)
     }
+
+    private static let plainTraceOutline = try! SessionTraceOutline.decode(from: SessionTraceJSONCodec.encode(SessionTrace()))
+
+    private static let encryptedTrace = EncryptedReplayTrace(
+        wrapper: SecureTraceWrapper(isEncrypted: true, salt: "salt", encryptedData: "data"),
+        traceFileID: "/tmp/Dx_ABC.json"
+    )
 
     private static func traceFile(named fileName: String) -> DiagnosticTraceFileInfo {
         let url = URL(fileURLWithPath: "/tmp").appendingPathComponent(fileName)

@@ -58,6 +58,7 @@ struct ReplayEndpointRulesView: View {
                     .id(sectionRule.section)
                 }
             }
+            .selectsAdjacentTabOnHorizontalSwipe($viewModel.selectedTab, among: viewModel.availableTabs)
             .safeAreaInset(edge: .top, spacing: 0) {
                 tabPicker
             }

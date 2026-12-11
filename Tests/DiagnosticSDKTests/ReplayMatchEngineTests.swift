@@ -176,6 +176,51 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(entries.map(\.interaction.id), [firstSave.id, secondSave.id, profile.id])
     }
 
+    func testCatalogBuiltFromEngineDescriptionsIsIdenticalToFreshlyDescribedCatalog() {
+        let recordings = [
+            makeRecordedInteraction(url: "https://api.example.com/cart?ts=1", method: "POST", requestBody: #"{"items":[{"id":1}],"nonce":"a"}"#, startedAt: Date(timeIntervalSince1970: 1)),
+            makeRecordedInteraction(url: "https://api.example.com/cart?ts=1", method: "POST", requestBody: #"{"items":[{"id":1}],"nonce":"b"}"#, startedAt: Date(timeIntervalSince1970: 2)),
+            makeRecordedInteraction(url: "https://api.example.com/upload", method: "POST", requestBodyOmission: .sizeLimitExceeded, startedAt: Date(timeIntervalSince1970: 3)),
+            makeRecordedInteraction(url: "https://api.example.com/users/42?page=1", startedAt: Date(timeIntervalSince1970: 4)),
+            makeRecordedInteraction(url: "https://api.example.com/users/43?page=1", startedAt: Date(timeIntervalSince1970: 5)),
+            makeRecordedInteraction(url: "http://[invalid", startedAt: Date(timeIntervalSince1970: 6))
+        ]
+        var rules = ReplayMatchingRules(comparedSections: [.query, .body], ignoredFields: [])
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .body, fieldPattern: "nonce", scope: .everywhere))
+        let state = makeState(recordings: recordings.reversed(), rules: rules)
+        let recordedDescriptionsByInteractionID = ReplayMatchEngine().recordedDescriptionsByInteractionID(in: state.activeTrace!)
+
+        let freshEntries = ReplayRecordingCatalog.entries(of: recordings, rules: rules)
+        let engineEntries = ReplayRecordingCatalog.entries(of: recordings, rules: rules, describedBy: { recordedDescriptionsByInteractionID[$0.id] })
+
+        XCTAssertEqual(engineEntries.map(\.interaction.id), freshEntries.map(\.interaction.id))
+        XCTAssertEqual(engineEntries.map(\.endpoint), freshEntries.map(\.endpoint))
+        XCTAssertEqual(engineEntries.map(\.displayName), freshEntries.map(\.displayName))
+        XCTAssertEqual(engineEntries.map(\.displayPath), freshEntries.map(\.displayPath))
+        XCTAssertEqual(engineEntries.map(\.groupIndex), freshEntries.map(\.groupIndex))
+        XCTAssertEqual(engineEntries.map(\.isEquivalentToPreviousEntry), freshEntries.map(\.isEquivalentToPreviousEntry))
+        XCTAssertEqual(engineEntries.map(\.isEquivalentToPreviousEntry), [false, true, false, false, false, false])
+    }
+
+    func testRecordGroupsFollowConsecutiveGroupIndexes() {
+        let records = [
+            makeRecordItem(groupIndex: 0, path: "/cart"),
+            makeRecordItem(groupIndex: 0, path: "/cart"),
+            makeRecordItem(groupIndex: 1, path: "/users"),
+            makeRecordItem(groupIndex: 2, path: "/orders"),
+            makeRecordItem(groupIndex: 2, path: "/orders"),
+            makeRecordItem(groupIndex: 2, path: "/orders")
+        ]
+
+        let groups = ReplayRecordGroup.consecutiveGroups(of: records)
+
+        XCTAssertEqual(groups.map(\.id), [0, 1, 2])
+        XCTAssertEqual(groups.map(\.endpoint.path), ["/cart", "/users", "/orders"])
+        XCTAssertEqual(groups.map { $0.records.map(\.id) }, [[records[0].id, records[1].id], [records[2].id], records[3...].map(\.id)])
+        XCTAssertEqual(ReplayRecordGroup.consecutiveGroups(of: [records[0], records[4]]).map(\.id), [0, 2])
+        XCTAssertTrue(ReplayRecordGroup.consecutiveGroups(of: []).isEmpty)
+    }
+
     func testCatalogQualifiesNamesSharedByDifferentEndpoints() {
         let transferSave = makeRecordedInteraction(url: "https://api.example.com/transfer/save", method: "POST", startedAt: Date(timeIntervalSince1970: 1))
         let beneficiarySave = makeRecordedInteraction(url: "https://api.example.com/beneficiary/save", method: "POST", startedAt: Date(timeIntervalSince1970: 2))
@@ -323,6 +368,18 @@ final class ReplayMatchEngineTests: XCTestCase {
         }
 
         XCTAssertEqual(Set(journal.servedCountsByInteractionID.keys), [first.id, second.id])
+    }
+
+    func testDiscardedCandidatesAreRebuiltForTheNextMatch() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/feed")
+        let state = makeState(recordings: [recorded], rules: pathOnlyRules)
+        let engine = ReplayMatchEngine()
+        let liveDescription = ReplayRequestDescription(liveRequest: liveRequest("https://api.example.com/feed"))!
+        XCTAssertEqual(engine.findMatch(for: liveDescription, in: state, servedCountsByInteractionID: [:])?.id, recorded.id)
+
+        engine.discardPreparedCandidates()
+
+        XCTAssertEqual(engine.findMatch(for: liveDescription, in: state, servedCountsByInteractionID: [:])?.id, recorded.id)
     }
 
     func testDiagnosisIsRecomputedWhenRulesChange() {
@@ -658,6 +715,22 @@ final class ReplayMatchEngineTests: XCTestCase {
             request.httpBody = Data(body.utf8)
         }
         return request
+    }
+
+    private func makeRecordItem(groupIndex: Int, path: String) -> ReplayRecordItem {
+        let interaction = makeRecordedInteraction(url: "https://api.example.com" + path)
+        return ReplayRecordItem(
+            id: interaction.id,
+            displayName: path,
+            endpoint: ReplayEndpoint(method: "GET", path: path),
+            groupIndex: groupIndex,
+            isEquivalentToPreviousRecord: false,
+            state: .waiting,
+            isEnabled: true,
+            isResponseModified: false,
+            recordedAt: interaction.startedAt,
+            recordedResponseStatus: interaction.response?.status
+        )
     }
 
     private func makeRecordedInteraction(
