@@ -31,6 +31,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
     private var replayState: ReplayNetworkingState = .inactive
     private var servedCountsByInteractionID: [String: Int] = [:]
     private var recordingEntries: [ReplayRecordingEntry] = []
+    private var recordedInteractionsByID: [String: NetworkInteraction] = [:]
     private var recordCountsByFilter: [ReplayRecordFilter: Int] = [:]
     private static let recordsReloadCoalescingInterval: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(150)
 
@@ -59,10 +60,11 @@ final class ReplayConfigurationViewModel: ObservableObject {
     }
 
     func comparableReference(of record: ReplayRecordItem) -> ComparableInteractionReference {
-        ComparableInteractionReference(
+        let recordedInteractionsByID = recordedInteractionsByID
+        return ComparableInteractionReference(
             interactionID: record.id,
             origin: .activeReplayRecording(replayManager: replayManager),
-            payload: { record.originalInteraction }
+            payload: { recordedInteractionsByID[record.id] }
         )
     }
 
@@ -103,7 +105,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
         if let latestMissedLiveInteractionID = record.state.latestMissedLiveInteractionID {
             mismatchTarget = ReplayMismatchTarget(liveInteractionID: latestMissedLiveInteractionID)
         } else {
-            endpointRulesTarget = ReplayEndpointRulesTarget(endpoint: record.endpoint, recordedInteraction: record.originalInteraction)
+            endpointRulesTarget = ReplayEndpointRulesTarget(endpoint: record.endpoint, recordedInteraction: recordedInteractionsByID[record.id])
         }
     }
 
@@ -234,6 +236,10 @@ final class ReplayConfigurationViewModel: ObservableObject {
             rules: replayState.matchingRules,
             describedBy: { recordedDescriptionsByInteractionID[$0.id] }
         )
+        recordedInteractionsByID = Dictionary(
+            recordingEntries.map { ($0.interaction.id, $0.interaction) },
+            uniquingKeysWith: { firstInteraction, _ in firstInteraction }
+        )
     }
 
     private func reloadRecords() {
@@ -287,7 +293,8 @@ final class ReplayConfigurationViewModel: ObservableObject {
             state: state,
             isEnabled: !replayState.disabledInteractionIDs.contains(entry.interaction.id),
             isResponseModified: replayManager.responseOverride(forInteractionID: entry.interaction.id) != nil,
-            originalInteraction: entry.interaction
+            recordedAt: entry.interaction.startedAt,
+            recordedResponseStatus: entry.interaction.response?.status
         )
     }
 }

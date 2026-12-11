@@ -246,9 +246,9 @@ struct ReplayRecordRow: View {
     }
 
     private var recordingDetails: Text {
-        let time = Text(verbatim: record.originalInteraction.startedAt.formatted(date: .omitted, time: .standard))
+        let time = Text(verbatim: record.recordedAt.formatted(date: .omitted, time: .standard))
             .foregroundColor(.secondary)
-        guard let status = record.originalInteraction.response?.status, status > 0 else { return time }
+        guard let status = record.recordedResponseStatus, status > 0 else { return time }
         return Text(verbatim: "\(status)").fontWeight(.semibold).foregroundColor(HTTPStatusCodeStyle.tint(of: status))
             + Text(verbatim: " · ").foregroundColor(.secondary)
             + time

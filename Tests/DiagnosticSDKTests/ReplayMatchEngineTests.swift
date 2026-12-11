@@ -728,7 +728,8 @@ final class ReplayMatchEngineTests: XCTestCase {
             state: .waiting,
             isEnabled: true,
             isResponseModified: false,
-            originalInteraction: interaction
+            recordedAt: interaction.startedAt,
+            recordedResponseStatus: interaction.response?.status
         )
     }
 

@@ -108,7 +108,8 @@ struct ReplayRecordItem: Identifiable, Equatable {
     let state: ReplayRecordState
     let isEnabled: Bool
     let isResponseModified: Bool
-    let originalInteraction: NetworkInteraction
+    let recordedAt: Date
+    let recordedResponseStatus: Int?
 
     static func == (leftItem: ReplayRecordItem, rightItem: ReplayRecordItem) -> Bool {
         leftItem.id == rightItem.id
