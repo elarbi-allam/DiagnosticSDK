@@ -95,4 +95,42 @@ final class TraceEncryptionServiceTests: XCTestCase {
             }
         }
     }
+
+    func testEncryptedFileIsRecognisedWhereverItsMarkerIsWritten() throws {
+        let largePayload = String(repeating: "A", count: 50_000)
+        let markerFirst = #"{"isEncrypted":true,"salt":"c2FsdA==","encryptedData":"\#(largePayload)"}"#
+        let markerLast = #"{"salt":"c2FsdA==","encryptedData":"\#(largePayload)","isEncrypted":true}"#
+
+        for json in [markerFirst, markerLast] {
+            guard case .encrypted(let wrapper) = try TraceSessionFileLoader.decodeTraceContent(from: try temporaryFile(containing: json)) else {
+                return XCTFail("Expected an encrypted trace")
+            }
+            XCTAssertEqual(wrapper.encryptedData.count, largePayload.count)
+        }
+    }
+
+    func testPlainTraceIsDecodedAsPlain() throws {
+        let plainTraceJSON = String(decoding: try SessionTraceJSONCodec.encode(SessionTrace()), as: UTF8.self)
+
+        guard case .plain = try TraceSessionFileLoader.decodeTraceContent(from: try temporaryFile(containing: plainTraceJSON)) else {
+            return XCTFail("Expected a plain trace")
+        }
+    }
+
+    func testUnencryptedWrapperIsRejected() throws {
+        let fileURL = try temporaryFile(containing: #"{"isEncrypted":false,"salt":"c2FsdA==","encryptedData":"AAAA"}"#)
+
+        XCTAssertThrowsError(try TraceSessionFileLoader.decodeTraceContent(from: fileURL)) { error in
+            guard case TraceSessionFileLoaderError.unsupportedFormat = error else {
+                return XCTFail("Unexpected error \(error)")
+            }
+        }
+    }
+
+    private func temporaryFile(containing json: String) throws -> URL {
+        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try Data(json.utf8).write(to: fileURL)
+        addTeardownBlock { try? FileManager.default.removeItem(at: fileURL) }
+        return fileURL
+    }
 }

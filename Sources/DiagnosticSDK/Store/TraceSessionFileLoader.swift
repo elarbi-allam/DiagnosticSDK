@@ -15,22 +15,32 @@ enum TraceSessionFileLoader {
             throw TraceSessionFileLoaderError.fileReadFailed
         }
         
+        let looksEncrypted = looksLikeEncryptedWrapper(data)
+        if looksEncrypted, let wrapper = encryptedWrapper(from: data) {
+            return .encrypted(wrapper)
+        }
         if let trace = try? SessionTraceJSONCodec.decode(from: data) {
             return .plain(trace)
         }
-        
-        let wrapper: SecureTraceWrapper
-        do {
-            wrapper = try JSONDecoder().decode(SecureTraceWrapper.self, from: data)
-        } catch {
-            throw TraceSessionFileLoaderError.unsupportedFormat
+        if !looksEncrypted, let wrapper = encryptedWrapper(from: data) {
+            return .encrypted(wrapper)
         }
-        
-        guard wrapper.isEncrypted else {
-            throw TraceSessionFileLoaderError.unsupportedFormat
+        throw TraceSessionFileLoaderError.unsupportedFormat
+    }
+
+    private static let encryptedWrapperMarker = Data(#""isEncrypted""#.utf8)
+    private static let encryptedWrapperMarkerSearchLength = 1024
+
+    private static func looksLikeEncryptedWrapper(_ data: Data) -> Bool {
+        data.prefix(encryptedWrapperMarkerSearchLength).range(of: encryptedWrapperMarker) != nil
+            || data.suffix(encryptedWrapperMarkerSearchLength).range(of: encryptedWrapperMarker) != nil
+    }
+
+    private static func encryptedWrapper(from data: Data) -> SecureTraceWrapper? {
+        guard let wrapper = try? JSONDecoder().decode(SecureTraceWrapper.self, from: data), wrapper.isEncrypted else {
+            return nil
         }
-        
-        return .encrypted(wrapper)
+        return wrapper
     }
 
     /// Loads a `SessionTrace` from disk, using `password` when the file is encrypted.
