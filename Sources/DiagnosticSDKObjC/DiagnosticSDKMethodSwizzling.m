@@ -1,5 +1,6 @@
 #import "DiagnosticSDKMethodSwizzling.h"
 #import <objc/runtime.h>
+#import <mach-o/dyld.h>
 
 @implementation DiagnosticSDKMethodSwizzling
 
@@ -55,17 +56,50 @@
 }
 
 + (NSArray<Class> *)classesInheritingFromClass:(Class)baseClass {
-    static Class *loadedClasses;
-    static unsigned int loadedClassCount;
+    static NSData *enumeratedClassList;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        loadedClasses = objc_copyClassList(&loadedClassCount);
+        enumeratedClassList = [self enumeratedClassListWithoutRealizingClasses];
     });
 
+    NSArray<Class> *inheritingClasses = [self classesInheritingFromClass:baseClass
+                                                            amongClasses:(const Class *)enumeratedClassList.bytes
+                                                                   count:enumeratedClassList.length / sizeof(Class)];
+    if ([inheritingClasses containsObject:baseClass]) {
+        return inheritingClasses;
+    }
+    return [self classesInheritingFromClassInCopiedClassList:baseClass];
+}
+
++ (NSData *)enumeratedClassListWithoutRealizingClasses {
+    if (@available(iOS 16.0, *)) {
+        NSMutableData *classList = [NSMutableData data];
+        void (^appendClass)(Class, BOOL *) = ^(Class enumeratedClass, BOOL *stop) {
+            [classList appendBytes:&enumeratedClass length:sizeof(Class)];
+        };
+        uint32_t imageCount = _dyld_image_count();
+        for (uint32_t imageIndex = 0; imageIndex < imageCount; imageIndex++) {
+            objc_enumerateClasses(_dyld_get_image_header(imageIndex), NULL, nil, nil, appendClass);
+        }
+        objc_enumerateClasses(OBJC_DYNAMIC_CLASSES, NULL, nil, nil, appendClass);
+        return classList;
+    }
+    return [NSData data];
+}
+
++ (NSArray<Class> *)classesInheritingFromClassInCopiedClassList:(Class)baseClass {
+    unsigned int loadedClassCount = 0;
+    Class *loadedClasses = objc_copyClassList(&loadedClassCount);
+    NSArray<Class> *inheritingClasses = [self classesInheritingFromClass:baseClass amongClasses:loadedClasses count:loadedClassCount];
+    free(loadedClasses);
+    return inheritingClasses;
+}
+
++ (NSArray<Class> *)classesInheritingFromClass:(Class)baseClass amongClasses:(const Class *)classes count:(NSUInteger)classCount {
     NSMutableArray<Class> *inheritingClasses = [NSMutableArray array];
-    for (unsigned int classIndex = 0; classIndex < loadedClassCount; classIndex++) {
-        if ([self isClass:loadedClasses[classIndex] inheritingFromClass:baseClass]) {
-            [inheritingClasses addObject:loadedClasses[classIndex]];
+    for (NSUInteger classIndex = 0; classIndex < classCount; classIndex++) {
+        if ([self isClass:classes[classIndex] inheritingFromClass:baseClass]) {
+            [inheritingClasses addObject:classes[classIndex]];
         }
     }
     return inheritingClasses;
