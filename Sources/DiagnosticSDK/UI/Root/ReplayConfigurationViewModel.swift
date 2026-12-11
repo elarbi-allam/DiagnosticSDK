@@ -8,8 +8,14 @@ final class ReplayConfigurationViewModel: ObservableObject {
     @Published private(set) var restorationFailureExplanation: String?
     @Published private(set) var sectionRules: [ReplaySectionRule] = []
     @Published private(set) var servesMatchesInSequence = false
-    @Published private(set) var records: [ReplayRecordItem] = []
-    @Published var recordFilter: ReplayRecordFilter = .all
+    @Published private(set) var records: [ReplayRecordItem] = [] {
+        didSet { reloadRecordSummaries() }
+    }
+    @Published var recordFilter: ReplayRecordFilter = .all {
+        didSet { reloadVisibleRecordGroups() }
+    }
+    @Published private(set) var visibleRecordGroups: [ReplayRecordGroup] = []
+    @Published private(set) var replayableRecordCount = 0
     @Published private(set) var endpointRuleGroups: [ReplayEndpointRuleGroup] = []
     @Published var endpointRulesTarget: ReplayEndpointRulesTarget?
     @Published var mismatchTarget: ReplayMismatchTarget?
@@ -25,6 +31,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
     private var replayState: ReplayNetworkingState = .inactive
     private var servedCountsByInteractionID: [String: Int] = [:]
     private var recordingEntries: [ReplayRecordingEntry] = []
+    private var recordCountsByFilter: [ReplayRecordFilter: Int] = [:]
     private static let recordsReloadCoalescingInterval: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(150)
 
     private let recordsReloadRequests = PassthroughSubject<Void, Never>()
@@ -47,22 +54,8 @@ final class ReplayConfigurationViewModel: ObservableObject {
         bindState()
     }
 
-    var visibleRecords: [ReplayRecordItem] {
-        records.filter { recordFilter.includes($0.state) }
-    }
-
-    var visibleRecordGroups: [ReplayRecordGroup] {
-        visibleRecords.reduce(into: []) { groups, record in
-            guard let lastGroup = groups.last, lastGroup.id == record.groupIndex else {
-                groups.append(ReplayRecordGroup(id: record.groupIndex, endpoint: record.endpoint, records: [record]))
-                return
-            }
-            groups[groups.count - 1] = ReplayRecordGroup(id: lastGroup.id, endpoint: lastGroup.endpoint, records: lastGroup.records + [record])
-        }
-    }
-
     func recordCount(for filter: ReplayRecordFilter) -> Int {
-        records.filter { filter.includes($0.state) }.count
+        recordCountsByFilter[filter] ?? 0
     }
 
     func comparableReference(of record: ReplayRecordItem) -> ComparableInteractionReference {
@@ -71,10 +64,6 @@ final class ReplayConfigurationViewModel: ObservableObject {
             origin: .activeReplayRecording(replayManager: replayManager),
             payload: { record.originalInteraction }
         )
-    }
-
-    var replayableRecordCount: Int {
-        records.filter { $0.state.unavailability == nil }.count
     }
 
     func stopReplay() {
@@ -257,6 +246,18 @@ final class ReplayConfigurationViewModel: ObservableObject {
         records = recordingEntries.map { entry in
             makeRecordItem(from: entry, state: recordState(of: entry.interaction, liveSessionDiagnosis: liveSessionDiagnosis))
         }
+    }
+
+    private func reloadRecordSummaries() {
+        recordCountsByFilter = Dictionary(uniqueKeysWithValues: ReplayRecordFilter.allCases.map { filter in
+            (filter, records.filter { filter.includes($0.state) }.count)
+        })
+        replayableRecordCount = records.filter { $0.state.unavailability == nil }.count
+        reloadVisibleRecordGroups()
+    }
+
+    private func reloadVisibleRecordGroups() {
+        visibleRecordGroups = ReplayRecordGroup.consecutiveGroups(of: records.filter { recordFilter.includes($0.state) })
     }
 
     private func recordState(

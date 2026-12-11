@@ -154,7 +154,7 @@ struct ReplayConfigurationView: View {
 
     private var recordsFilterSection: some View {
         Section {
-            if viewModel.visibleRecords.isEmpty {
+            if viewModel.visibleRecordGroups.isEmpty {
                 Text(verbatim: "No recordings in this filter")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

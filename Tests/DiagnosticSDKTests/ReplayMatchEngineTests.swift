@@ -202,6 +202,25 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(engineEntries.map(\.isEquivalentToPreviousEntry), [false, true, false, false, false, false])
     }
 
+    func testRecordGroupsFollowConsecutiveGroupIndexes() {
+        let records = [
+            makeRecordItem(groupIndex: 0, path: "/cart"),
+            makeRecordItem(groupIndex: 0, path: "/cart"),
+            makeRecordItem(groupIndex: 1, path: "/users"),
+            makeRecordItem(groupIndex: 2, path: "/orders"),
+            makeRecordItem(groupIndex: 2, path: "/orders"),
+            makeRecordItem(groupIndex: 2, path: "/orders")
+        ]
+
+        let groups = ReplayRecordGroup.consecutiveGroups(of: records)
+
+        XCTAssertEqual(groups.map(\.id), [0, 1, 2])
+        XCTAssertEqual(groups.map(\.endpoint.path), ["/cart", "/users", "/orders"])
+        XCTAssertEqual(groups.map { $0.records.map(\.id) }, [[records[0].id, records[1].id], [records[2].id], records[3...].map(\.id)])
+        XCTAssertEqual(ReplayRecordGroup.consecutiveGroups(of: [records[0], records[4]]).map(\.id), [0, 2])
+        XCTAssertTrue(ReplayRecordGroup.consecutiveGroups(of: []).isEmpty)
+    }
+
     func testCatalogQualifiesNamesSharedByDifferentEndpoints() {
         let transferSave = makeRecordedInteraction(url: "https://api.example.com/transfer/save", method: "POST", startedAt: Date(timeIntervalSince1970: 1))
         let beneficiarySave = makeRecordedInteraction(url: "https://api.example.com/beneficiary/save", method: "POST", startedAt: Date(timeIntervalSince1970: 2))
@@ -696,6 +715,21 @@ final class ReplayMatchEngineTests: XCTestCase {
             request.httpBody = Data(body.utf8)
         }
         return request
+    }
+
+    private func makeRecordItem(groupIndex: Int, path: String) -> ReplayRecordItem {
+        let interaction = makeRecordedInteraction(url: "https://api.example.com" + path)
+        return ReplayRecordItem(
+            id: interaction.id,
+            displayName: path,
+            endpoint: ReplayEndpoint(method: "GET", path: path),
+            groupIndex: groupIndex,
+            isEquivalentToPreviousRecord: false,
+            state: .waiting,
+            isEnabled: true,
+            isResponseModified: false,
+            originalInteraction: interaction
+        )
     }
 
     private func makeRecordedInteraction(
