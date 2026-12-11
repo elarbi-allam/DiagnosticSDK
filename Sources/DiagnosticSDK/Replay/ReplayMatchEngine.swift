@@ -77,6 +77,10 @@ final class ReplayMatchEngine {
         preparation(for: trace).candidates
     }
 
+    func recordedDescriptionsByInteractionID(in trace: SessionTrace) -> [String: ReplayRequestDescription] {
+        preparation(for: trace).descriptionsByInteractionID
+    }
+
     func replayableCandidate(withInteractionID interactionID: String, in state: ReplayNetworkingState) -> ReplayCandidate? {
         guard let trace = state.activeTrace else { return nil }
         return preparation(for: trace).candidatesByInteractionID[interactionID]
@@ -148,13 +152,18 @@ private struct ReplayCandidatePreparation {
     let candidatesByEndpoint: [ReplayEndpoint: [ReplayCandidate]]
     let candidatesByInteractionID: [String: ReplayCandidate]
     let unavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]]
+    let descriptionsByInteractionID: [String: ReplayRequestDescription]
 
     init(trace: SessionTrace) {
         var candidates: [ReplayCandidate] = []
         var unavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]] = [:]
+        var descriptionsByInteractionID: [String: ReplayRequestDescription] = [:]
         let interactions = trace.screens.flatMap(\.networkInteractions).sorted { $0.startedAt < $1.startedAt }
         for (recordingOrder, interaction) in interactions.enumerated() {
             guard let description = ReplayRequestDescription(recordedRequest: interaction.request) else { continue }
+            if descriptionsByInteractionID[interaction.id] == nil {
+                descriptionsByInteractionID[interaction.id] = description
+            }
             let availability = ReplayRecordingAvailability(of: interaction)
             if availability.isReplayable {
                 candidates.append(ReplayCandidate(interaction: interaction, description: description, recordingOrder: recordingOrder))
@@ -168,6 +177,7 @@ private struct ReplayCandidatePreparation {
         candidatesByEndpoint = Dictionary(grouping: candidates, by: \.description.endpoint)
         candidatesByInteractionID = Dictionary(candidates.map { ($0.interaction.id, $0) }, uniquingKeysWith: { firstCandidate, _ in firstCandidate })
         self.unavailableRecordingsByEndpoint = unavailableRecordingsByEndpoint
+        self.descriptionsByInteractionID = descriptionsByInteractionID
     }
 }
 

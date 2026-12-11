@@ -239,9 +239,11 @@ final class ReplayConfigurationViewModel: ObservableObject {
 
         cataloguedTraceIdentity = traceIdentity
         cataloguedMatchingRules = replayState.matchingRules
+        let recordedDescriptionsByInteractionID = replayState.activeTrace.map(matchEngine.recordedDescriptionsByInteractionID(in:)) ?? [:]
         recordingEntries = ReplayRecordingCatalog.entries(
             of: replayState.activeTrace?.screens.flatMap(\.networkInteractions).filter { $0.response != nil } ?? [],
-            rules: replayState.matchingRules
+            rules: replayState.matchingRules,
+            describedBy: { recordedDescriptionsByInteractionID[$0.id] }
         )
     }
 

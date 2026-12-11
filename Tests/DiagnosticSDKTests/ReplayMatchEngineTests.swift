@@ -176,6 +176,32 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(entries.map(\.interaction.id), [firstSave.id, secondSave.id, profile.id])
     }
 
+    func testCatalogBuiltFromEngineDescriptionsIsIdenticalToFreshlyDescribedCatalog() {
+        let recordings = [
+            makeRecordedInteraction(url: "https://api.example.com/cart?ts=1", method: "POST", requestBody: #"{"items":[{"id":1}],"nonce":"a"}"#, startedAt: Date(timeIntervalSince1970: 1)),
+            makeRecordedInteraction(url: "https://api.example.com/cart?ts=1", method: "POST", requestBody: #"{"items":[{"id":1}],"nonce":"b"}"#, startedAt: Date(timeIntervalSince1970: 2)),
+            makeRecordedInteraction(url: "https://api.example.com/upload", method: "POST", requestBodyOmission: .sizeLimitExceeded, startedAt: Date(timeIntervalSince1970: 3)),
+            makeRecordedInteraction(url: "https://api.example.com/users/42?page=1", startedAt: Date(timeIntervalSince1970: 4)),
+            makeRecordedInteraction(url: "https://api.example.com/users/43?page=1", startedAt: Date(timeIntervalSince1970: 5)),
+            makeRecordedInteraction(url: "http://[invalid", startedAt: Date(timeIntervalSince1970: 6))
+        ]
+        var rules = ReplayMatchingRules(comparedSections: [.query, .body], ignoredFields: [])
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .body, fieldPattern: "nonce", scope: .everywhere))
+        let state = makeState(recordings: recordings.reversed(), rules: rules)
+        let recordedDescriptionsByInteractionID = ReplayMatchEngine().recordedDescriptionsByInteractionID(in: state.activeTrace!)
+
+        let freshEntries = ReplayRecordingCatalog.entries(of: recordings, rules: rules)
+        let engineEntries = ReplayRecordingCatalog.entries(of: recordings, rules: rules, describedBy: { recordedDescriptionsByInteractionID[$0.id] })
+
+        XCTAssertEqual(engineEntries.map(\.interaction.id), freshEntries.map(\.interaction.id))
+        XCTAssertEqual(engineEntries.map(\.endpoint), freshEntries.map(\.endpoint))
+        XCTAssertEqual(engineEntries.map(\.displayName), freshEntries.map(\.displayName))
+        XCTAssertEqual(engineEntries.map(\.displayPath), freshEntries.map(\.displayPath))
+        XCTAssertEqual(engineEntries.map(\.groupIndex), freshEntries.map(\.groupIndex))
+        XCTAssertEqual(engineEntries.map(\.isEquivalentToPreviousEntry), freshEntries.map(\.isEquivalentToPreviousEntry))
+        XCTAssertEqual(engineEntries.map(\.isEquivalentToPreviousEntry), [false, true, false, false, false, false])
+    }
+
     func testCatalogQualifiesNamesSharedByDifferentEndpoints() {
         let transferSave = makeRecordedInteraction(url: "https://api.example.com/transfer/save", method: "POST", startedAt: Date(timeIntervalSince1970: 1))
         let beneficiarySave = makeRecordedInteraction(url: "https://api.example.com/beneficiary/save", method: "POST", startedAt: Date(timeIntervalSince1970: 2))
