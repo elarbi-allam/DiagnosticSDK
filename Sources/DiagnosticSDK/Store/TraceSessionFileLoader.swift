@@ -1,31 +1,57 @@
 import Foundation
 
 enum TraceSessionFileLoader {
-    enum DecodedTraceContent {
-        case plain(SessionTrace)
+    enum TraceFileContent<PlainContent> {
+        case plain(PlainContent)
         case encrypted(SecureTraceWrapper)
     }
-    
+
+    typealias DecodedTraceContent = TraceFileContent<SessionTrace>
+    typealias InspectedTraceContent = TraceFileContent<SessionTraceOutline>
+
     /// Decodes a trace file into either plain session content or encrypted wrapper metadata.
     static func decodeTraceContent(from fileURL: URL) throws -> DecodedTraceContent {
-        let data: Data
+        try content(of: fileURL, decodingPlainContentWith: SessionTraceJSONCodec.decode(from:))
+    }
+
+    static func inspectTraceContent(from fileURL: URL) throws -> InspectedTraceContent {
+        try content(of: fileURL, decodingPlainContentWith: SessionTraceOutline.decode(from:))
+    }
+
+    static func decodePlainTrace(from fileURL: URL) throws -> SessionTrace {
         do {
-            data = try Data(contentsOf: fileURL, options: [.mappedIfSafe])
+            return try SessionTraceJSONCodec.decode(from: try readTraceFile(at: fileURL))
+        } catch let error as TraceSessionFileLoaderError {
+            throw error
         } catch {
-            throw TraceSessionFileLoaderError.fileReadFailed
+            throw TraceSessionFileLoaderError.unsupportedFormat
         }
-        
+    }
+
+    private static func content<PlainContent>(
+        of fileURL: URL,
+        decodingPlainContentWith decodePlainContent: (Data) throws -> PlainContent
+    ) throws -> TraceFileContent<PlainContent> {
+        let data = try readTraceFile(at: fileURL)
         let looksEncrypted = looksLikeEncryptedWrapper(data)
         if looksEncrypted, let wrapper = encryptedWrapper(from: data) {
             return .encrypted(wrapper)
         }
-        if let trace = try? SessionTraceJSONCodec.decode(from: data) {
-            return .plain(trace)
+        if let plainContent = try? decodePlainContent(data) {
+            return .plain(plainContent)
         }
         if !looksEncrypted, let wrapper = encryptedWrapper(from: data) {
             return .encrypted(wrapper)
         }
         throw TraceSessionFileLoaderError.unsupportedFormat
+    }
+
+    private static func readTraceFile(at fileURL: URL) throws -> Data {
+        do {
+            return try Data(contentsOf: fileURL, options: [.mappedIfSafe])
+        } catch {
+            throw TraceSessionFileLoaderError.fileReadFailed
+        }
     }
 
     private static let encryptedWrapperMarker = Data(#""isEncrypted""#.utf8)
@@ -92,5 +118,21 @@ enum TraceSessionFileLoader {
             }
         }
         return index
+    }
+}
+
+struct SessionTraceOutline: Decodable {
+    private struct ScreenOutline: Decodable {
+        let networkInteractions: [InteractionOutline]
+    }
+
+    private struct InteractionOutline: Decodable {
+        let id: String
+    }
+
+    private let screens: [ScreenOutline]
+
+    static func decode(from data: Data) throws -> SessionTraceOutline {
+        try JSONDecoder().decode(SessionTraceOutline.self, from: data)
     }
 }
