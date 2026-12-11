@@ -154,7 +154,10 @@ struct ReplayConfigurationView: View {
 
     private var recordsFilterSection: some View {
         Section {
-            if viewModel.visibleRecordGroups.isEmpty {
+            if viewModel.isLoadingRecords {
+                ProgressView()
+                    .frame(maxWidth: .infinity, alignment: .center)
+            } else if viewModel.visibleRecordGroups.isEmpty {
                 Text(verbatim: "No recordings in this filter")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
