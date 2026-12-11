@@ -9,6 +9,7 @@ final class ReplayMatchEngine {
     private var cachedCandidatesByEndpoint: [ReplayEndpoint: [ReplayCandidate]] = [:]
     private var cachedCandidatesByInteractionID: [String: ReplayCandidate] = [:]
     private var cachedUnavailableRecordingsByEndpoint: [ReplayEndpoint: [ReplayUnavailableRecording]] = [:]
+    private var preparationGeneration = 0
 
     func findMatch(
         for liveDescription: ReplayRequestDescription,
@@ -37,11 +38,26 @@ final class ReplayMatchEngine {
     }
 
     func prepareCandidatesInBackground(for trace: SessionTrace) {
+        cacheLock.lock()
+        let requestedGeneration = preparationGeneration
+        cacheLock.unlock()
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             cacheLock.lock()
             defer { cacheLock.unlock() }
+            guard preparationGeneration == requestedGeneration else { return }
             prepareCandidatesIfNeeded(for: trace)
         }
+    }
+
+    func discardPreparedCandidates() {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        preparationGeneration += 1
+        cachedTraceIdentity = nil
+        cachedCandidates = []
+        cachedCandidatesByEndpoint = [:]
+        cachedCandidatesByInteractionID = [:]
+        cachedUnavailableRecordingsByEndpoint = [:]
     }
 
     func comparisons(

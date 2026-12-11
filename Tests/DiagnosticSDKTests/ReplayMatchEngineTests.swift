@@ -325,6 +325,18 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(Set(journal.servedCountsByInteractionID.keys), [first.id, second.id])
     }
 
+    func testDiscardedCandidatesAreRebuiltForTheNextMatch() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/feed")
+        let state = makeState(recordings: [recorded], rules: pathOnlyRules)
+        let engine = ReplayMatchEngine()
+        let liveDescription = ReplayRequestDescription(liveRequest: liveRequest("https://api.example.com/feed"))!
+        XCTAssertEqual(engine.findMatch(for: liveDescription, in: state, servedCountsByInteractionID: [:])?.id, recorded.id)
+
+        engine.discardPreparedCandidates()
+
+        XCTAssertEqual(engine.findMatch(for: liveDescription, in: state, servedCountsByInteractionID: [:])?.id, recorded.id)
+    }
+
     func testDiagnosisIsRecomputedWhenRulesChange() {
         let recorded = makeRecordedInteraction(url: "https://api.example.com/feed?page=1")
         let live = makeRecordedInteraction(url: "https://api.example.com/feed?page=2")
