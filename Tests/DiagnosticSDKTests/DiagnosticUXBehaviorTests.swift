@@ -55,4 +55,14 @@ final class DiagnosticUXBehaviorTests: XCTestCase {
         XCTAssertEqual(TraceSessionListFiltering.requestCountTitle(visibleScreens: [screen], totalCount: 310, isFiltered: false), "Total Requests: 310")
         XCTAssertEqual(TraceSessionListFiltering.requestCountTitle(visibleScreens: [screen], totalCount: 310, isFiltered: true), "Requests: 0 / 310")
     }
+
+    func testPagedDetailNeighboursFollowTheDisplayedOrder() {
+        let interactionIDs = ["newest", "middle", "oldest"]
+
+        XCTAssertTrue(interactionIDs.neighbours(of: "newest") == (nil, "middle"))
+        XCTAssertTrue(interactionIDs.neighbours(of: "middle") == ("newest", "oldest"))
+        XCTAssertTrue(interactionIDs.neighbours(of: "oldest") == ("middle", nil))
+        XCTAssertTrue(interactionIDs.neighbours(of: "removed") == (nil, nil))
+        XCTAssertTrue([String]().neighbours(of: "newest") == (nil, nil))
+    }
 }

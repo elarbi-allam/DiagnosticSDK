@@ -176,7 +176,7 @@ struct LiveSessionView: View {
         } else {
             NavigationLink {
                 NetworkInteractionPagedDetailView(
-                    interactionIDs: viewModel.filteredScreens.displayedInteractionIDs,
+                    interactionIDs: { viewModel.filteredScreens.displayedInteractionIDs },
                     initialInteractionID: interaction.id
                 ) { interactionID in
                     NetworkInteractionDetailView(interactionId: interactionID)
