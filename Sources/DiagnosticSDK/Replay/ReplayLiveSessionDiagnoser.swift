@@ -29,6 +29,10 @@ struct ReplayLiveSessionDiagnosis: Equatable {
     func count(of source: ReplayLiveRequestSource) -> Int {
         sourcesByLiveInteractionID.values.filter { $0 == source }.count
     }
+
+    func liveInteractionIDs(of source: ReplayLiveRequestSource, orderedAs orderedLiveInteractionIDs: [String]) -> [String] {
+        orderedLiveInteractionIDs.filter { sourcesByLiveInteractionID[$0] == source }
+    }
 }
 
 final class ReplayLiveSessionDiagnoser {

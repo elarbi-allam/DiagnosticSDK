@@ -23,6 +23,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
     @Published var fieldPickerSection: ReplayMatchingSection?
     @Published var responseEditorTarget: ReplayResponseEditorTarget?
     @Published private(set) var modifiedResponseCount = 0
+    @Published private(set) var almostReplayedLiveInteractionIDs: [String] = []
 
     private let replayManager: ReplayManager
     private let store: DiagnosticSessionStore
@@ -73,6 +74,20 @@ final class ReplayConfigurationViewModel: ObservableObject {
         replayManager.deactivate()
     }
 
+    var matchingSettingsSummary: String {
+        let comparedSectionTitles = sectionRules.filter(\.isCompared).map { $0.section.title.lowercased() }
+        return (["Compares method, path"] + comparedSectionTitles).joined(separator: ", ")
+    }
+
+    func fixAlmostReplayedRequests() {
+        guard let firstAlmostReplayedLiveInteractionID = almostReplayedLiveInteractionIDs.first else { return }
+        showMismatch(ofLiveInteractionID: firstAlmostReplayedLiveInteractionID)
+    }
+
+    private func showMismatch(ofLiveInteractionID liveInteractionID: String) {
+        mismatchTarget = ReplayMismatchTarget(liveInteractionID: liveInteractionID, queuedLiveInteractionIDs: almostReplayedLiveInteractionIDs)
+    }
+
     func editResponse(of record: ReplayRecordItem) {
         responseEditorTarget = ReplayResponseEditorTarget(interactionID: record.id)
     }
@@ -104,7 +119,7 @@ final class ReplayConfigurationViewModel: ObservableObject {
     func open(_ record: ReplayRecordItem) {
         guard record.state.unavailability == nil else { return }
         if let latestMissedLiveInteractionID = record.state.latestMissedLiveInteractionID {
-            mismatchTarget = ReplayMismatchTarget(liveInteractionID: latestMissedLiveInteractionID)
+            showMismatch(ofLiveInteractionID: latestMissedLiveInteractionID)
         } else {
             endpointRulesTarget = ReplayEndpointRulesTarget(endpoint: record.endpoint, recordedInteraction: recordingCatalog.interactionsByID[record.id])
         }
@@ -254,10 +269,19 @@ final class ReplayConfigurationViewModel: ObservableObject {
     private func reloadRecords() {
         guard replayState.activeTrace != nil else {
             records = []
+            almostReplayedLiveInteractionIDs = []
             return
         }
 
-        let liveSessionDiagnosis = liveSessionDiagnoser.diagnose(store.makeCompletedLiveRequests(), in: replayState)
+        let completedLiveRequests = store.makeCompletedLiveRequests()
+        let liveSessionDiagnosis = liveSessionDiagnoser.diagnose(completedLiveRequests, in: replayState)
+        let refreshedAlmostReplayedLiveInteractionIDs = liveSessionDiagnosis.liveInteractionIDs(
+            of: .missed,
+            orderedAs: completedLiveRequests.map(\.interaction.id).reversed()
+        )
+        if refreshedAlmostReplayedLiveInteractionIDs != almostReplayedLiveInteractionIDs {
+            almostReplayedLiveInteractionIDs = refreshedAlmostReplayedLiveInteractionIDs
+        }
         records = recordingCatalog.entries.map { entry in
             makeRecordItem(from: entry, state: recordState(of: entry.interaction, liveSessionDiagnosis: liveSessionDiagnosis))
         }

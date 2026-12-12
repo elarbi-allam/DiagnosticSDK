@@ -11,6 +11,14 @@ struct LiveSessionView: View {
     var body: some View {
         VStack(spacing: 0) {
             liveControlsBar
+
+            if viewModel.isReplayDiagnosisAvailable, viewModel.almostReplayedCount > 0 {
+                ReplayAlmostReplayedBanner(count: viewModel.almostReplayedCount, onFix: viewModel.fixAlmostReplayedRequests)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(ReplayLiveRequestSource.missed.tint.opacity(0.1))
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             
             Group {
                 if !viewModel.hasLoadedSnapshot {
@@ -47,7 +55,7 @@ struct LiveSessionView: View {
                             Section {
                                 Label(discardedBodiesMessage, systemImage: "memorychip")
                                     .font(.footnote)
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Color.diagnosticWarningText)
                             }
                         }
                         
@@ -76,6 +84,7 @@ struct LiveSessionView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: viewModel.isExporting)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.almostReplayedCount > 0)
         .overlay(alignment: .bottom) {
             if viewModel.isClearUndoAvailable {
                 DiagnosticUndoToast(
@@ -193,11 +202,14 @@ struct LiveSessionView: View {
             Label(verbatim: viewModel.requestCountTitle, systemImage: "network")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             
-            Spacer()
+            Spacer(minLength: 0)
             
             if viewModel.isReplayDiagnosisAvailable {
                 replayCounters
+                    .fixedSize()
             }
             
             Button(verbatim: "Clear", role: .destructive) {

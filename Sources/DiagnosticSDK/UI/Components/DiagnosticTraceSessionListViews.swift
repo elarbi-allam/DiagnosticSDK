@@ -192,7 +192,7 @@ extension TraceDurationSeverity {
     var tint: Color {
         switch self {
         case .regular: return .secondary
-        case .slow: return .orange
+        case .slow: return .diagnosticWarningText
         case .verySlow: return .red
         }
     }

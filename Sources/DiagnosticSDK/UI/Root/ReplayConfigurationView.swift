@@ -5,6 +5,7 @@ struct ReplayConfigurationView: View {
     @ObservedObject private var comparisonSelection = InteractionComparisonSelection.shared
     @Environment(\.interactionComparisonPresenter) private var presentComparison
     @State private var isConfirmingOriginalSessionRestore = false
+    @State private var isChoosingSession = false
 
     var body: some View {
         Group {
@@ -14,13 +15,15 @@ struct ReplayConfigurationView: View {
                         traceTitle: viewModel.traceTitle,
                         servedRecordCount: viewModel.recordCount(for: .served),
                         replayableRecordCount: viewModel.replayableRecordCount,
-                        onStop: viewModel.stopReplay
+                        almostReplayedCount: viewModel.almostReplayedLiveInteractionIDs.count,
+                        matchingSettingsSummary: viewModel.matchingSettingsSummary,
+                        onFixAlmostReplayed: viewModel.fixAlmostReplayedRequests,
+                        onStop: viewModel.stopReplay,
+                        matchingSettings: { ReplayMatchingSettingsView(viewModel: viewModel) }
                     )
                     if viewModel.modifiedResponseCount > 0 {
                         modifiedResponsesSection
                     }
-                    matchingRulesSection
-                    servingOrderSection
                     recordsFilterSection
                     recordGroupSections
                 }
@@ -29,13 +32,17 @@ struct ReplayConfigurationView: View {
                 DiagnosticEmptyStateView(
                     title: "Replay paused",
                     systemImage: "pause.circle",
-                    message: restorationFailureExplanation
+                    message: restorationFailureExplanation,
+                    actionTitle: "Choose a session",
+                    action: { isChoosingSession = true }
                 )
             } else {
                 DiagnosticEmptyStateView(
                     title: "Replay inactive",
                     systemImage: "play.slash",
-                    message: "Swipe a session in History, then tap Replay."
+                    message: "Replay answers the app's calls with the responses of a saved session, without reaching the server.",
+                    actionTitle: "Choose a session",
+                    action: { isChoosingSession = true }
                 )
             }
         }
@@ -44,6 +51,16 @@ struct ReplayConfigurationView: View {
             ToolbarItem(placement: .navigationBarLeading) {
                 if viewModel.isReplayActive {
                     ReplayIconLegendButton()
+                }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if viewModel.isReplayActive {
+                    NavigationLink {
+                        ReplayMatchingSettingsView(viewModel: viewModel)
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel(verbatim: "Matching settings")
                 }
             }
         }
@@ -59,6 +76,14 @@ struct ReplayConfigurationView: View {
         }
         .sheet(item: $viewModel.responseEditorTarget) { target in
             ReplayResponseEditorView(target: target)
+        }
+        .sheet(isPresented: $isChoosingSession) {
+            ReplaySessionPickerView()
+        }
+        .onChange(of: viewModel.isReplayActive) { isReplayActive in
+            if isReplayActive {
+                isChoosingSession = false
+            }
         }
     }
 
@@ -91,65 +116,12 @@ struct ReplayConfigurationView: View {
         }
     }
 
-    private var matchingRulesSection: some View {
-        Section {
-            ReplayLockedRuleRow()
-            ForEach(viewModel.sectionRules) { sectionRule in
-                ReplaySectionRuleRow(
-                    sectionRule: sectionRule,
-                    onToggle: { isCompared in
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                            viewModel.setSection(sectionRule.section, isCompared: isCompared)
-                        }
-                    },
-                    onAddIgnoredField: {
-                        viewModel.fieldPickerSection = sectionRule.section
-                    },
-                    onRemoveIgnoredField: { ignoredField in
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                            viewModel.stopIgnoring(ignoredField)
-                        }
-                    }
-                )
-            }
-            if !viewModel.endpointRuleGroups.isEmpty {
-                ReplayEndpointRuleGroupsRow(
-                    endpointRuleGroups: viewModel.endpointRuleGroups,
-                    onOpen: viewModel.openRules(of:)
-                )
-            }
-        } header: {
-            Label(verbatim: "Match on", systemImage: "slider.horizontal.3")
-                .textCase(nil)
-        }
-    }
-
     private func openOrCompare(_ record: ReplayRecordItem, comparableReference: ComparableInteractionReference) {
         guard let presentComparison, let comparison = comparisonSelection.comparison(with: comparableReference) else {
             viewModel.open(record)
             return
         }
         presentComparison(comparison)
-    }
-
-    private var servingOrderSection: some View {
-        Section {
-            ReplayServingOrderRow(
-                servesMatchesInSequence: viewModel.servesMatchesInSequence,
-                onToggle: { servesMatchesInSequence in
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        viewModel.setServesMatchesInSequence(servesMatchesInSequence)
-                    }
-                }
-            )
-        } header: {
-            Label(verbatim: "When several recordings match", systemImage: "square.stack.3d.up")
-                .textCase(nil)
-        } footer: {
-            Text(verbatim: viewModel.servesMatchesInSequence
-                ? "Each call gets the next matching recording, in recorded order. Once all are used, the last one keeps answering."
-                : "Every call gets the first matching recording in the list.")
-        }
     }
 
     private var recordsFilterSection: some View {
@@ -195,6 +167,72 @@ struct ReplayConfigurationView: View {
             } header: {
                 ReplayRecordGroupHeader(endpoint: recordGroup.endpoint, recordCount: recordGroup.records.count)
             }
+        }
+    }
+}
+
+private struct ReplayMatchingSettingsView: View {
+    @ObservedObject var viewModel: ReplayConfigurationViewModel
+
+    var body: some View {
+        List {
+            matchingRulesSection
+            servingOrderSection
+        }
+        .listStyle(InsetGroupedListStyle())
+        .navigationBarTitle(verbatim: "Matching settings", displayMode: .inline)
+    }
+
+    private var matchingRulesSection: some View {
+        Section {
+            ReplayLockedRuleRow()
+            ForEach(viewModel.sectionRules) { sectionRule in
+                ReplaySectionRuleRow(
+                    sectionRule: sectionRule,
+                    onToggle: { isCompared in
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            viewModel.setSection(sectionRule.section, isCompared: isCompared)
+                        }
+                    },
+                    onAddIgnoredField: {
+                        viewModel.fieldPickerSection = sectionRule.section
+                    },
+                    onRemoveIgnoredField: { ignoredField in
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            viewModel.stopIgnoring(ignoredField)
+                        }
+                    }
+                )
+            }
+            if !viewModel.endpointRuleGroups.isEmpty {
+                ReplayEndpointRuleGroupsRow(
+                    endpointRuleGroups: viewModel.endpointRuleGroups,
+                    onOpen: viewModel.openRules(of:)
+                )
+            }
+        } header: {
+            Label(verbatim: "Match on", systemImage: "slider.horizontal.3")
+                .textCase(nil)
+        }
+    }
+
+    private var servingOrderSection: some View {
+        Section {
+            ReplayServingOrderRow(
+                servesMatchesInSequence: viewModel.servesMatchesInSequence,
+                onToggle: { servesMatchesInSequence in
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        viewModel.setServesMatchesInSequence(servesMatchesInSequence)
+                    }
+                }
+            )
+        } header: {
+            Label(verbatim: "When several recordings match", systemImage: "square.stack.3d.up")
+                .textCase(nil)
+        } footer: {
+            Text(verbatim: viewModel.servesMatchesInSequence
+                ? "Each call gets the next matching recording, in recorded order. Once all are used, the last one keeps answering."
+                : "Every call gets the first matching recording in the list.")
         }
     }
 }

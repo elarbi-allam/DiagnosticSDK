@@ -137,6 +137,28 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(result.map(\.blockingDifferenceCount), [1, 2])
     }
 
+    func testComparisonCountsResolvedDifferencesOnceIgnored() {
+        let recorded = makeRecordedInteraction(url: "https://api.example.com/feed?page=2&sort=new")
+        var rules = queryRules
+        rules.ignoredFields.insert(ReplayIgnoredField(section: .query, fieldPattern: "page", scope: .everywhere))
+
+        let comparison = comparisons(for: liveRequest("https://api.example.com/feed?page=1&sort=old"), recordings: [recorded], rules: rules).first
+
+        XCTAssertEqual(comparison?.comparedDifferenceCount, 2)
+        XCTAssertEqual(comparison?.resolvedDifferenceCount, 1)
+        XCTAssertEqual(comparison?.blockingDifferences.map(\.fieldKey), ["sort"])
+    }
+
+    func testAlmostReplayedRequestsFollowTheDisplayedOrder() {
+        let diagnosis = ReplayLiveSessionDiagnosis(
+            sourcesByLiveInteractionID: ["first": .missed, "second": .replayed, "third": .missed],
+            latestMissedLiveInteractionIDByRecordedID: [:],
+            replayedRecordingDatesByLiveInteractionID: [:]
+        )
+
+        XCTAssertEqual(diagnosis.liveInteractionIDs(of: .missed, orderedAs: ["third", "second", "first", "unknown"]), ["third", "first"])
+    }
+
     func testDiagnosisClassifiesEveryLiveRequest() {
         let recorded = makeRecordedInteraction(url: "https://api.example.com/feed?ts=1")
         var rules = queryRules

@@ -35,7 +35,10 @@ struct ReplayCandidateComparison: Identifiable {
 
     var id: String { recordedInteraction.id }
     var isMatching: Bool { sections.allSatisfy(\.isMatching) }
-    var blockingDifferenceCount: Int { sections.reduce(0) { $0 + $1.blockingDifferences.count } }
+    var blockingDifferences: [ReplayFieldDifference] { sections.flatMap(\.blockingDifferences) }
+    var blockingDifferenceCount: Int { blockingDifferences.count }
+    var comparedDifferenceCount: Int { sections.filter { $0.isCompared && $0.isComparable }.reduce(0) { $0 + $1.differences.count } }
+    var resolvedDifferenceCount: Int { comparedDifferenceCount - blockingDifferenceCount }
 }
 
 enum ReplayRequestComparator {

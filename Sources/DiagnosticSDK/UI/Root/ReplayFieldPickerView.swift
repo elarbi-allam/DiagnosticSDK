@@ -43,7 +43,7 @@ struct ReplayFieldPickerView: View {
                             Label(verbatim: "Compared", systemImage: "eye")
                                 .foregroundStyle(.green)
                             Label(verbatim: "Ignored", systemImage: "eye.slash")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.diagnosticWarningText)
                         }
                         .font(.caption.weight(.semibold))
                         .textCase(nil)

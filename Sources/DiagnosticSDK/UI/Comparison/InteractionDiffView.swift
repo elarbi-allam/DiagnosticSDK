@@ -110,7 +110,7 @@ private struct InteractionDiffSectionPicker: View {
                 Text(verbatim: sectionDiff.differenceCount == 0 ? "Same" : "\(sectionDiff.differenceCount) diff")
                     .font(.caption2.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(sectionDiff.differenceCount == 0 ? Color.green : .orange)
+                    .foregroundStyle(sectionDiff.differenceCount == 0 ? Color.green : .diagnosticWarningText)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.8)

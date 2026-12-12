@@ -38,6 +38,11 @@ enum ReplayRecordState: Equatable {
         }
     }
 
+    var textTint: Color {
+        if case .missed = self { return .diagnosticWarningText }
+        return tint
+    }
+
     static let legendIconHelps: [ReplayIconHelp] = [
         ReplayRecordState.served(count: 1, latestMissedLiveInteractionID: nil),
         .missed(liveInteractionID: ""),

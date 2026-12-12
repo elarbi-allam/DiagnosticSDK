@@ -1,6 +1,15 @@
 import SwiftUI
 import UIKit
 
+extension Color {
+    static let diagnosticWarningText = Color(UIColor { traitCollection in
+        traitCollection.userInterfaceStyle == .dark
+            ? .systemOrange
+            : UIColor(red: 0.77, green: 0.33, blue: 0, alpha: 1)
+    })
+}
+import UIKit
+
 extension ReplayLiveRequestSource {
     var symbolName: String {
         switch self {
@@ -21,6 +30,10 @@ extension ReplayLiveRequestSource {
         }
     }
 
+    var textTint: Color {
+        self == .missed ? .diagnosticWarningText : tint
+    }
+
     var accessibilityLabel: String {
         switch self {
         case .replayed: return "Served from replay"
@@ -34,7 +47,7 @@ extension ReplayLiveRequestSource {
     var shortTitle: String {
         switch self {
         case .replayed: return "Replayed"
-        case .missed: return "Near match"
+        case .missed: return "Almost replayed"
         case .resolved: return "Ready"
         case .unavailableRecording: return "Can't replay"
         case .network: return "Network"
@@ -89,6 +102,10 @@ enum ReplaySectionStatus: CaseIterable {
         case .blocking: return .orange
         case .notCompared, .notComparable: return .gray
         }
+    }
+
+    var textTint: Color {
+        self == .blocking ? .diagnosticWarningText : tint
     }
 
     var accessibilityDescription: String {
@@ -241,6 +258,13 @@ extension ReplayRuleScope {
         case .endpoint: return "pin.fill"
         }
     }
+
+    var ignoredTitle: String {
+        switch self {
+        case .everywhere: return "Ignored everywhere"
+        case .endpoint: return "Ignored on this endpoint"
+        }
+    }
 }
 
 extension ReplayFieldRuleState {
@@ -330,20 +354,56 @@ struct ReplayIgnoreCapsule: View {
 }
 
 struct ReplaySourceBadge: View {
+    private static let width: CGFloat = 46
+
     let source: ReplayLiveRequestSource
 
     var body: some View {
         VStack(spacing: 3) {
             Image(systemName: source.symbolName)
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(source.tint)
             Text(verbatim: source.shortTitle)
                 .font(.system(size: 9, weight: .bold))
-                .lineLimit(1)
+                .foregroundStyle(source.textTint)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(source.tint)
-        .fixedSize()
+        .frame(width: Self.width)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(source.accessibilityLabel)
+    }
+}
+
+struct ReplayAlmostReplayedBanner: View {
+    let count: Int
+    let onFix: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: ReplayLiveRequestSource.missed.symbolName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ReplayLiveRequestSource.missed.tint)
+            Text(verbatim: count == 1 ? "1 request almost replayed" : "\(count) requests almost replayed")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.diagnosticWarningText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+            Button(action: onFix) {
+                Text(verbatim: "Fix")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                    .background(ReplayLiveRequestSource.missed.tint, in: Capsule())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(verbatim: "Fix almost replayed requests")
+            .accessibilityHint(verbatim: "Shows why each one was not replayed")
+        }
+        .frame(minHeight: 36)
     }
 }
 

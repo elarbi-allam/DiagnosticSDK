@@ -418,7 +418,7 @@ private struct ReplayActiveBannerSection: View {
     }
 }
 
-private struct SessionHistoryRow: View {
+struct SessionHistoryRow: View {
     let file: DiagnosticTraceFileInfo
     let isReplaySelected: Bool
     let isActivatingReplay: Bool
