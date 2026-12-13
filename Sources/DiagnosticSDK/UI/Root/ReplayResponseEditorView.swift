@@ -3,6 +3,7 @@ import SwiftUI
 struct ReplayResponseEditorView: View {
     @StateObject private var viewModel: ReplayResponseEditorViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var isConfirmingDiscardChanges = false
 
     init(target: ReplayResponseEditorTarget) {
         _viewModel = StateObject(wrappedValue: ReplayResponseEditorViewModel(target: target))
@@ -50,7 +51,7 @@ struct ReplayResponseEditorView: View {
             .navigationBarTitle(verbatim: "Edit Response", displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: { dismiss() }) {
+                    Button(action: cancel) {
                         Text(verbatim: "Cancel")
                     }
                 }
@@ -60,6 +61,29 @@ struct ReplayResponseEditorView: View {
                     }
                 }
             }
+            .confirmationDialog(
+                Text(verbatim: "Discard your changes?"),
+                isPresented: $isConfirmingDiscardChanges,
+                titleVisibility: .visible
+            ) {
+                Button(role: .destructive, action: { dismiss() }) {
+                    Text(verbatim: "Discard Changes")
+                }
+                Button(role: .cancel, action: {}) {
+                    Text(verbatim: "Keep Editing")
+                }
+            } message: {
+                Text(verbatim: "The response keeps its previous content unless you tap Save.")
+            }
+        }
+        .interactiveDismissDisabled(viewModel.hasUnsavedChanges)
+    }
+
+    private func cancel() {
+        if viewModel.hasUnsavedChanges {
+            isConfirmingDiscardChanges = true
+        } else {
+            dismiss()
         }
     }
 
