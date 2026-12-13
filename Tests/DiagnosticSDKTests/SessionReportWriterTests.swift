@@ -10,11 +10,51 @@ final class SessionReportWriterTests: XCTestCase {
         let report = try String(contentsOf: reportURL, encoding: .utf8)
 
         XCTAssertEqual(reportURL.pathExtension, "txt")
-        XCTAssertTrue(report.contains("2 total · 1 failed · 1 screen"))
-        XCTAssertTrue(report.contains("[#1] POST https://example.com/token"))
+        XCTAssertTrue(report.contains("Requests  2 on 1 screen"))
+        XCTAssertTrue(report.contains("Status    2xx 1   5xx 1"))
+        XCTAssertTrue(report.contains("┌─ #1 ─ 200 OK "))
+        XCTAssertTrue(report.contains("[200] POST /token"))
         XCTAssertTrue(report.contains("username = ada@example.com"))
         XCTAssertTrue(report.contains("\"name\": \"Ada\""))
-        XCTAssertTrue(report.contains("Status 500"))
+        XCTAssertTrue(report.contains("┌─ #2 ─ 500 Internal Server Error "))
+        XCTAssertTrue(report.contains("lang = en"))
+        XCTAssertTrue(report.contains("#2  500 Internal Server Error  /page"))
+    }
+
+    func testPlainTextReportKeepsEveryFramedLineAlignedAndLongValuesComplete() throws {
+        let longToken = String(repeating: "abcdefghij", count: 30)
+        let session = makeSession(additionalTokenRequestHeaders: ["Authorization": "Bearer \(longToken)"])
+        let reportURL = try SessionReportWriter.writeReport(of: session, format: .plainText, redactor: .disabled)
+        defer { try? FileManager.default.removeItem(at: reportURL) }
+
+        let lines = try String(contentsOf: reportURL, encoding: .utf8).components(separatedBy: .newlines)
+        let framedLines = lines.filter { line in ["│", "┌", "├", "└", "|", "+"].contains { line.hasPrefix($0) } }
+
+        XCTAssertFalse(framedLines.isEmpty)
+        XCTAssertTrue(framedLines.allSatisfy { $0.count == PlainTextReportLayout.lineWidth })
+        XCTAssertTrue(lines.allSatisfy { $0.count <= PlainTextReportLayout.lineWidth })
+        let wrappedToken = lines
+            .filter { $0.contains("Authorization") || $0.contains("↳") }
+            .map { $0.replacingOccurrences(of: "│", with: "").replacingOccurrences(of: "↳", with: "").replacingOccurrences(of: " ", with: "") }
+            .joined()
+        XCTAssertTrue(wrappedToken.contains(longToken))
+    }
+
+    func testPlainTextReportShowsTheSDKVersionOnlyWhenOneIsSet() {
+        let summary = SessionReportSummary(session: makeSession())
+        let unversionedTitleLine = PlainTextSessionReportRenderer(sdkVersion: "")
+            .renderDocumentStart(summary)
+            .components(separatedBy: .newlines)
+            .first { $0.contains("Network session report") }
+        let versionedTitleLine = PlainTextSessionReportRenderer(sdkVersion: "2.0.0")
+            .renderDocumentStart(summary)
+            .components(separatedBy: .newlines)
+            .first { $0.contains("Network session report") }
+
+        XCTAssertEqual(unversionedTitleLine?.contains(" v"), false)
+        XCTAssertEqual(versionedTitleLine?.contains("v2.0.0"), true)
+        XCTAssertEqual(unversionedTitleLine?.count, PlainTextReportLayout.lineWidth)
+        XCTAssertEqual(versionedTitleLine?.count, PlainTextReportLayout.lineWidth)
     }
 
     func testHTMLReportMarksBodySyntaxForStructuredPresentation() throws {
@@ -58,13 +98,13 @@ final class SessionReportWriterTests: XCTestCase {
         XCTAssertTrue(report.hasSuffix("</html>\n"))
     }
 
-    private func makeSession() -> SessionTrace {
+    private func makeSession(additionalTokenRequestHeaders: [String: String] = [:]) -> SessionTrace {
         var session = SessionTrace()
         let screen = ScreenNode(name: "LoginViewController")
         var tokenRequest = NetworkInteraction(request: RequestDetails(
             url: "https://example.com/token",
             method: "POST",
-            headers: ["Content-Type": "application/x-www-form-urlencoded"],
+            headers: ["Content-Type": "application/x-www-form-urlencoded"].merging(additionalTokenRequestHeaders) { current, _ in current },
             bodyBase64: "username=ada%40example.com",
             bodySizeBytes: 26,
             bodyEncoding: .text

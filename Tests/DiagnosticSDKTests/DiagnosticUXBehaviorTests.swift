@@ -65,4 +65,33 @@ final class DiagnosticUXBehaviorTests: XCTestCase {
         XCTAssertTrue(interactionIDs.neighbours(of: "removed") == (nil, nil))
         XCTAssertTrue([String]().neighbours(of: "newest") == (nil, nil))
     }
+
+    @MainActor
+    func testResponseEditorReportsUnsavedChangesOnlyWhileTheEditDiffersFromTheOpenedResponse() {
+        let viewModel = ReplayResponseEditorViewModel(target: ReplayResponseEditorTarget(interactionID: UUID().uuidString))
+        XCTAssertFalse(viewModel.hasUnsavedChanges)
+
+        viewModel.statusCode = 500
+        XCTAssertTrue(viewModel.hasUnsavedChanges)
+
+        viewModel.statusCode = 200
+        XCTAssertFalse(viewModel.hasUnsavedChanges)
+
+        viewModel.removeBody()
+        XCTAssertTrue(viewModel.hasUnsavedChanges)
+    }
+
+    @MainActor
+    func testResponseEditorCountsANetworkFailureAsUnsavedOnlyOnceOneIsChosen() {
+        let viewModel = ReplayResponseEditorViewModel(target: ReplayResponseEditorTarget(interactionID: UUID().uuidString))
+
+        viewModel.mode = .networkFailure
+        XCTAssertFalse(viewModel.hasUnsavedChanges)
+
+        viewModel.simulatedNetworkFailure = .networkConnectionLost
+        XCTAssertTrue(viewModel.hasUnsavedChanges)
+
+        viewModel.mode = .response
+        XCTAssertFalse(viewModel.hasUnsavedChanges)
+    }
 }

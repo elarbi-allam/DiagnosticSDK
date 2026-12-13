@@ -3,6 +3,7 @@ import SwiftUI
 struct ReplayResponseEditorView: View {
     @StateObject private var viewModel: ReplayResponseEditorViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var isAskingToSaveChanges = false
 
     init(target: ReplayResponseEditorTarget) {
         _viewModel = StateObject(wrappedValue: ReplayResponseEditorViewModel(target: target))
@@ -50,7 +51,7 @@ struct ReplayResponseEditorView: View {
             .navigationBarTitle(verbatim: "Edit Response", displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: { dismiss() }) {
+                    Button(action: cancel) {
                         Text(verbatim: "Cancel")
                     }
                 }
@@ -60,7 +61,34 @@ struct ReplayResponseEditorView: View {
                     }
                 }
             }
+            .alert(Text(verbatim: "Save your changes?"), isPresented: $isAskingToSaveChanges) {
+                Button(action: saveAfterEndingEditing) {
+                    Text(verbatim: "Save")
+                }
+                Button(role: .destructive, action: { dismiss() }) {
+                    Text(verbatim: "Discard Changes")
+                }
+                Button(role: .cancel, action: {}) {
+                    Text(verbatim: "Keep Editing")
+                }
+            } message: {
+                Text(verbatim: "Your edits to this response are not saved yet.")
+            }
+            .background(SheetDismissAttemptObserver(onDismissAttempt: askToSaveChanges))
         }
+        .interactiveDismissDisabled(viewModel.hasUnsavedChanges)
+    }
+
+    private func cancel() {
+        if viewModel.hasUnsavedChanges {
+            askToSaveChanges()
+        } else {
+            dismiss()
+        }
+    }
+
+    private func askToSaveChanges() {
+        isAskingToSaveChanges = true
     }
 
     private func saveAfterEndingEditing() {
@@ -438,5 +466,63 @@ private struct ReplayReadOnlyBodyText: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+private struct SheetDismissAttemptObserver: UIViewControllerRepresentable {
+    let onDismissAttempt: () -> Void
+
+    func makeUIViewController(context: Context) -> SheetDismissAttemptObserverController {
+        SheetDismissAttemptObserverController()
+    }
+
+    func updateUIViewController(_ controller: SheetDismissAttemptObserverController, context: Context) {
+        controller.delegateProxy.onDismissAttempt = onDismissAttempt
+        controller.restoreDelegateProxyIfReplaced()
+    }
+}
+
+private final class SheetDismissAttemptObserverController: UIViewController {
+    let delegateProxy = SheetDismissAttemptDelegateProxy()
+    private weak var observedPresentationController: UIPresentationController?
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if observedPresentationController == nil {
+            observedPresentationController = topmostPresentedController?.presentationController
+        }
+        restoreDelegateProxyIfReplaced()
+    }
+
+    func restoreDelegateProxyIfReplaced() {
+        guard let observedPresentationController, observedPresentationController.delegate !== delegateProxy else { return }
+        delegateProxy.originalDelegate = observedPresentationController.delegate
+        observedPresentationController.delegate = delegateProxy
+    }
+
+    private var topmostPresentedController: UIViewController? {
+        var controller = view.window?.rootViewController
+        while let presentedController = controller?.presentedViewController, !presentedController.isBeingDismissed {
+            controller = presentedController
+        }
+        return controller
+    }
+}
+
+private final class SheetDismissAttemptDelegateProxy: NSObject, UIAdaptivePresentationControllerDelegate {
+    weak var originalDelegate: UIAdaptivePresentationControllerDelegate?
+    var onDismissAttempt: () -> Void = {}
+
+    func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
+        originalDelegate?.presentationControllerDidAttemptToDismiss?(presentationController)
+        onDismissAttempt()
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || originalDelegate?.responds(to: selector) == true
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? {
+        originalDelegate
     }
 }

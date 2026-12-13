@@ -126,6 +126,26 @@ private struct ReplayEditableResponse: Equatable {
     }
 }
 
+private enum ReplayResponseEditorContent: Equatable {
+    case response(statusCode: Int, headersValue: DiagnosticJSONValue, bodyContent: ReplayEditableBodyContent, bodyValue: DiagnosticJSONValue)
+    case networkFailure(ReplaySimulatedNetworkFailure)
+
+    init(
+        mode: ReplayResponseEditorMode,
+        statusCode: Int,
+        headersTree: ReplayEditableTree,
+        bodyContent: ReplayEditableBodyContent,
+        bodyTree: ReplayEditableTree,
+        simulatedNetworkFailure: ReplaySimulatedNetworkFailure?
+    ) {
+        if mode == .networkFailure, let simulatedNetworkFailure {
+            self = .networkFailure(simulatedNetworkFailure)
+        } else {
+            self = .response(statusCode: statusCode, headersValue: headersTree.value, bodyContent: bodyContent, bodyValue: bodyTree.value)
+        }
+    }
+}
+
 @MainActor
 final class ReplayResponseEditorViewModel: ObservableObject {
     static let commonStatusCodes = [200, 201, 204, 301, 304, 400, 401, 403, 404, 409, 422, 429, 500, 502, 503, 504]
@@ -143,6 +163,7 @@ final class ReplayResponseEditorViewModel: ObservableObject {
     private let interactionID: String
     private let originalResponse: ReplayEditableResponse?
     private let originalNetworkFailure: ReplaySimulatedNetworkFailure?
+    private let initialContent: ReplayResponseEditorContent
     private let replayManager: ReplayManager
 
     init(target: ReplayResponseEditorTarget, replayManager: ReplayManager = .shared) {
@@ -164,20 +185,36 @@ final class ReplayResponseEditorViewModel: ObservableObject {
         self.endpointTitle = originalInteraction
             .flatMap { ReplayEndpoint(recordedRequest: $0.request) }
             .map { "\($0.method) \($0.path)" } ?? ""
-        self.mode = editedNetworkFailure == nil ? .response : .networkFailure
-        self.statusCode = editedResponse.statusCode
-        self.headersTree = ReplayEditableTree(
+        let mode: ReplayResponseEditorMode = editedNetworkFailure == nil ? .response : .networkFailure
+        let headersTree = ReplayEditableTree(
             value: editedResponse.headersTreeValue,
             originalValue: originalResponse?.headersTreeValue,
             allowsTypeChanges: false,
             startsCollapsed: true
         )
-        (self.bodyContent, self.bodyTree) = Self.editingState(of: editedResponse.body, originalBody: originalResponse?.body)
+        let (bodyContent, bodyTree) = Self.editingState(of: editedResponse.body, originalBody: originalResponse?.body)
+        self.mode = mode
+        self.statusCode = editedResponse.statusCode
+        self.headersTree = headersTree
+        self.bodyContent = bodyContent
+        self.bodyTree = bodyTree
         self.simulatedNetworkFailure = editedNetworkFailure
+        self.initialContent = ReplayResponseEditorContent(
+            mode: mode,
+            statusCode: editedResponse.statusCode,
+            headersTree: headersTree,
+            bodyContent: bodyContent,
+            bodyTree: bodyTree,
+            simulatedNetworkFailure: editedNetworkFailure
+        )
     }
 
     static func statusTitle(of statusCode: Int) -> String {
         SessionReportStatus.reasonPhrase(ofStatusCode: statusCode) ?? HTTPURLResponse.localizedString(forStatusCode: statusCode).capitalized
+    }
+
+    var hasUnsavedChanges: Bool {
+        currentContent != initialContent
     }
 
     var isStatusCodeModified: Bool {
@@ -259,6 +296,17 @@ final class ReplayResponseEditorViewModel: ObservableObject {
             let tree = ReplayEditableTree(value: value, originalValue: originalValue, allowsTypeChanges: format.allowsTypeChanges)
             return (.structured(format), tree)
         }
+    }
+
+    private var currentContent: ReplayResponseEditorContent {
+        ReplayResponseEditorContent(
+            mode: mode,
+            statusCode: statusCode,
+            headersTree: headersTree,
+            bodyContent: bodyContent,
+            bodyTree: bodyTree,
+            simulatedNetworkFailure: simulatedNetworkFailure
+        )
     }
 
     private var editedBody: ReplayEditableBody {
