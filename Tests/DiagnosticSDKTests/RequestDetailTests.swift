@@ -23,8 +23,9 @@ final class RequestDetailTests: XCTestCase {
         let report = try String(contentsOf: reportURL, encoding: .utf8)
 
         XCTAssertEqual(reportURL.lastPathComponent, "Request_POST_api.example.com.txt")
-        XCTAssertTrue(report.contains("POST https://api.example.com/orders"))
-        XCTAssertTrue(report.contains("Status 201 Created"))
+        XCTAssertTrue(report.contains("┌─ #1 ─ 201 Created "))
+        XCTAssertTrue(report.contains("[201] POST /orders"))
+        XCTAssertTrue(report.contains("Base URL  https://api.example.com"))
     }
 
     func testRequestURLIsSplitIntoCopyableParts() {

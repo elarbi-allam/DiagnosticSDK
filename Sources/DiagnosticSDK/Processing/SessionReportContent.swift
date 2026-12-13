@@ -3,36 +3,106 @@ import Foundation
 struct SessionReportSummary {
     let sessionId: String
     let startedAtText: String
-    let applicationText: String
+    let bundleIdentifier: String
+    let appVersionText: String
+    let osVersionText: String
+    let deviceName: String
     let requestCount: Int
     let failedRequestCount: Int
     let screens: [SessionReportScreenHeader]
-    let hosts: [(name: String, requestCount: Int)]
+    let hosts: [SessionReportHost]
+    let statusFamilyCounts: [SessionReportStatusFamilyCount]
+    let slowestRequests: [SessionReportRequestDuration]
+    let failedRequests: [SessionReportFailedRequest]
+
+    private static let slowestRequestLimit = 3
+
+    var applicationText: String {
+        [bundleIdentifier, "App \(appVersionText)", osVersionText, deviceName].joined(separator: " · ")
+    }
 
     init(session: SessionTrace) {
         let metadata = session.metadata
-        let deviceName = DeviceModelCatalog.displayName(
+        let numberedInteractions = session.screens
+            .flatMap(\.networkInteractions)
+            .enumerated()
+            .map { (number: $0.offset + 1, interaction: $0.element, status: SessionReportStatus(response: $0.element.response)) }
+        sessionId = session.sessionId
+        startedAtText = SessionReportDateFormatting.dateTimeText(of: session.startedAt)
+        bundleIdentifier = metadata.bundleIdentifier ?? TraceMetadata.unavailableValue
+        appVersionText = "\(metadata.appVersion) (\(metadata.appBuild ?? TraceMetadata.unavailableValue))"
+        osVersionText = "iOS \(metadata.osVersion)"
+        deviceName = DeviceModelCatalog.displayName(
             forHardwareIdentifier: metadata.deviceModel,
             isSimulator: metadata.isSimulator ?? false
         )
-        let interactions = session.screens.flatMap(\.networkInteractions)
-        sessionId = session.sessionId
-        startedAtText = SessionReportDateFormatting.dateTimeText(of: session.startedAt)
-        applicationText = [
-            metadata.bundleIdentifier ?? TraceMetadata.unavailableValue,
-            "App \(metadata.appVersion) (\(metadata.appBuild ?? TraceMetadata.unavailableValue))",
-            "iOS \(metadata.osVersion)",
-            deviceName
-        ].joined(separator: " · ")
-        requestCount = interactions.count
-        failedRequestCount = interactions.filter { SessionReportStatus(response: $0.response).isFailure }.count
+        requestCount = numberedInteractions.count
         screens = session.screens.enumerated().map { index, screen in
             SessionReportScreenHeader(number: index + 1, screen: screen)
         }
-        hosts = Dictionary(grouping: interactions) { SessionReportURLComponents(url: $0.request.url).host }
-            .map { (name: $0.key, requestCount: $0.value.count) }
+        hosts = Dictionary(grouping: numberedInteractions) { SessionReportURLComponents(url: $0.interaction.request.url).host }
+            .map { name, interactions in
+                SessionReportHost(
+                    name: name,
+                    requestCount: interactions.count,
+                    failedRequestCount: interactions.filter(\.status.isFailure).count
+                )
+            }
             .sorted { $0.requestCount == $1.requestCount ? $0.name < $1.name : $0.requestCount > $1.requestCount }
+        statusFamilyCounts = SessionReportStatusFamily.allCases.compactMap { family in
+            let count = numberedInteractions.filter { $0.status.family == family }.count
+            return count > 0 ? SessionReportStatusFamilyCount(family: family, count: count) : nil
+        }
+        slowestRequests = numberedInteractions
+            .compactMap { numbered in
+                numbered.interaction.durationMs.map { SessionReportRequestDuration(number: numbered.number, durationMs: $0) }
+            }
+            .sorted { $0.durationMs > $1.durationMs }
+            .prefix(Self.slowestRequestLimit)
+            .map { $0 }
+        failedRequests = numberedInteractions
+            .filter(\.status.isFailure)
+            .map { numbered in
+                SessionReportFailedRequest(
+                    number: numbered.number,
+                    path: RequestURLParts(urlString: numbered.interaction.request.url)?.path ?? numbered.interaction.request.url,
+                    reason: numbered.status.family == .failed
+                        ? numbered.interaction.response?.errorDescription ?? numbered.status.text
+                        : numbered.status.label
+                )
+            }
+        failedRequestCount = failedRequests.count
     }
+}
+
+struct SessionReportHost {
+    let name: String
+    let requestCount: Int
+    let failedRequestCount: Int
+}
+
+struct SessionReportStatusFamilyCount {
+    let family: SessionReportStatusFamily
+    let count: Int
+}
+
+struct SessionReportRequestDuration {
+    let number: Int
+    let durationMs: Int
+}
+
+struct SessionReportFailedRequest {
+    let number: Int
+    let path: String
+    let reason: String
+}
+
+enum SessionReportStatusFamily: String, CaseIterable {
+    case success = "2xx"
+    case redirection = "3xx"
+    case clientError = "4xx"
+    case serverError = "5xx"
+    case failed = "Failed"
 }
 
 struct SessionReportURLComponents {
@@ -131,6 +201,16 @@ enum SessionReportStatus {
         }
     }
 
+    var family: SessionReportStatusFamily {
+        switch self {
+        case .success: return .success
+        case .redirection: return .redirection
+        case .clientError: return .clientError
+        case .serverError: return .serverError
+        case .transportFailure, .noResponse: return .failed
+        }
+    }
+
     var isFailure: Bool {
         switch self {
         case .success, .redirection: return false
@@ -161,10 +241,14 @@ enum SessionReportBodySyntax: String {
 
 struct SessionReportMessage {
     let headers: [(name: String, value: String)]
-    let bodyTitle: String
+    let bodyTitleParts: [String]
     let body: SessionReportBody
     let bodySyntax: SessionReportBodySyntax?
     let hasBody: Bool
+
+    var bodyTitle: String {
+        bodyTitleParts.joined(separator: " · ")
+    }
 
     init(request: RequestDetails) {
         self.init(
@@ -198,7 +282,7 @@ struct SessionReportMessage {
             .map { (name: $0.key, value: $0.value) }
         hasBody = sizeBytes > 0
         let contentKind = hasBody ? NetworkContentType.kind(ofContentType: contentType, sniffing: bodyData) : nil
-        bodyTitle = contentKind.map { "\($0.displayName) · \(CapturedBodyPresentation.formattedByteCount(sizeBytes))" } ?? "Empty"
+        bodyTitleParts = contentKind.map { [$0.displayName, CapturedBodyPresentation.formattedByteCount(sizeBytes)] } ?? ["Empty"]
         switch formattedBody {
         case .empty:
             body = .placeholder("No body")
