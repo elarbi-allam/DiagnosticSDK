@@ -5,11 +5,22 @@ import UIKit
 import DiagnosticSDKObjC
 #endif
 
+struct EncryptedReplayTrace: Sendable {
+    let wrapper: SecureTraceWrapper
+    let traceFileID: String
+}
+
+struct ReplayTraceFile: Sendable {
+    let url: URL
+    let traceFileID: String
+}
+
 enum ReplayTraceRestoration {
     case restorable(trace: SessionTrace, traceFileID: String)
+    case loadableOnStart(ReplayTraceFile)
     case traceFileDeleted
-    case passwordRequired
-    case passwordRejected
+    case passwordRequired(EncryptedReplayTrace)
+    case passwordRejected(EncryptedReplayTrace)
     case temporarilyUnreadable
     case unreadable
 }
@@ -29,27 +40,56 @@ enum ReplayRestorationFailure: Equatable {
 
 struct ReplayTraceRestorationResolver: Sendable {
     private let fileService: SessionHistoryFileServicing
-    private let loadTrace: @Sendable (URL, String?) throws -> SessionTrace
+    private let inspectTraceContent: @Sendable (URL) throws -> TraceSessionFileLoader.InspectedTraceContent
+    private let decodePlainTrace: @Sendable (URL) throws -> SessionTrace
+    private let decryptTrace: @Sendable (SecureTraceWrapper, String) throws -> SessionTrace
 
     init(
         fileService: SessionHistoryFileServicing = LiveSessionHistoryFileService(),
-        loadTrace: @escaping @Sendable (URL, String?) throws -> SessionTrace = { try TraceSessionFileLoader.loadTrace(from: $0, password: $1) }
+        inspectTraceContent: @escaping @Sendable (URL) throws -> TraceSessionFileLoader.InspectedTraceContent = { try TraceSessionFileLoader.inspectTraceContent(from: $0) },
+        decodePlainTrace: @escaping @Sendable (URL) throws -> SessionTrace = { try TraceSessionFileLoader.decodePlainTrace(from: $0) },
+        decryptTrace: @escaping @Sendable (SecureTraceWrapper, String) throws -> SessionTrace = { try TraceSessionFileLoader.decryptSession(wrapper: $0, password: $1) }
     ) {
         self.fileService = fileService
-        self.loadTrace = loadTrace
+        self.inspectTraceContent = inspectTraceContent
+        self.decodePlainTrace = decodePlainTrace
+        self.decryptTrace = decryptTrace
     }
 
-    func restoration(ofTraceNamed traceName: String, password: String? = nil) -> ReplayTraceRestoration {
+    func restoration(ofTraceNamed traceName: String) -> ReplayTraceRestoration {
         guard let traceFiles = try? fileService.listTraceFiles() else { return .temporarilyUnreadable }
         guard let traceFile = traceFiles.first(where: { Self.traceFile($0, isNamed: traceName) }) else { return .traceFileDeleted }
         do {
-            return .restorable(trace: try loadTrace(traceFile.url, password), traceFileID: traceFile.id)
-        } catch TraceSessionFileLoaderError.passwordRequired {
-            return .passwordRequired
-        } catch TraceSessionFileLoaderError.wrongPasswordOrCorruptedFile where password != nil {
-            return .passwordRejected
+            switch try inspectTraceContent(traceFile.url) {
+            case .plain:
+                return .loadableOnStart(ReplayTraceFile(url: traceFile.url, traceFileID: traceFile.id))
+            case .encrypted(let wrapper):
+                return .passwordRequired(EncryptedReplayTrace(wrapper: wrapper, traceFileID: traceFile.id))
+            }
         } catch TraceSessionFileLoaderError.fileReadFailed {
             return .temporarilyUnreadable
+        } catch {
+            return .unreadable
+        }
+    }
+
+    func restoration(of traceFile: ReplayTraceFile) -> ReplayTraceRestoration {
+        do {
+            return .restorable(trace: try decodePlainTrace(traceFile.url), traceFileID: traceFile.traceFileID)
+        } catch TraceSessionFileLoaderError.fileReadFailed {
+            return .temporarilyUnreadable
+        } catch {
+            return .unreadable
+        }
+    }
+
+    func restoration(of encryptedTrace: EncryptedReplayTrace, password: String) -> ReplayTraceRestoration {
+        let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedPassword.isEmpty else { return .passwordRequired(encryptedTrace) }
+        do {
+            return .restorable(trace: try decryptTrace(encryptedTrace.wrapper, trimmedPassword), traceFileID: encryptedTrace.traceFileID)
+        } catch TraceSessionFileLoaderError.wrongPasswordOrCorruptedFile {
+            return .passwordRejected(encryptedTrace)
         } catch {
             return .unreadable
         }
@@ -107,6 +147,9 @@ final class ReplaySessionRestorer {
     private let taskResumeGate = ReplayTaskResumeGate()
     private var applicationObservers: [NSObjectProtocol] = []
     private var launchPrompt: ReplayLaunchPromptViewModel?
+    private var encryptedTrace: EncryptedReplayTrace?
+    private var candidatePreparation: Task<Void, Never>?
+    private var isStartingWithReplay = false
 
     private init(
         replayManager: ReplayManager = .shared,
@@ -157,22 +200,30 @@ final class ReplaySessionRestorer {
         let launchPrompt = ReplayLaunchPromptViewModel(
             traceTitle: URL(fileURLWithPath: pendingRestoration.traceName).deletingPathExtension().lastPathComponent,
             heldTaskCountPublisher: taskResumeGate.heldTaskCountPublisher,
-            onUnlock: { [weak self] password in self?.loadTrace(named: pendingRestoration, password: password) },
-            onStartWithReplay: { [weak self] in self?.finishLaunch(replaying: true) },
-            onStartWithoutReplay: { [weak self] in self?.finishLaunch(replaying: false) }
+            onUnlock: { [weak self] password in self?.unlockTrace(of: pendingRestoration, password: password) },
+            onStartWithReplay: { [weak self] in self?.finishLaunch(of: pendingRestoration, replaying: true) },
+            onStartWithoutReplay: { [weak self] in self?.finishLaunch(of: pendingRestoration, replaying: false) }
         )
         self.launchPrompt = launchPrompt
         if !pendingRestoration.isRequestedByLaunchArgument {
             ReplayLaunchPromptCoordinator.shared.present(launchPrompt)
         }
-        loadTrace(named: pendingRestoration, password: nil)
+        resolveRestoration(of: pendingRestoration) { $0.restoration(ofTraceNamed: pendingRestoration.traceName) }
     }
 
-    private func loadTrace(named pendingRestoration: PendingReplayRestoration, password: String?) {
+    private func unlockTrace(of pendingRestoration: PendingReplayRestoration, password: String) {
+        guard let encryptedTrace else { return }
+        resolveRestoration(of: pendingRestoration) { $0.restoration(of: encryptedTrace, password: password) }
+    }
+
+    private func resolveRestoration(
+        of pendingRestoration: PendingReplayRestoration,
+        using resolve: @escaping @Sendable (ReplayTraceRestorationResolver) -> ReplayTraceRestoration
+    ) {
         launchPrompt?.showLoading()
         let restorationResolver = restorationResolver
         Task.detached(priority: .userInitiated) {
-            let restoration = restorationResolver.restoration(ofTraceNamed: pendingRestoration.traceName, password: password)
+            let restoration = resolve(restorationResolver)
             await MainActor.run {
                 ReplaySessionRestorer.shared.apply(restoration, of: pendingRestoration)
             }
@@ -185,10 +236,17 @@ final class ReplaySessionRestorer {
 
         switch restoration {
         case .restorable(let trace, let traceFileID):
-            launchPrompt.showReady(trace: trace, traceFileID: traceFileID)
-        case .passwordRequired:
+            encryptedTrace = nil
+            candidatePreparation = ReplayMatchEngine.shared.prepareCandidatesInBackground(for: trace)
+            launchPrompt.showReady(.decoded(trace: trace, traceFileID: traceFileID))
+        case .loadableOnStart(let traceFile):
+            encryptedTrace = nil
+            launchPrompt.showReady(.loadableOnStart(traceFile))
+        case .passwordRequired(let encryptedTrace):
+            self.encryptedTrace = encryptedTrace
             launchPrompt.showPasswordRequired(afterRejection: false)
-        case .passwordRejected:
+        case .passwordRejected(let encryptedTrace):
+            self.encryptedTrace = encryptedTrace
             launchPrompt.showPasswordRequired(afterRejection: true)
         case .traceFileDeleted:
             replayManager.reportRestorationFailure(.traceFileDeleted(traceFileName: traceFileName))
@@ -200,18 +258,30 @@ final class ReplaySessionRestorer {
             launchPrompt.showUnavailable(reason: .traceFileTemporarilyUnreadable)
         }
 
+        let continuesStartingWithReplay = isStartingWithReplay && launchPrompt.readyTrace != nil
+        isStartingWithReplay = false
+        if continuesStartingWithReplay {
+            finishLaunch(of: pendingRestoration, replaying: true)
+            return
+        }
         guard pendingRestoration.isRequestedByLaunchArgument else { return }
         if case .passwordRequired = restoration {
             replayManager.reportRestorationFailure(.passwordRequired(traceFileName: traceFileName))
         }
-        finishLaunch(replaying: launchPrompt.readyTrace != nil)
+        finishLaunch(of: pendingRestoration, replaying: launchPrompt.readyTrace != nil)
     }
 
-    private func finishLaunch(replaying: Bool) {
+    private func finishLaunch(of pendingRestoration: PendingReplayRestoration, replaying: Bool) {
         guard let launchPrompt else { return }
-        if replaying, let readyTrace = launchPrompt.readyTrace {
+        if replaying, case .loadableOnStart(let traceFile) = launchPrompt.readyTrace {
+            isStartingWithReplay = true
+            resolveRestoration(of: pendingRestoration) { $0.restoration(of: traceFile) }
+            return
+        }
+        isStartingWithReplay = false
+        if replaying, case .decoded(let trace, let traceFileID) = launchPrompt.readyTrace {
             do {
-                try replayManager.activate(with: readyTrace.trace, traceFileId: readyTrace.traceFileID)
+                try replayManager.activate(with: trace, traceFileId: traceFileID)
             } catch {
                 replayManager.deactivate()
             }
@@ -219,7 +289,21 @@ final class ReplaySessionRestorer {
             replayManager.deactivate()
         }
         self.launchPrompt = nil
+        encryptedTrace = nil
         ReplayLaunchPromptCoordinator.shared.dismiss()
+        let candidatePreparation = candidatePreparation
+        self.candidatePreparation = nil
+        guard replayManager.isReplayActive, let candidatePreparation else {
+            releaseHeldTasks()
+            return
+        }
+        Task { @MainActor [weak self] in
+            await candidatePreparation.value
+            self?.releaseHeldTasks()
+        }
+    }
+
+    private func releaseHeldTasks() {
         DiagnosticSDKNetworkHooks.taskResumeGate = nil
         taskResumeGate.releaseHeldTasks()
     }

@@ -31,6 +31,31 @@ final class SessionDelegateProxyTests: XCTestCase {
         super.tearDown()
     }
 
+    func testClassDiscoveryMissesNoClassOfTheFullClassListExceptClassesCreatedAfterwards() {
+        for baseClass in [URLSessionTask.self, URLSession.self] as [AnyClass] {
+            let discoveredClasses = DiagnosticSDKMethodSwizzling.classesInheriting(from: baseClass)
+            let discoveredClassIdentifiers = Set(discoveredClasses.map(ObjectIdentifier.init))
+            let fullClassListClasses = classesInheritingInFullClassList(from: baseClass)
+            let undiscoveredClasses = fullClassListClasses.filter { !discoveredClassIdentifiers.contains(ObjectIdentifier($0)) }
+
+            XCTAssertFalse(fullClassListClasses.isEmpty)
+            XCTAssertTrue(discoveredClassIdentifiers.isSubset(of: Set(fullClassListClasses.map(ObjectIdentifier.init))))
+            XCTAssertTrue(undiscoveredClasses.allSatisfy { class_getImageName($0) == nil }, "\(undiscoveredClasses.map(NSStringFromClass))")
+        }
+    }
+
+    func testClassDiscoveryFindsTheClassesOfRealSessionsAndTasks() {
+        let ephemeralSession = URLSession(configuration: .ephemeral)
+        let dataTask = ephemeralSession.dataTask(with: URL(string: "https://example.com")!)
+        defer { ephemeralSession.invalidateAndCancel() }
+
+        let discoveredTaskClasses = Set(DiagnosticSDKMethodSwizzling.classesInheriting(from: URLSessionTask.self).map(ObjectIdentifier.init))
+        let discoveredSessionClasses = Set(DiagnosticSDKMethodSwizzling.classesInheriting(from: URLSession.self).map(ObjectIdentifier.init))
+
+        XCTAssertTrue(discoveredTaskClasses.contains(ObjectIdentifier(type(of: dataTask))))
+        XCTAssertTrue(discoveredSessionClasses.contains(ObjectIdentifier(type(of: ephemeralSession))))
+    }
+
     func testSessionExposesTheHostDelegate() {
         XCTAssertTrue(session.delegate === hostDelegate)
         XCTAssertNotNil(session.delegate as? HostSessionDelegateSpy)
@@ -46,6 +71,11 @@ final class SessionDelegateProxyTests: XCTestCase {
         XCTAssertEqual(hostDelegate.receivedData, CannedResponseURLProtocol.body)
         XCTAssertEqual(eventObserver.receivedData, CannedResponseURLProtocol.body)
         XCTAssertEqual(eventObserver.sessionDelegateCompletionCount, 1)
+    }
+
+    private func classesInheritingInFullClassList(from baseClass: AnyClass) -> [AnyClass] {
+        let fullClassListSelector = NSSelectorFromString("classesInheritingFromClassInCopiedClassList:")
+        return DiagnosticSDKMethodSwizzling.perform(fullClassListSelector, with: baseClass)?.takeUnretainedValue() as? [AnyClass] ?? []
     }
 }
 

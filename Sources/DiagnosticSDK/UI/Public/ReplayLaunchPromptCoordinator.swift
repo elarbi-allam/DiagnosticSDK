@@ -13,7 +13,7 @@ final class ReplayLaunchPromptCoordinator {
 
     func present(_ prompt: ReplayLaunchPromptViewModel) {
         pendingPrompt = prompt
-        guard !showPendingPromptIfPossible() else { return }
+        if UIApplication.shared.applicationState == .active, showPendingPromptIfPossible() { return }
         observeSceneActivation()
     }
 

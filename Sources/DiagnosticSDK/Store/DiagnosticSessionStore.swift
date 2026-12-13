@@ -13,6 +13,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     
     /// A concurrent dispatch queue acting as a read-write lock to prevent race conditions.
     private let isolationQueue = DispatchQueue(label: "com.diagnosticsdk.sessionstore.isolation", attributes: .concurrent)
+    private let exportQueue = DispatchQueue(label: "com.diagnosticsdk.sessionstore.export", qos: .userInitiated)
     
     /// Maps a screen visit id to the corresponding screen node index.
     private var screenIndexByVisitId: [Int: Int] = [:]
@@ -317,20 +318,14 @@ extension DiagnosticSessionStore {
     }
 
     func exportSessionForSharing(completion: @escaping (URL?) -> Void) {
-        isolationQueue.async { [weak self] in
-            let sharedURL = self?.writeShareableCurrentSession()
-            DispatchQueue.main.async {
-                completion(sharedURL)
-            }
+        exportCurrentSession(completion: completion) { store, session in
+            store.writeShareableSession(session)
         }
     }
 
     func saveSessionToHistory(completion: @escaping (URL?) -> Void) {
-        isolationQueue.async { [weak self] in
-            let savedURL = self?.writeCurrentSessionToDocuments()
-            DispatchQueue.main.async {
-                completion(savedURL)
-            }
+        exportCurrentSession(completion: completion) { store, session in
+            store.writeSessionToDocuments(session)
         }
     }
     
@@ -344,35 +339,50 @@ extension DiagnosticSessionStore {
     }
 
     func exportSessionReport(format: SessionReportFormat, completion: @escaping (URL?) -> Void) {
-        isolationQueue.async { [weak self] in
-            let reportURL = self.flatMap { store in
-                try? SessionReportWriter.writeReport(
-                    of: store.currentSession,
-                    format: format,
-                    redactor: .sharing
-                )
-            }
-            DispatchQueue.main.async {
-                completion(reportURL)
-            }
+        exportCurrentSession(completion: completion) { _, session in
+            try? SessionReportWriter.writeReport(of: session, format: format, redactor: .sharing)
         }
     }
 
     func exportSessionSafely(password: String, completion: @escaping (URL?) -> Void) {
+        exportCurrentSession(completion: completion) { store, session in
+            store.writeEncryptedSessionToTemporaryDirectory(session, password: password)
+        }
+    }
+
+    private func exportCurrentSession(
+        completion: @escaping (URL?) -> Void,
+        writing write: @escaping (DiagnosticSessionStore, SessionTrace) -> URL?
+    ) {
         isolationQueue.async { [weak self] in
-            let encryptedURL = self?.writeEncryptedCurrentSessionToTemporaryDirectory(password: password)
-            DispatchQueue.main.async {
-                completion(encryptedURL)
+            guard let self else {
+                DispatchQueue.main.async { completion(nil) }
+                return
+            }
+            let session = makeCurrentSessionCopy()
+            exportQueue.async {
+                let exportedURL = write(self, session)
+                DispatchQueue.main.async {
+                    completion(exportedURL)
+                }
             }
         }
     }
 
-    private func writeEncryptedCurrentSessionToTemporaryDirectory(password: String) -> URL? {
+    private func makeCurrentSessionCopy() -> SessionTrace {
+        var sessionCopy = currentSession
+        sessionCopy.screens = currentSession.screens.map { screen in
+            ScreenNode(copying: screen, networkInteractions: screen.networkInteractions)
+        }
+        return sessionCopy
+    }
+
+    private func writeEncryptedSessionToTemporaryDirectory(_ session: SessionTrace, password: String) -> URL? {
         do {
-            let jsonData = try SessionTraceJSONCodec.encode(SessionTraceRedactor.sharing.redacting(currentSession))
+            let jsonData = try SessionTraceJSONCodec.encode(SessionTraceRedactor.sharing.redacting(session))
             let wrapped = try TraceEncryptionService.encryptTraceJSON(jsonData, password: password)
             let wrapperData = try JSONEncoder().encode(wrapped)
-            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeExportFileName(for: currentSession))
+            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeExportFileName(for: session))
             try wrapperData.write(to: tempURL, options: .atomic)
             print("✅ [DiagnosticSDK] Safe export created in temporary directory: \(tempURL.path)")
             return tempURL
@@ -382,11 +392,11 @@ extension DiagnosticSessionStore {
         }
     }
     
-    private func writeShareableCurrentSession() -> URL? {
-        guard let savedURL = writeCurrentSession(to: FileManager.default.temporaryDirectory) else { return nil }
+    private func writeShareableSession(_ session: SessionTrace) -> URL? {
+        guard let savedURL = write(session, to: FileManager.default.temporaryDirectory) else { return nil }
         do {
             return try RedactedTraceFileWriter.shareableFile(
-                for: currentSession,
+                for: session,
                 savedAt: savedURL,
                 redactor: .sharing
             )
@@ -396,18 +406,18 @@ extension DiagnosticSessionStore {
         }
     }
 
-    private func writeCurrentSessionToDocuments() -> URL? {
+    private func writeSessionToDocuments(_ session: SessionTrace) -> URL? {
         guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
             print("❌ [DiagnosticSDK] Failed to export session to disk: missing Documents directory")
             return nil
         }
-        return writeCurrentSession(to: documentsPath)
+        return write(session, to: documentsPath)
     }
 
-    private func writeCurrentSession(to directory: URL) -> URL? {
+    private func write(_ session: SessionTrace, to directory: URL) -> URL? {
         do {
-            let jsonData = try SessionTraceJSONCodec.encode(self.currentSession)
-            let filePath = directory.appendingPathComponent(self.exportFileName(for: self.currentSession))
+            let jsonData = try SessionTraceJSONCodec.encode(session)
+            let filePath = directory.appendingPathComponent(exportFileName(for: session))
             try jsonData.write(to: filePath, options: .atomic)
             print("✅ [DiagnosticSDK] Session exported successfully to: \(filePath.path)")
             return filePath

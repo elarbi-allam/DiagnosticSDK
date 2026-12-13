@@ -96,8 +96,7 @@ private struct DiagnosticSelfSizingTextView: UIViewRepresentable {
         guard let proposedWidth = proposal.width, proposedWidth > 0, proposedWidth.isFinite else { return nil }
         textView.textContainer.maximumNumberOfLines = maximumLineCount
         context.coordinator.display(attributedText)
-        let fittingHeight = textView.sizeThatFits(CGSize(width: proposedWidth, height: .greatestFiniteMagnitude)).height
-        return CGSize(width: proposedWidth, height: ceil(fittingHeight))
+        return CGSize(width: proposedWidth, height: context.coordinator.fittingHeight(of: textView, width: proposedWidth))
     }
 }
 
@@ -180,6 +179,7 @@ final class DiagnosticTextViewCoordinator {
     private let textStorage = NSTextStorage()
     private let layoutManager = DiagnosticJSONGuideLayoutManager()
     private var displayedText: NSAttributedString?
+    private var cachedFittingHeight: DiagnosticTextFittingHeight?
     private var highlightedMatchRanges: [NSRange] = []
     private var highlightedCurrentMatchRange: NSRange?
 
@@ -200,9 +200,20 @@ final class DiagnosticTextViewCoordinator {
     func display(_ attributedText: NSAttributedString) {
         guard displayedText !== attributedText, displayedText?.isEqual(to: attributedText) != true else { return }
         displayedText = attributedText
+        cachedFittingHeight = nil
         textStorage.setAttributedString(attributedText)
         highlightedMatchRanges = []
         highlightedCurrentMatchRange = nil
+    }
+
+    func fittingHeight(of textView: UITextView, width: CGFloat) -> CGFloat {
+        let maximumLineCount = textView.textContainer.maximumNumberOfLines
+        if let cachedFittingHeight, cachedFittingHeight.width == width, cachedFittingHeight.maximumLineCount == maximumLineCount {
+            return cachedFittingHeight.height
+        }
+        let height = ceil(textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+        cachedFittingHeight = DiagnosticTextFittingHeight(width: width, maximumLineCount: maximumLineCount, height: height)
+        return height
     }
 
     func highlight(_ matchRanges: [NSRange], currentMatchRange: NSRange?, in textView: UITextView) {
@@ -218,4 +229,10 @@ final class DiagnosticTextViewCoordinator {
         highlightedMatchRanges = matchRanges
         highlightedCurrentMatchRange = currentMatchRange
     }
+}
+
+private struct DiagnosticTextFittingHeight {
+    let width: CGFloat
+    let maximumLineCount: Int
+    let height: CGFloat
 }

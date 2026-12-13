@@ -3,12 +3,36 @@ import Combine
 
 struct ReplayMismatchTarget: Identifiable, Equatable {
     let liveInteractionID: String
+    let queuedLiveInteractionIDs: [String]
+
+    init(liveInteractionID: String, queuedLiveInteractionIDs: [String] = []) {
+        self.liveInteractionID = liveInteractionID
+        self.queuedLiveInteractionIDs = queuedLiveInteractionIDs
+    }
 
     var id: String { liveInteractionID }
 }
 
-struct ReplayExclusiveServingUndo: Equatable {
-    let disabledRecordingIDs: Set<String>
+enum ReplayMismatchUndo: Equatable {
+    case exclusiveServing(disabledRecordingIDs: Set<String>)
+    case ignoredFields([ReplayIgnoredField])
+
+    var message: String {
+        switch self {
+        case .exclusiveServing:
+            return "Other recordings turned off"
+        case .ignoredFields(let ignoredFields):
+            guard ignoredFields.count == 1, let ignoredField = ignoredFields.first else { return "\(ignoredFields.count) fields ignored" }
+            return "\(ignoredField.fieldPattern) ignored"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .exclusiveServing: return "checkmark.circle"
+        case .ignoredFields: return "eye.slash"
+        }
+    }
 }
 
 @MainActor
@@ -17,18 +41,22 @@ final class ReplayMismatchViewModel: ObservableObject {
     @Published private(set) var unavailableRecordings: [ReplayUnavailableRecording] = []
     @Published private(set) var selectedRecordedInteractionID: String?
     @Published private(set) var matchResolutionCount = 0
-    @Published private(set) var exclusivelyServedRecordingUndo: ReplayExclusiveServingUndo?
+    @Published private(set) var pendingUndo: ReplayMismatchUndo?
+    @Published private(set) var undoOfferCount = 0
+    @Published private(set) var liveInteractionID: String
+    @Published private(set) var liveEndpoint: ReplayEndpoint?
+    @Published private(set) var liveInteraction: NetworkInteraction?
+    @Published private(set) var remainingQueuedLiveInteractionIDs: [String] = []
 
-    let liveInteractionID: String
-    let liveEndpoint: ReplayEndpoint?
-    let liveInteraction: NetworkInteraction?
     let recordingOrigin: ComparedInteractionOrigin
 
+    private let queuedLiveInteractionIDs: [String]
+    private let store: DiagnosticSessionStore
     private let replayManager: ReplayManager
     private let diagnoser: ReplayLiveSessionDiagnoser
     private let serveJournal: ReplayServeJournal
     private var stateCancellable: AnyCancellable?
-    private var exclusiveServingUndoExpiryTask: Task<Void, Never>?
+    private var undoExpiryTask: Task<Void, Never>?
 
     init(
         target: ReplayMismatchTarget,
@@ -38,12 +66,13 @@ final class ReplayMismatchViewModel: ObservableObject {
         serveJournal: ReplayServeJournal = .shared
     ) {
         self.liveInteractionID = target.liveInteractionID
+        self.queuedLiveInteractionIDs = target.queuedLiveInteractionIDs
+        self.store = store
         self.replayManager = replayManager
         self.diagnoser = diagnoser
         self.serveJournal = serveJournal
-        self.liveInteraction = store.getInteraction(byId: target.liveInteractionID)
         self.recordingOrigin = .activeReplayRecording(replayManager: replayManager)
-        self.liveEndpoint = liveInteraction.flatMap { ReplayRequestDescription(recordedRequest: $0.request)?.endpoint }
+        loadLiveInteraction(withID: target.liveInteractionID)
 
         reloadComparisons(in: replayManager.networkingState)
         stateCancellable = replayManager.replayNetworkingStatePublisher
@@ -75,9 +104,12 @@ final class ReplayMismatchViewModel: ObservableObject {
     }
 
     func ignore(_ difference: ReplayFieldDifference, scopeChoice: ReplayRuleScopeChoice) {
-        guard let recordedEndpoint = selectedComparison.flatMap({ ReplayRequestDescription(recordedRequest: $0.recordedInteraction.request)?.endpoint }) else { return }
-        let scope: ReplayRuleScope = scopeChoice == .everywhere ? .everywhere : .endpoint(recordedEndpoint)
-        replayManager.ignore(ReplayIgnoredField(section: difference.section, fieldPattern: difference.fieldPattern, scope: scope))
+        ignore([difference], scopeChoice: scopeChoice)
+    }
+
+    func ignoreAllBlockingDifferences(scopeChoice: ReplayRuleScopeChoice) {
+        guard let selectedComparison else { return }
+        ignore(selectedComparison.blockingDifferences, scopeChoice: scopeChoice)
     }
 
     var otherRecordingCount: Int {
@@ -85,29 +117,29 @@ final class ReplayMismatchViewModel: ObservableObject {
     }
 
     func serveExclusively(_ comparison: ReplayCandidateComparison) {
-        commitExclusiveServing()
         let otherRecordingIDs = Set(comparisons.map(\.id)).subtracting([comparison.id])
         guard !otherRecordingIDs.isEmpty else { return }
         selectedRecordedInteractionID = comparison.id
         replayManager.setInteractionsEnabled(otherRecordingIDs, isEnabled: false)
-        exclusivelyServedRecordingUndo = ReplayExclusiveServingUndo(disabledRecordingIDs: otherRecordingIDs)
-        exclusiveServingUndoExpiryTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: DiagnosticUndoToast.undoWindowNanoseconds)
-            guard !Task.isCancelled else { return }
-            self?.commitExclusiveServing()
+        offerUndo(.exclusiveServing(disabledRecordingIDs: otherRecordingIDs))
+    }
+
+    func undo() {
+        switch pendingUndo {
+        case .exclusiveServing(let disabledRecordingIDs):
+            replayManager.setInteractionsEnabled(disabledRecordingIDs, isEnabled: true)
+        case .ignoredFields(let ignoredFields):
+            ignoredFields.forEach(replayManager.stopIgnoring)
+        case nil:
+            return
         }
+        commitUndo()
     }
 
-    func undoExclusiveServing() {
-        guard let exclusivelyServedRecordingUndo else { return }
-        replayManager.setInteractionsEnabled(exclusivelyServedRecordingUndo.disabledRecordingIDs, isEnabled: true)
-        commitExclusiveServing()
-    }
-
-    func commitExclusiveServing() {
-        exclusiveServingUndoExpiryTask?.cancel()
-        exclusiveServingUndoExpiryTask = nil
-        exclusivelyServedRecordingUndo = nil
+    func commitUndo() {
+        undoExpiryTask?.cancel()
+        undoExpiryTask = nil
+        pendingUndo = nil
     }
 
     func stopIgnoring(_ difference: ReplayFieldDifference) {
@@ -115,7 +147,55 @@ final class ReplayMismatchViewModel: ObservableObject {
         replayManager.stopIgnoring(ignoringRule)
     }
 
+    func showNextQueuedLiveInteraction() {
+        guard let nextLiveInteractionID = remainingQueuedLiveInteractionIDs.first else { return }
+        commitUndo()
+        loadLiveInteraction(withID: nextLiveInteractionID)
+        selectedRecordedInteractionID = nil
+        reloadComparisons(in: replayManager.networkingState)
+    }
+
+    private func ignore(_ differences: [ReplayFieldDifference], scopeChoice: ReplayRuleScopeChoice) {
+        guard
+            !differences.isEmpty,
+            let recordedEndpoint = selectedComparison.flatMap({ ReplayRequestDescription(recordedRequest: $0.recordedInteraction.request)?.endpoint })
+        else { return }
+        let scope: ReplayRuleScope = scopeChoice == .everywhere ? .everywhere : .endpoint(recordedEndpoint)
+        let ignoredFields = differences.map { ReplayIgnoredField(section: $0.section, fieldPattern: $0.fieldPattern, scope: scope) }
+        ignoredFields.forEach(replayManager.ignore)
+        offerUndo(.ignoredFields(ignoredFields))
+    }
+
+    private func offerUndo(_ undo: ReplayMismatchUndo) {
+        commitUndo()
+        pendingUndo = undo
+        undoOfferCount += 1
+        undoExpiryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: DiagnosticUndoToast.undoWindowNanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.commitUndo()
+        }
+    }
+
+    private func loadLiveInteraction(withID interactionID: String) {
+        liveInteractionID = interactionID
+        liveInteraction = store.getInteraction(byId: interactionID)
+        liveEndpoint = liveInteraction.flatMap { ReplayRequestDescription(recordedRequest: $0.request)?.endpoint }
+    }
+
+    private var queuedLiveInteractionIDsFollowingCurrent: [String] {
+        guard let currentIndex = queuedLiveInteractionIDs.firstIndex(of: liveInteractionID) else { return queuedLiveInteractionIDs }
+        return Array(queuedLiveInteractionIDs[(currentIndex + 1)...] + queuedLiveInteractionIDs[..<currentIndex])
+    }
+
+    private func isAlmostReplayed(_ liveInteractionID: String, in state: ReplayNetworkingState) -> Bool {
+        guard let liveInteraction = store.getInteraction(byId: liveInteractionID) else { return false }
+        let comparisons = diagnoser.comparisons(for: liveInteraction, in: state)
+        return !comparisons.isEmpty && !comparisons.contains(where: \.isMatching)
+    }
+
     private func reloadComparisons(in state: ReplayNetworkingState) {
+        remainingQueuedLiveInteractionIDs = queuedLiveInteractionIDsFollowingCurrent.filter { isAlmostReplayed($0, in: state) }
         guard let liveInteraction else {
             comparisons = []
             unavailableRecordings = []

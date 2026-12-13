@@ -145,10 +145,25 @@ enum SessionReportBody {
     case placeholder(String)
 }
 
+enum SessionReportBodySyntax: String {
+    case json
+    case markup
+    case formFields = "form-fields"
+
+    init?(plainTextOf contentKind: NetworkContentKind?) {
+        switch contentKind {
+        case .xml, .html: self = .markup
+        case .formURLEncoded: self = .formFields
+        default: return nil
+        }
+    }
+}
+
 struct SessionReportMessage {
     let headers: [(name: String, value: String)]
     let bodyTitle: String
     let body: SessionReportBody
+    let bodySyntax: SessionReportBodySyntax?
     let hasBody: Bool
 
     init(request: RequestDetails) {
@@ -182,21 +197,21 @@ struct SessionReportMessage {
             .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
             .map { (name: $0.key, value: $0.value) }
         hasBody = sizeBytes > 0
-        if sizeBytes > 0 {
-            let kind = NetworkContentType.kind(ofContentType: contentType, sniffing: bodyData)
-            bodyTitle = "\(kind.displayName) · \(CapturedBodyPresentation.formattedByteCount(sizeBytes))"
-        } else {
-            bodyTitle = "Empty"
-        }
+        let contentKind = hasBody ? NetworkContentType.kind(ofContentType: contentType, sniffing: bodyData) : nil
+        bodyTitle = contentKind.map { "\($0.displayName) · \(CapturedBodyPresentation.formattedByteCount(sizeBytes))" } ?? "Empty"
         switch formattedBody {
         case .empty:
             body = .placeholder("No body")
+            bodySyntax = nil
         case .json(let document):
             body = .json(document.prettyJSON)
+            bodySyntax = .json
         case .plain(let text):
             body = .text(text)
+            bodySyntax = SessionReportBodySyntax(plainTextOf: contentKind)
         case .notCaptured(let message):
             body = .placeholder(message)
+            bodySyntax = nil
         }
     }
 }
@@ -207,6 +222,7 @@ struct SessionReportEntry {
     let url: String
     let host: String
     let pathAndQuery: String
+    let urlParts: RequestURLParts?
     let status: SessionReportStatus
     let durationMs: Int?
     let durationText: String
@@ -224,6 +240,7 @@ struct SessionReportEntry {
         let urlComponents = SessionReportURLComponents(url: interaction.request.url)
         host = urlComponents.host
         pathAndQuery = urlComponents.pathAndQuery
+        urlParts = RequestURLParts(urlString: interaction.request.url)
         status = SessionReportStatus(response: interaction.response)
         durationMs = interaction.durationMs
         durationText = interaction.durationMs.map { "\($0) ms" } ?? "—"
@@ -243,7 +260,11 @@ struct SessionReportEntry {
 
 enum SessionReportCountFormatting {
     static func text(count: Int, noun: String) -> String {
-        "\(count) \(noun)\(count == 1 ? "" : "s")"
+        "\(count) \(Self.noun(noun, count: count))"
+    }
+
+    static func noun(_ noun: String, count: Int) -> String {
+        "\(noun)\(count == 1 ? "" : "s")"
     }
 }
 

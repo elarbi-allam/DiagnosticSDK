@@ -141,7 +141,7 @@ struct TraceInspectorView: View {
     private func interactionRow(for interaction: DiagnosticSessionSnapshot.Interaction) -> some View {
         NavigationLink {
             NetworkInteractionPagedDetailView(
-                interactionIDs: viewModel.filteredScreens.displayedInteractionIDs,
+                interactionIDs: { viewModel.filteredScreens.displayedInteractionIDs },
                 initialInteractionID: interaction.id,
                 detail: archivedDetail(for:)
             )

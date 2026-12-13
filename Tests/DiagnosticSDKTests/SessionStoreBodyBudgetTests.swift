@@ -48,6 +48,26 @@ final class SessionStoreBodyBudgetTests: XCTestCase {
         XCTAssertEqual(store.makeSnapshot().discardedBodyCount, 3)
     }
 
+    func testExportContainsTheRequestsSavedBeforeItWhileCaptureContinues() throws {
+        let store = DiagnosticSessionStore()
+        store.save(event: makeEvent(captureId: "before", responseBody: "before"))
+        let exported = expectation(description: "Session exported")
+        var exportedURL: URL?
+
+        store.exportSessionForSharing { url in
+            exportedURL = url
+            exported.fulfill()
+        }
+        store.save(event: makeEvent(captureId: "after", responseBody: "after"))
+        wait(for: [exported], timeout: 5)
+
+        let fileURL = try XCTUnwrap(exportedURL)
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+        let exportedIDs = try SessionTraceJSONCodec.decode(from: Data(contentsOf: fileURL)).screens.flatMap(\.networkInteractions).map(\.id)
+        XCTAssertEqual(exportedIDs, ["before"])
+        XCTAssertNotNil(store.getInteraction(byId: "after"))
+    }
+
     func testClearingTheSessionResetsTheDiscardedBodyCount() {
         let store = DiagnosticSessionStore(retainedBodyByteBudget: 12)
         store.save(event: makeEvent(captureId: "first", responseBody: "12345678"))

@@ -132,8 +132,22 @@ final class LiveSessionViewModel: ObservableObject {
         isShowingMissedReplaysOnly.toggle()
     }
     
+    var almostReplayedCount: Int {
+        replayDiagnosis.count(of: .missed)
+    }
+
     func showMismatch(ofInteractionID interactionID: String) {
-        mismatchTarget = ReplayMismatchTarget(liveInteractionID: interactionID)
+        let queuedLiveInteractionIDs = replaySource(ofInteractionID: interactionID) == .missed ? almostReplayedInteractionIDs : []
+        mismatchTarget = ReplayMismatchTarget(liveInteractionID: interactionID, queuedLiveInteractionIDs: queuedLiveInteractionIDs)
+    }
+
+    func fixAlmostReplayedRequests() {
+        guard let firstAlmostReplayedInteractionID = almostReplayedInteractionIDs.first else { return }
+        showMismatch(ofInteractionID: firstAlmostReplayedInteractionID)
+    }
+
+    private var almostReplayedInteractionIDs: [String] {
+        replayDiagnosis.liveInteractionIDs(of: .missed, orderedAs: snapshot.screens.displayedInteractionIDs)
     }
     
     var filteredScreens: [DiagnosticSessionSnapshot.Screen] {

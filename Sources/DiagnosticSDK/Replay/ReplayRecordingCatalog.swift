@@ -12,11 +12,15 @@ struct ReplayRecordingEntry {
 enum ReplayRecordingCatalog {
     private static let minimumHexadecimalIdentifierLength = 16
 
-    static func entries(of interactions: [NetworkInteraction], rules: ReplayMatchingRules) -> [ReplayRecordingEntry] {
+    static func entries(
+        of interactions: [NetworkInteraction],
+        rules: ReplayMatchingRules,
+        describedBy recordedDescription: (NetworkInteraction) -> ReplayRequestDescription? = { ReplayRequestDescription(recordedRequest: $0.request) }
+    ) -> [ReplayRecordingEntry] {
         let describedInteractions = interactions
             .sorted { $0.startedAt < $1.startedAt }
             .map { interaction in
-                let description = ReplayRequestDescription(recordedRequest: interaction.request)
+                let description = recordedDescription(interaction)
                 return DescribedInteraction(
                     interaction: interaction,
                     endpoint: description?.endpoint ?? ReplayEndpoint(method: interaction.request.method, path: ""),

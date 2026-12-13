@@ -86,6 +86,7 @@ public final class ReplayManager: ObservableObject {
         matchingRules = persistenceStore.matchingRules(forTraceFileName: nil)
         persistenceStore.activeTraceFileName = nil
         publishNetworkingState()
+        ReplayMatchEngine.shared.discardPreparedCandidates()
     }
 
     func forgetReplaySettings(ofTraceFileIDs traceFileIDs: [String]) {

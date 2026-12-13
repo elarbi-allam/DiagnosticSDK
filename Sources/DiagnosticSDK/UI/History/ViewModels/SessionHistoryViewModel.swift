@@ -27,6 +27,7 @@ final class SessionHistoryViewModel: ObservableObject {
     @Published var importErrorMessage: String?
     @Published var deleteErrorMessage: String?
     @Published var exportErrorMessage: String?
+    @Published private(set) var isExporting = false
     @Published var shareItem: SessionHistoryShareItem?
     @Published var sourceFilter: SessionHistorySourceFilter = .all
     @Published var replayErrorMessage: String?
@@ -253,50 +254,30 @@ final class SessionHistoryViewModel: ObservableObject {
     }
 
     func prepareShare(for file: DiagnosticTraceFileInfo) {
+        prepareExport { fileManager in try fileManager.createShareableTraceFile(from: file.url) }
+    }
+
+    func prepareReadableReportShare(for file: DiagnosticTraceFileInfo, format: SessionReportFormat) {
+        prepareExport { fileManager in try fileManager.createReadableReportTemporaryFile(from: file.url, format: format) }
+    }
+
+    func prepareSafeShare(for file: DiagnosticTraceFileInfo, password: String) {
+        prepareExport { fileManager in try fileManager.createSafeExportTemporaryFile(from: file.url, password: password) }
+    }
+
+    private func prepareExport(creatingFileWith createExportFile: @escaping (SessionHistoryFileManaging) throws -> URL) {
         exportErrorMessage = nil
+        isExporting = true
+        let fileManager = fileManager
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            let result = Result { try self.fileManager.createShareableTraceFile(from: file.url) }
+            let result = Result { try createExportFile(fileManager) }
 
             DispatchQueue.main.async {
+                guard let self else { return }
+                self.isExporting = false
                 switch result {
-                case .success(let shareableURL):
-                    self.shareItem = SessionHistoryShareItem(url: shareableURL)
-                case .failure(let error):
-                    self.exportErrorMessage = error.localizedDescription
-                }
-            }
-        }
-    }
-    
-    func prepareReadableReportShare(for file: DiagnosticTraceFileInfo, format: SessionReportFormat) {
-        exportErrorMessage = nil
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            let result = Result { try self.fileManager.createReadableReportTemporaryFile(from: file.url, format: format) }
-            
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let reportURL):
-                    self.shareItem = SessionHistoryShareItem(url: reportURL)
-                case .failure(let error):
-                    self.exportErrorMessage = error.localizedDescription
-                }
-            }
-        }
-    }
-    
-    func prepareSafeShare(for file: DiagnosticTraceFileInfo, password: String) {
-        exportErrorMessage = nil
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            let result = Result { try self.fileManager.createSafeExportTemporaryFile(from: file.url, password: password) }
-            
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let safeURL):
-                    self.exportErrorMessage = nil
-                    self.shareItem = SessionHistoryShareItem(url: safeURL)
+                case .success(let exportedURL):
+                    self.shareItem = SessionHistoryShareItem(url: exportedURL)
                 case .failure(let error):
                     self.exportErrorMessage = error.localizedDescription
                 }

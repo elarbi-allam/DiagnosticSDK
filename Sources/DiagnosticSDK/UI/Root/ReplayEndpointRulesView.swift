@@ -58,6 +58,7 @@ struct ReplayEndpointRulesView: View {
                     .id(sectionRule.section)
                 }
             }
+            .selectsAdjacentTabOnHorizontalSwipe($viewModel.selectedTab, among: viewModel.availableTabs)
             .safeAreaInset(edge: .top, spacing: 0) {
                 tabPicker
             }
@@ -107,7 +108,7 @@ private struct ReplayEndpointRulesHeader: View {
             if endpointIgnoredFieldCount > 0 {
                 Label(verbatim: "\(endpointIgnoredFieldCount)", systemImage: ReplayRuleScope.endpoint(endpoint).symbolName)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.diagnosticWarningText)
                     .accessibilityLabel(verbatim: "\(endpointIgnoredFieldCount) fields ignored on this endpoint only")
             }
         }

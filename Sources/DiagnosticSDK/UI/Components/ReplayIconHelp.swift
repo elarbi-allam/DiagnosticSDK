@@ -95,7 +95,7 @@ struct ReplayIconLegendView: View {
             List {
                 legendSection(title: "Requests", iconHelps: ReplayLiveRequestSource.allCases.map(\.iconHelp))
                 legendSection(title: "Recordings", iconHelps: ReplayRecordState.legendIconHelps)
-                legendSection(title: "Match check", iconHelps: ReplaySectionStatus.allCases.map(\.iconHelp) + ReplayRuleScope.legendIconHelps)
+                legendSection(title: "Why not replayed?", iconHelps: ReplaySectionStatus.allCases.map(\.iconHelp) + ReplayRuleScope.legendIconHelps)
                 legendSection(title: "Compare", iconHelps: InteractionDiffSide.allCases.map(\.iconHelp))
             }
             .listStyle(InsetGroupedListStyle())

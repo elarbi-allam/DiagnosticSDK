@@ -52,6 +52,7 @@ struct NetworkInteractionDetailView: View {
                 }
             }
         }
+        .selectsAdjacentTabOnHorizontalSwipe($viewModel.selectedTab, among: NetworkInteractionDetailTab.allCases)
         .safeAreaInset(edge: .top, spacing: 0) {
             if viewModel.interaction != nil {
                 tabPicker

@@ -1,36 +1,78 @@
 import SwiftUI
 
-struct ReplaySessionStatusSection: View {
+struct ReplaySessionStatusSection<MatchingSettings: View>: View {
     let traceTitle: String?
     let servedRecordCount: Int
     let replayableRecordCount: Int
+    let almostReplayedCount: Int
+    let matchingSettingsSummary: String
+    let onFixAlmostReplayed: () -> Void
     let onStop: () -> Void
+    @ViewBuilder let matchingSettings: () -> MatchingSettings
 
     var body: some View {
         Section {
-            HStack(spacing: 14) {
-                Image(systemName: "play.fill")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.purple)
-                    .frame(width: 44, height: 44)
-                    .background(Color.purple.opacity(0.15), in: Circle())
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: "play.fill")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(.purple)
+                        .frame(width: 36, height: 36)
+                        .background(Color.purple.opacity(0.15), in: Circle())
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(traceTitle ?? "Replay")
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    ProgressView(value: Double(servedRecordCount), total: Double(max(replayableRecordCount, 1)))
-                        .tint(.purple)
-                        .accessibilityLabel(verbatim: "\(servedRecordCount) of \(replayableRecordCount) recordings served")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "Replaying")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.purple)
+                        Text(traceTitle ?? "Replay")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Button(role: .destructive, action: onStop) {
+                        Text(verbatim: "Stop replay")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(.red)
                 }
 
-                Button(verbatim: "Stop", action: onStop)
-                    .font(.subheadline.weight(.bold))
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(verbatim: "Stop replay")
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: Double(servedRecordCount), total: Double(max(replayableRecordCount, 1)))
+                        .tint(.purple)
+                    Text(verbatim: "\(servedRecordCount) of \(replayableRecordCount) recordings served")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 4)
+
+            if almostReplayedCount > 0 {
+                ReplayAlmostReplayedBanner(count: almostReplayedCount, onFix: onFixAlmostReplayed)
+                    .listRowBackground(ReplayLiveRequestSource.missed.tint.opacity(0.1))
+            }
+
+            NavigationLink(destination: matchingSettings) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "Matching settings")
+                            .font(.subheadline)
+                        Text(verbatim: matchingSettingsSummary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                } icon: {
+                    Image(systemName: "gearshape")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
         }
     }
 }
@@ -246,9 +288,9 @@ struct ReplayRecordRow: View {
     }
 
     private var recordingDetails: Text {
-        let time = Text(verbatim: record.originalInteraction.startedAt.formatted(date: .omitted, time: .standard))
+        let time = Text(verbatim: record.recordedAt.formatted(date: .omitted, time: .standard))
             .foregroundColor(.secondary)
-        guard let status = record.originalInteraction.response?.status, status > 0 else { return time }
+        guard let status = record.recordedResponseStatus, status > 0 else { return time }
         return Text(verbatim: "\(status)").fontWeight(.semibold).foregroundColor(HTTPStatusCodeStyle.tint(of: status))
             + Text(verbatim: " · ").foregroundColor(.secondary)
             + time
@@ -345,7 +387,7 @@ private struct ReplayRecordStateTag: View {
     var body: some View {
         Text(verbatim: title)
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(state.tint)
+            .foregroundStyle(state.textTint)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(state.tint.opacity(0.12), in: Capsule())
@@ -395,7 +437,7 @@ struct ReplayEndpointRuleGroupsRow: View {
                             }
                         }
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.diagnosticWarningText)
                             .fixedSize()
                     }
                     .contentShape(Rectangle())
@@ -416,5 +458,97 @@ struct ReplayEndpointRuleGroupsRow: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+struct ReplaySessionPickerView: View {
+    @StateObject private var viewModel = SessionHistoryViewModel(
+        fileManager: SessionHistoryFileManager(fileService: LiveSessionHistoryFileService())
+    )
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            content
+                .navigationBarTitle(verbatim: "Choose a session", displayMode: .inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button(verbatim: "Cancel") { dismiss() }
+                    }
+                }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+        .onAppear(perform: viewModel.refresh)
+        .background(
+            DiagnosticPasswordPrompt(
+                isPresented: $viewModel.isReplayPasswordPromptPresented,
+                title: "Encrypted trace",
+                message: "Enter the password to activate replay for this trace.",
+                placeholder: "Password",
+                confirmTitle: "Replay",
+                cancelTitle: "Cancel",
+                onConfirm: viewModel.resumeReplayActivation(with:),
+                onCancel: viewModel.cancelReplayPasswordPrompt
+            )
+            .frame(width: 0, height: 0)
+        )
+        .alert(
+            Text(verbatim: "Replay activation failed"),
+            isPresented: Binding(
+                get: { viewModel.replayErrorMessage != nil },
+                set: { if !$0 { viewModel.replayErrorMessage = nil } }
+            ),
+            actions: {
+                Button(verbatim: "OK", role: .cancel) {
+                    viewModel.replayErrorMessage = nil
+                }
+            },
+            message: {
+                Text(viewModel.replayErrorMessage ?? "")
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if viewModel.isScanning && viewModel.files.isEmpty {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if viewModel.files.isEmpty {
+            DiagnosticEmptyStateView(
+                title: "No saved sessions",
+                systemImage: "doc.text",
+                message: "In Live, tap Export then Save to History. Saved and imported sessions appear here."
+            )
+        } else {
+            List {
+                Section {
+                    ForEach(viewModel.files) { file in
+                        Button {
+                            viewModel.activateReplay(for: file)
+                        } label: {
+                            HStack(spacing: 12) {
+                                SessionHistoryRow(
+                                    file: file,
+                                    isReplaySelected: false,
+                                    isActivatingReplay: viewModel.isActivatingReplay(of: file)
+                                )
+                                if !viewModel.isActivatingReplay(of: file) {
+                                    Label(verbatim: "Replay", systemImage: "play.fill")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.purple)
+                                        .labelStyle(.titleAndIcon)
+                                        .fixedSize()
+                                }
+                            }
+                        }
+                        .disabled(viewModel.activatingReplayFileID != nil)
+                    }
+                } footer: {
+                    Text(verbatim: "The app's calls get the responses recorded in this session.")
+                }
+            }
+            .listStyle(InsetGroupedListStyle())
+        }
     }
 }
