@@ -12,9 +12,10 @@ protocol SessionReportRendering {
 struct PlainTextSessionReportRenderer: SessionReportRendering {
 
     let fileExtension = "txt"
+    var sdkVersion = DiagnosticSDKVersion.current
 
     func renderDocumentStart(_ summary: SessionReportSummary) -> String {
-        var lines = PlainTextReportLayout.logoLines
+        var lines = PlainTextReportLayout.logoLines(sdkVersion: sdkVersion)
         lines += [""] + PlainTextReportLayout.box(title: "SESSION", rows: sessionRows(of: summary))
         lines += [""] + PlainTextReportLayout.box(title: "SUMMARY", rows: summaryRows(of: summary))
         lines += [""] + PlainTextReportLayout.box(title: "HOSTS", rows: PlainTextReportLayout.table(
@@ -163,7 +164,19 @@ enum PlainTextReportLayout {
     private static let continuationMarker = "↳ "
     private static let preferredBreakCharacters: Set<Character> = [" ", "/", ",", "&", ";"]
 
-    static let logoLines = [
+    static func logoLines(sdkVersion: String) -> [String] {
+        let title = "  Network session report"
+        let versionText = sdkVersion.isEmpty ? "" : "v\(sdkVersion)    "
+        let titleLine = "|" + padded(title, toWidth: lineWidth - 2 - versionText.count) + versionText + "|"
+        return logoArtLines + [titleLine] + logoClosingLines
+    }
+
+    private static let logoClosingLines = [
+        "|                                                                        |",
+        "+------------------------------------------------------------------------+"
+    ]
+
+    private static let logoArtLines = [
         "+------------------------------------------------------------------------+",
         "|                                                                        |",
         "|   ____   ___     _      ____  _   _   ___   ____   _____  ___   ____   |",
@@ -177,10 +190,7 @@ enum PlainTextReportLayout {
         "|                          \\___ \\ | | | || ' /                           |",
         "|                           ___) || |_| || . \\                           |",
         "|                          |____/ |____/ |_|\\_\\                          |",
-        "|                                                                        |",
-        "|  Network session report                                                |",
-        "|                                                                        |",
-        "+------------------------------------------------------------------------+"
+        "|                                                                        |"
     ]
 
     static func framed(_ text: String) -> String {

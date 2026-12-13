@@ -40,6 +40,23 @@ final class SessionReportWriterTests: XCTestCase {
         XCTAssertTrue(wrappedToken.contains(longToken))
     }
 
+    func testPlainTextReportShowsTheSDKVersionOnlyWhenOneIsSet() {
+        let summary = SessionReportSummary(session: makeSession())
+        let unversionedTitleLine = PlainTextSessionReportRenderer(sdkVersion: "")
+            .renderDocumentStart(summary)
+            .components(separatedBy: .newlines)
+            .first { $0.contains("Network session report") }
+        let versionedTitleLine = PlainTextSessionReportRenderer(sdkVersion: "2.0.0")
+            .renderDocumentStart(summary)
+            .components(separatedBy: .newlines)
+            .first { $0.contains("Network session report") }
+
+        XCTAssertEqual(unversionedTitleLine?.contains(" v"), false)
+        XCTAssertEqual(versionedTitleLine?.contains("v2.0.0"), true)
+        XCTAssertEqual(unversionedTitleLine?.count, PlainTextReportLayout.lineWidth)
+        XCTAssertEqual(versionedTitleLine?.count, PlainTextReportLayout.lineWidth)
+    }
+
     func testHTMLReportMarksBodySyntaxForStructuredPresentation() throws {
         let reportURL = try SessionReportWriter.writeReport(of: makeSession(), format: .html, redactor: .disabled)
         defer { try? FileManager.default.removeItem(at: reportURL) }

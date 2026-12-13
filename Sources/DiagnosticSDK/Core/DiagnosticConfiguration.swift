@@ -167,3 +167,7 @@ extension DiagnosticConfiguration {
         set { DiagnosticConfigurationBox.shared.configuration = newValue }
     }
 }
+
+enum DiagnosticSDKVersion {
+    static let current = ""
+}
