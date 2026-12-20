@@ -123,6 +123,15 @@ final class SessionTraceRedactorTests: XCTestCase {
         XCTAssertEqual(plainStartConfiguration.exportRedaction, .disabled)
     }
 
+    func testCopiedCapturedTextCarriesInvalidatedTokens() {
+        let copiedCommand = "curl -H 'Authorization: Bearer \(Self.signedToken())' https://api.example.com/me"
+
+        let shareableText = DiagnosticPasteboard.shareableText(of: copiedCommand)
+
+        let invalidatedToken = Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature)
+        XCTAssertEqual(shareableText, "curl -H 'Authorization: Bearer \(invalidatedToken)' https://api.example.com/me")
+    }
+
     func testTokensStayValidWhenInvalidationIsTurnedOff() {
         let token = Self.signedToken()
         let interaction = makeInteraction(requestHeaders: ["Authorization": "Bearer \(token)"])

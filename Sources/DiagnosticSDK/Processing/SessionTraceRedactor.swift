@@ -111,7 +111,7 @@ struct SessionTraceRedactor {
         }
     }
 
-    private func invalidatingTokenSignatures(in text: String) -> String {
+    func invalidatingTokenSignatures(in text: String) -> String {
         invalidatesTokenSignatures ? SignedTokenInvalidator.invalidatingSignatures(in: text) : text
     }
 

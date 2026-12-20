@@ -159,7 +159,7 @@ struct NetworkInteractionDetailView: View {
     }
 
     private func copyToPasteboard(_ text: String) {
-        UIPasteboard.general.string = text
+        DiagnosticPasteboard.copyCapturedText(text)
         isCopiedToastVisible = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
             isCopiedToastVisible = false
