@@ -1,8 +1,8 @@
 import Foundation
 
 struct ReplayPersistenceStore {
-    private static let matchingRulesDefaultsKey = "com.diagnosticsdk.replay.matchingRules"
-    private static let matchingRulesByTraceFileNameDefaultsKey = "com.diagnosticsdk.replay.matchingRulesByTraceFileName"
+    private static let matchingRulesDefaultsKey = "com.diagnosticsdk.replay.matchingRules.v2"
+    private static let matchingRulesByTraceFileNameDefaultsKey = "com.diagnosticsdk.replay.matchingRulesByTraceFileName.v2"
     private static let activeTraceFileNameDefaultsKey = "com.diagnosticsdk.replay.activeTraceFileName"
     private static let lastReplayUseDateDefaultsKey = "com.diagnosticsdk.replay.lastReplayUseDate"
     private static let disabledInteractionIDsByTraceFileNameDefaultsKey = "com.diagnosticsdk.replay.disabledInteractionIDsByTraceFileName"

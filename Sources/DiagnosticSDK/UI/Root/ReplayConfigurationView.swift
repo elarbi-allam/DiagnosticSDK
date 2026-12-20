@@ -213,6 +213,8 @@ private struct ReplayMatchingSettingsView: View {
         } header: {
             Label(verbatim: "Match on", systemImage: "slider.horizontal.3")
                 .textCase(nil)
+        } footer: {
+            Text(verbatim: "Turn a part off to leave it out of matching entirely. Ignored fields apply to every request: tap Ignore a field to add one, or × to compare it again.")
         }
     }
 

@@ -98,7 +98,7 @@ final class ReplayRequestDescriptionTests: XCTestCase {
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
         let persistenceStore = ReplayPersistenceStore(userDefaults: userDefaults)
         var rules = ReplayMatchingRules.default
-        rules.setSection(.headers, isCompared: true)
+        rules.setSection(.headers, isCompared: false)
         rules.ignoredFields.insert(ReplayIgnoredField(
             section: .query,
             fieldPattern: "ts",

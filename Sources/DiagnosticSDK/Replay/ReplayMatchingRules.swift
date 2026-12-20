@@ -71,16 +71,14 @@ public struct ReplayEndpointBase: Hashable, Codable, Sendable {
 
 public struct ReplayMatchingRules: Equatable, Codable, Sendable {
     private static let defaultIgnoredFieldPatternsBySection: [ReplayMatchingSection: [String]] = [
-        .query: ["_csrf", "_dc", "cb"],
         .headers: [
-            "authorization", "cookie", "user-agent", "date", "content-length", "x-request-id",
-            "x-csrf-token", "accept-language", "if-none-match", "if-modified-since"
-        ],
-        .body: ["_csrf"]
+            "authorization", "cookie", "user-agent", "accept-language", "date", "content-length",
+            "if-none-match", "if-modified-since", "x-request-id"
+        ]
     ]
 
     public static let `default` = ReplayMatchingRules(
-        comparedSections: [.query, .body],
+        comparedSections: [.query, .headers, .body],
         ignoredFields: Set(defaultIgnoredFieldPatternsBySection.flatMap { section, fieldPatterns in
             fieldPatterns.map { ReplayIgnoredField(section: section, fieldPattern: $0, scope: .everywhere) }
         })
