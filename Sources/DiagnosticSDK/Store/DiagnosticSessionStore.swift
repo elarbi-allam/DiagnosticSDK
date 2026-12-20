@@ -318,7 +318,7 @@ extension DiagnosticSessionStore {
     }
 
     func exportSessionForSharing(completion: @escaping (URL?) -> Void) {
-        exportCurrentSession(completion: completion) { store, session in
+        shareCurrentSession(completion: completion) { store, session in
             store.writeShareableSession(session)
         }
     }
@@ -339,14 +339,24 @@ extension DiagnosticSessionStore {
     }
 
     func exportSessionReport(format: SessionReportFormat, completion: @escaping (URL?) -> Void) {
-        exportCurrentSession(completion: completion) { _, session in
+        shareCurrentSession(completion: completion) { _, session in
             try? SessionReportWriter.writeReport(of: session, format: format, redactor: .sharing)
         }
     }
 
     func exportSessionSafely(password: String, completion: @escaping (URL?) -> Void) {
-        exportCurrentSession(completion: completion) { store, session in
+        shareCurrentSession(completion: completion) { store, session in
             store.writeEncryptedSessionToTemporaryDirectory(session, password: password)
+        }
+    }
+
+    private func shareCurrentSession(
+        completion: @escaping (URL?) -> Void,
+        writing write: @escaping (DiagnosticSessionStore, SessionTrace) -> URL?
+    ) {
+        exportCurrentSession(completion: completion) { store, session in
+            _ = store.writeSessionToDocuments(session)
+            return write(store, session)
         }
     }
 
