@@ -197,6 +197,7 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 
 - Edit a recorded response for the current replay only: status, headers, JSON / form / XML body, or a network error (timeout, offline, lost connection, unknown host, TLS failure). Edits are never written to the file.
 - When the app relaunches with replay on, its first requests wait while you choose **Start with replay** or **Start without replay**.
+- Matching compares the query, headers and body. Headers that change on every launch (`Authorization`, `Cookie`, `User-Agent`, `Date`, `X-Request-ID`…) are ignored; ignore more fields, or turn a part off, in Replay settings.
 - A request not replayed? Open it in Live: **Match check** shows which field differs.
 
 **Session details**
