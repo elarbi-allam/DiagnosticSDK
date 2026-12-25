@@ -36,11 +36,32 @@ final class DiagnosticUXBehaviorTests: XCTestCase {
         XCTAssertTrue(DiagnosticSafeExportPassword.isAcceptable(password: "secret", confirmation: "secret"))
     }
 
-    func testGeneratedPassphraseHasFourWordsAndANumber() {
-        let parts = DiagnosticSafeExportPassword.generatePassphrase().split(separator: "-")
+    func testSafeExportConfirmationStateFollowsTheTypedPasswords() {
+        XCTAssertEqual(DiagnosticSafeExportPassword.confirmationState(password: "secret", confirmation: ""), .awaitingConfirmation)
+        XCTAssertEqual(DiagnosticSafeExportPassword.confirmationState(password: "secret", confirmation: "secr"), .mismatch)
+        XCTAssertEqual(DiagnosticSafeExportPassword.confirmationState(password: "secret", confirmation: "secret"), .match)
+    }
 
-        XCTAssertEqual(parts.count, 5)
-        XCTAssertNotNil(Int(parts[4]))
+    func testSafeExportPromptMessageGuidesThePasswordEntry() {
+        XCTAssertTrue(DiagnosticSafeExportPassword.promptMessage(password: "", confirmation: "", generatedPassphrase: nil).contains("AES-256"))
+        XCTAssertEqual(
+            DiagnosticSafeExportPassword.promptMessage(password: "secret", confirmation: "secr", generatedPassphrase: nil),
+            "The passwords don't match."
+        )
+        XCTAssertTrue(DiagnosticSafeExportPassword.promptMessage(password: "secret", confirmation: "secret", generatedPassphrase: nil).hasPrefix("Passwords match."))
+        XCTAssertTrue(
+            DiagnosticSafeExportPassword.promptMessage(password: "oak-tide-fox-42", confirmation: "oak-tide-fox-42", generatedPassphrase: "oak-tide-fox-42")
+                .hasPrefix("Passphrase generated.")
+        )
+    }
+
+    func testGeneratedPassphraseHasThreeShortWordsAndANumber() {
+        let passphrase = DiagnosticSafeExportPassword.generatePassphrase()
+        let parts = passphrase.split(separator: "-")
+
+        XCTAssertEqual(parts.count, 4)
+        XCTAssertNotNil(Int(parts[3]))
+        XCTAssertLessThanOrEqual(passphrase.count, 23)
     }
 
     func testFailedFilterMatchesTransportFailuresOnly() {

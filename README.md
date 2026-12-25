@@ -26,7 +26,7 @@ No proxy, no certificate.
 |:-:|---|---|
 | 📡 | **Live** | Every request in real time: headers, readable bodies, decoded JWTs, status and timing. |
 | 🗺️ | **Screen Map** | Requests filed under the screen that started them, in navigation order. |
-| 🗂️ | **Session History** | Save, import, share and delete sessions on the phone. |
+| 🗂️ | **Session History** | Save, import, share and delete sessions on the phone. Every share also keeps a copy here. |
 | ▶️ | **Replay** | Matching requests get the recorded response. Edit a response or simulate a network error. |
 | 🔐 | **Safe Export** | Share a session encrypted with a password (AES-256-GCM). |
 | ⏱️ | **Timing** | DNS, connection, TLS, server wait and download, explained for each request. |
@@ -165,7 +165,7 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 ## 🔒 Private by default
 
 - **Nothing leaves the phone** unless someone shares a session. No server, no account, no telemetry.
-- **Shared tokens stop working.** Every share replaces the signature of signed tokens (JWT): they stay readable, but the server refuses them.
+- **Shared tokens stop working.** Every share and every copy (cURL, URL, body, value) replaces the signature of signed tokens (JWT): they stay readable, but the server refuses them.
 - **Masking is one line away.** `exportRedaction: .standard` hides `Authorization`, cookies, API keys, tokens and passwords with `***`.
 - **Safe Export** encrypts the whole session with a password (AES-256-GCM, PBKDF2-SHA256, 600,000 iterations).
 

@@ -36,7 +36,7 @@
 		2043346B2F9B8977006CE9D9 /* SecureTraceWrapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2043346A2F9B8977006CE9D9 /* SecureTraceWrapper.swift */; };
 		204334742F9BABA3006CE9D9 /* TraceSessionFileLoaderError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 204334732F9BABA3006CE9D9 /* TraceSessionFileLoaderError.swift */; };
 		204334762F9BC6F8006CE9D9 /* DiagnosticPasswordPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 204334752F9BC6F8006CE9D9 /* DiagnosticPasswordPrompt.swift */; };
-		87C43BC3F5D3078756E8EEE9 /* DiagnosticSafeExportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56C940524C35BCFACB0F7861 /* DiagnosticSafeExportSheet.swift */; };
+		87C43BC3F5D3078756E8EEE9 /* DiagnosticSafeExportPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56C940524C35BCFACB0F7861 /* DiagnosticSafeExportPrompt.swift */; };
 		206E62862F8AD1A10011E974 /* DiagnosticSDKBootstrapper.h in Headers */ = {isa = PBXBuildFile; fileRef = 206E627C2F8AD1A10011E974 /* DiagnosticSDKBootstrapper.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		206E62872F8AD1A10011E974 /* DiagnosticSDKMethodSwizzling.h in Headers */ = {isa = PBXBuildFile; fileRef = 206E627D2F8AD1A10011E974 /* DiagnosticSDKMethodSwizzling.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		206E62882F8AD1A10011E974 /* NSURLSessionConfiguration+DiagnosticSDK.h in Headers */ = {isa = PBXBuildFile; fileRef = 206E627E2F8AD1A10011E974 /* NSURLSessionConfiguration+DiagnosticSDK.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -276,7 +276,7 @@
 		2043346A2F9B8977006CE9D9 /* SecureTraceWrapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureTraceWrapper.swift; sourceTree = "<group>"; };
 		204334732F9BABA3006CE9D9 /* TraceSessionFileLoaderError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSessionFileLoaderError.swift; sourceTree = "<group>"; };
 		204334752F9BC6F8006CE9D9 /* DiagnosticPasswordPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticPasswordPrompt.swift; sourceTree = "<group>"; };
-		56C940524C35BCFACB0F7861 /* DiagnosticSafeExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticSafeExportSheet.swift; sourceTree = "<group>"; };
+		56C940524C35BCFACB0F7861 /* DiagnosticSafeExportPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticSafeExportPrompt.swift; sourceTree = "<group>"; };
 		206E62622F8AD1A10011E974 /* TaskCaptureRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCaptureRegistry.swift; sourceTree = "<group>"; };
 		206E62642F8AD1A10011E974 /* NetworkInterceptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkInterceptor.swift; sourceTree = "<group>"; };
 		206E62652F8AD1A10011E974 /* NetworkInterceptorProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkInterceptorProtocol.swift; sourceTree = "<group>"; };
@@ -932,7 +932,7 @@
 				204334472F9B5E7F006CE9D9 /* DiagnosticReadableTextBlock.swift */,
 				2043345F2F9B7000006CE9D9 /* URLCharacterWrappingLabel.swift */,
 				204334752F9BC6F8006CE9D9 /* DiagnosticPasswordPrompt.swift */,
-				56C940524C35BCFACB0F7861 /* DiagnosticSafeExportSheet.swift */,
+				56C940524C35BCFACB0F7861 /* DiagnosticSafeExportPrompt.swift */,
 				8CAA711BC6D782BC28D398AB /* DiagnosticAttributedTextBuilder.swift */,
 				C7AFF0B3AB816C3672605711 /* DiagnosticJSONTheme.swift */,
 				33E1D643623D7DF703151C9F /* DiagnosticReadOnlyTextView.swift */,
@@ -1180,7 +1180,7 @@
 				206E62962F8AD1A10011E974 /* TaskCaptureRegistry.swift in Sources */,
 				206E63D52F90EE1F0011E974 /* DiagnosticDashboardView.swift in Sources */,
 				204334762F9BC6F8006CE9D9 /* DiagnosticPasswordPrompt.swift in Sources */,
-				87C43BC3F5D3078756E8EEE9 /* DiagnosticSafeExportSheet.swift in Sources */,
+				87C43BC3F5D3078756E8EEE9 /* DiagnosticSafeExportPrompt.swift in Sources */,
 				20BEDA332FA39A7600001725 /* ReplayConfigurationViewModel.swift in Sources */,
 				F0B8360C8DCD072DC601A806 /* ReplayResponseEditorViewModel.swift in Sources */,
 				7E589FFE946FDB60C1D9BEFD /* ReplayEditableBody.swift in Sources */,

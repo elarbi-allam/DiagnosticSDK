@@ -41,7 +41,7 @@ struct DiagnosticJSONFieldMenu: View {
 
     var body: some View {
         Button {
-            UIPasteboard.general.string = DiagnosticJSONPrinter.copyableText(of: value)
+            DiagnosticPasteboard.copyCapturedText(DiagnosticJSONPrinter.copyableText(of: value))
             onCopy()
         } label: {
             Label(verbatim: "Copy Value", systemImage: "doc.on.doc")

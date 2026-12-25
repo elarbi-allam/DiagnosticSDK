@@ -68,6 +68,26 @@ final class SessionStoreBodyBudgetTests: XCTestCase {
         XCTAssertNotNil(store.getInteraction(byId: "after"))
     }
 
+    func testSharingAReadableReportAlsoSavesTheSessionToHistory() throws {
+        let store = DiagnosticSessionStore()
+        store.save(event: makeEvent(captureId: "shared", responseBody: "shared"))
+        let historyURL = try XCTUnwrap(savedHistoryURL(of: store))
+        try FileManager.default.removeItem(at: historyURL)
+        let reported = expectation(description: "Report shared")
+        var reportURL: URL?
+
+        store.exportSessionReport(format: .plainText) { url in
+            reportURL = url
+            reported.fulfill()
+        }
+        wait(for: [reported], timeout: 5)
+        defer { [historyURL, reportURL].compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        XCTAssertNotNil(reportURL)
+        let savedIDs = try SessionTraceJSONCodec.decode(from: Data(contentsOf: historyURL)).screens.flatMap(\.networkInteractions).map(\.id)
+        XCTAssertEqual(savedIDs, ["shared"])
+    }
+
     func testClearingTheSessionResetsTheDiscardedBodyCount() {
         let store = DiagnosticSessionStore(retainedBodyByteBudget: 12)
         store.save(event: makeEvent(captureId: "first", responseBody: "12345678"))
@@ -92,5 +112,16 @@ final class SessionStoreBodyBudgetTests: XCTestCase {
             timestamp: Date(),
             captureId: captureId
         )
+    }
+
+    private func savedHistoryURL(of store: DiagnosticSessionStore) -> URL? {
+        let saved = expectation(description: "Session saved to history")
+        var savedURL: URL?
+        store.saveSessionToHistory { url in
+            savedURL = url
+            saved.fulfill()
+        }
+        wait(for: [saved], timeout: 5)
+        return savedURL
     }
 }

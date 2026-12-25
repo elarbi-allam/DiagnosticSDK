@@ -19,7 +19,6 @@ struct SessionHistoryView: View {
     @State private var isExportOptionsPresented = false
     @State private var exportTargetFile: DiagnosticTraceFileInfo?
     @State private var isSafeExportDialogPresented = false
-    @State private var pendingSafeExportPassword: String?
     
     var body: some View {
         contentView
@@ -111,9 +110,13 @@ struct SessionHistoryView: View {
                 exportTargetFile = nil
             }
         }
-        .sheet(isPresented: $isSafeExportDialogPresented, onDismiss: exportTargetWithPendingPassword) {
-            DiagnosticSafeExportSheet { pendingSafeExportPassword = $0 }
-        }
+        .background(
+            DiagnosticSafeExportPrompt(
+                isPresented: $isSafeExportDialogPresented,
+                onExport: exportTarget(safelyWith:),
+                onCancel: { exportTargetFile = nil }
+            )
+        )
         .background(
             ZStack {
                 DiagnosticPasswordPrompt(
@@ -285,13 +288,10 @@ struct SessionHistoryView: View {
         .listStyle(InsetGroupedListStyle())
     }
 
-    private func exportTargetWithPendingPassword() {
-        defer {
-            pendingSafeExportPassword = nil
-            exportTargetFile = nil
-        }
-        guard let pendingSafeExportPassword, let exportTargetFile else { return }
-        viewModel.prepareSafeShare(for: exportTargetFile, password: pendingSafeExportPassword)
+    private func exportTarget(safelyWith password: String) {
+        defer { exportTargetFile = nil }
+        guard let exportTargetFile else { return }
+        viewModel.prepareSafeShare(for: exportTargetFile, password: password)
     }
 
     private func rowNavigation(for file: DiagnosticTraceFileInfo) -> some View {

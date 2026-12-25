@@ -1,6 +1,16 @@
 import SwiftUI
 import UIKit
 
+enum DiagnosticPasteboard {
+    static func copyCapturedText(_ capturedText: String) {
+        UIPasteboard.general.string = shareableText(of: capturedText)
+    }
+
+    static func shareableText(of capturedText: String) -> String {
+        SessionTraceRedactor.sharing.invalidatingTokenSignatures(in: capturedText)
+    }
+}
+
 struct DiagnosticCopyButtonLabel: View {
     let isConfirmingCopy: Bool
 
@@ -37,7 +47,7 @@ struct DiagnosticCopyButton: View {
 
     var body: some View {
         Button {
-            UIPasteboard.general.string = text
+            DiagnosticPasteboard.copyCapturedText(text)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             isConfirmingCopy = true
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.confirmationDuration) {

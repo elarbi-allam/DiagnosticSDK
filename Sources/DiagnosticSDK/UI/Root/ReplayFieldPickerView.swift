@@ -51,7 +51,7 @@ struct ReplayFieldPickerView: View {
                 }
             }
             .listStyle(InsetGroupedListStyle())
-            .searchable(text: $searchText, prompt: Text(verbatim: "Search or type a field"))
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(verbatim: "Search or type a field"))
             .textInputAutocapitalization(.never)
             .disableAutocorrection(true)
             .navigationBarTitle(section.title, displayMode: .inline)

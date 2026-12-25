@@ -74,8 +74,7 @@ final class ReplayMatchEngineTests: XCTestCase {
             url: "https://api.example.com/me",
             requestHeaders: ["Authorization": "Bearer old", "X-Locale": "fr"]
         )
-        var rules = ReplayMatchingRules.default
-        rules.setSection(.headers, isCompared: true)
+        let rules = ReplayMatchingRules.default
 
         let sameLocale = liveRequest("https://api.example.com/me", headers: ["authorization": "Bearer new", "x-locale": "fr"])
         let otherLocale = liveRequest("https://api.example.com/me", headers: ["authorization": "Bearer new", "x-locale": "en"])
@@ -508,11 +507,31 @@ final class ReplayMatchEngineTests: XCTestCase {
         XCTAssertEqual(entries.map(\.displayName), ["feed 1", "feed 1"])
     }
 
-    func testDefaultRulesIgnoreSessionTokensAndCacheBusters() {
-        let recorded = makeRecordedInteraction(url: "https://api.example.com/accounts?page=1&_csrf=a1&_dc=100")
-        let live = liveRequest("https://api.example.com/accounts?page=1&_csrf=b2&_dc=200")
+    func testDefaultRulesCompareHeadersButIgnoreTheOnesThatChangeOnEveryLaunch() {
+        let recorded = makeRecordedInteraction(
+            url: "https://api.example.com/accounts?page=1",
+            requestHeaders: [
+                "Authorization": "Bearer old", "Cookie": "session=a1", "User-Agent": "App/1.0",
+                "Accept-Language": "fr", "Date": "Mon", "X-Request-ID": "r1", "X-App-Version": "1.0"
+            ]
+        )
+        let sameVersion = liveRequest(
+            "https://api.example.com/accounts?page=1",
+            headers: [
+                "Authorization": "Bearer new", "Cookie": "session=b2", "User-Agent": "App/1.1",
+                "Accept-Language": "en", "Date": "Tue", "X-Request-ID": "r2", "X-App-Version": "1.0"
+            ]
+        )
+        let otherVersion = liveRequest("https://api.example.com/accounts?page=1", headers: ["X-App-Version": "2.0"])
 
-        XCTAssertEqual(findMatch(for: live, recordings: [recorded], rules: .default)?.id, recorded.id)
+        XCTAssertTrue(ReplayMatchingRules.default.isCompared(.headers))
+        XCTAssertEqual(findMatch(for: sameVersion, recordings: [recorded], rules: .default)?.id, recorded.id)
+        XCTAssertNil(findMatch(for: otherVersion, recordings: [recorded], rules: .default))
+    }
+
+    func testDefaultRulesIgnoreNoQueryOrBodyField() {
+        XCTAssertTrue(ReplayMatchingRules.default.ignoredFields(in: .query).isEmpty)
+        XCTAssertTrue(ReplayMatchingRules.default.ignoredFields(in: .body).isEmpty)
     }
 
     func testDiagnosisTreatsADifferentPathAsNetworkTraffic() {

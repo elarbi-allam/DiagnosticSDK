@@ -6,7 +6,6 @@ struct LiveSessionView: View {
     @StateObject private var viewModel = LiveSessionViewModel()
     @State private var isExportOptionsPresented = false
     @State private var isSafeExportDialogPresented = false
-    @State private var pendingSafeExportPassword: String?
     
     var body: some View {
         VStack(spacing: 0) {
@@ -127,9 +126,11 @@ struct LiveSessionView: View {
         .sheet(item: $viewModel.mismatchTarget) { target in
             ReplayMismatchView(target: target)
         }
-        .sheet(isPresented: $isSafeExportDialogPresented, onDismiss: exportWithPendingPassword) {
-            DiagnosticSafeExportSheet { pendingSafeExportPassword = $0 }
-        }
+        .background(
+            DiagnosticSafeExportPrompt(isPresented: $isSafeExportDialogPresented) { password in
+                viewModel.exportCurrentSessionSafely(password: password)
+            }
+        )
         .alert(
             Text(verbatim: "Export failed"),
             isPresented: Binding(
@@ -162,12 +163,6 @@ struct LiveSessionView: View {
         )
     }
     
-    private func exportWithPendingPassword() {
-        guard let pendingSafeExportPassword else { return }
-        self.pendingSafeExportPassword = nil
-        viewModel.exportCurrentSessionSafely(password: pendingSafeExportPassword)
-    }
-
     @ViewBuilder
     private func interactionRow(for interaction: DiagnosticSessionSnapshot.Interaction) -> some View {
         let replaySource = viewModel.replaySource(ofInteractionID: interaction.id)
