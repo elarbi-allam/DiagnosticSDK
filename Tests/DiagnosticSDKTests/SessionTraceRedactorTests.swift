@@ -187,6 +187,78 @@ final class SessionTraceRedactorTests: XCTestCase {
         )
     }
 
+    func testTokensAttachedToOtherTextAreInvalidated() {
+        let token = Self.signedToken()
+        let invalidatedToken = Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature)
+        let contexts: [(before: String, after: String)] = [
+            (#"{"message":"Token:\n"#, #""}"#),
+            (#"{"message":"Token:\t"#, #""}"#),
+            (#"{"message":"Token:\u0020"#, #""}"#),
+            ("jwt_", ""),
+            ("s-", ""),
+            ("api.v1.", ""),
+            ("", ".extra"),
+            ("Token ", ".")
+        ]
+
+        for context in contexts {
+            XCTAssertEqual(
+                SignedTokenInvalidator.invalidatingSignatures(in: context.before + token + context.after),
+                context.before + invalidatedToken + context.after
+            )
+        }
+    }
+
+    func testTokensWithPercentEncodedDotsAreInvalidated() {
+        for encodedDot in ["%2E", "%2e"] {
+            let token = Self.signedToken().replacingOccurrences(of: ".", with: encodedDot)
+            let invalidatedToken = Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature)
+                .replacingOccurrences(of: ".", with: encodedDot)
+
+            XCTAssertEqual(SignedTokenInvalidator.invalidatingSignatures(in: "auth=\(token)&page=2"), "auth=\(invalidatedToken)&page=2")
+        }
+    }
+
+    func testEveryTokenOfATextIsInvalidated() {
+        let invalidatedToken = Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature)
+
+        XCTAssertEqual(
+            SignedTokenInvalidator.invalidatingSignatures(in: "é🙂 \(Self.signedToken()) jwt_\(Self.signedToken()) é"),
+            "é🙂 \(invalidatedToken) jwt_\(invalidatedToken) é"
+        )
+    }
+
+    func testATokenWithALargePayloadIsInvalidated() {
+        let signedContent = "\(Self.base64URL(#"{"alg":"HS256"}"#)).\(String(repeating: "a", count: 1_500_000))"
+
+        let invalidatedText = SignedTokenInvalidator.invalidatingSignatures(in: "\(signedContent).c2lnbmF0dXJl")
+
+        XCTAssertTrue(invalidatedText == "\(signedContent).\(SignedTokenInvalidator.invalidatedSignature)")
+    }
+
+    func testTokensOfABodyThatIsNotUTF8AreInvalidatedWithoutChangingTheOtherBytes() throws {
+        let sharingRedactor = SessionTraceRedactor(redaction: .disabled, invalidatesTokenSignatures: true)
+        let everyByte = Data(UInt8.min...UInt8.max)
+        let body = everyByte + Data(" \(Self.signedToken()) ".utf8) + everyByte
+        let invalidatedToken = Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature)
+        var interaction = makeInteraction()
+        interaction.response = makeResponse(status: 200, body: body.base64EncodedString(), bodyEncoding: .base64)
+
+        let sharedResponse = try XCTUnwrap(sharingRedactor.redacting(interaction).response)
+
+        XCTAssertEqual(sharedResponse.bodyEncoding, .base64)
+        XCTAssertEqual(sharedResponse.bodyData, everyByte + Data(" \(invalidatedToken) ".utf8) + everyByte)
+    }
+
+    func testABase64BodyWithoutTokenIsKeptUnchanged() {
+        let sharingRedactor = SessionTraceRedactor(redaction: .disabled, invalidatesTokenSignatures: true)
+        let encodedBody = Data(UInt8.min...UInt8.max).base64EncodedString()
+        var interaction = makeInteraction()
+        interaction.response = makeResponse(status: 200, body: encodedBody, bodyEncoding: .base64)
+
+        XCTAssertEqual(sharingRedactor.redacting(interaction).response?.bodyBase64, encodedBody)
+    }
+
     func testReportSummaryOfFailedRequestsCarriesNoValidToken() throws {
         let token = Self.signedToken()
         var rejectedRequest = makeInteraction(url: "https://api.example.com/reset/\(token)")
@@ -260,13 +332,14 @@ final class SessionTraceRedactorTests: XCTestCase {
         XCTAssertEqual(try SessionHistoryFileService.createShareableTraceFile(from: traceURL, redactor: .disabled), traceURL)
     }
 
-    private func makeResponse(status: Int, body: String? = nil, errorDescription: String? = nil) -> ResponseDetails {
+    private func makeResponse(status: Int, body: String? = nil, errorDescription: String? = nil, bodyEncoding: CapturedBodyEncoding? = nil) -> ResponseDetails {
         ResponseDetails(
             status: status,
             headers: ["Content-Type": "application/json"],
             bodyBase64: body,
             bodySizeBytes: body?.utf8.count ?? 0,
-            errorDescription: errorDescription
+            errorDescription: errorDescription,
+            bodyEncoding: bodyEncoding
         )
     }
 
