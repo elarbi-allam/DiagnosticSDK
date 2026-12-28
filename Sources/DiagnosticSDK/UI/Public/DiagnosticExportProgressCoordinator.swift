@@ -31,7 +31,7 @@ final class DiagnosticExportProgressCoordinator {
         } else {
             return
         }
-        let hostingController = UIHostingController(rootView: DiagnosticExportProgressOverlay())
+        let hostingController = DiagnosticOverlayHostingController(rootView: DiagnosticExportProgressOverlay())
         hostingController.view.backgroundColor = .clear
         window.backgroundColor = .clear
         window.windowLevel = .alert + 2000

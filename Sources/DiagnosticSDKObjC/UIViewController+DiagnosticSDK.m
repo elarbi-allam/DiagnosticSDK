@@ -8,9 +8,13 @@
 // Instead, I provide a local interface declaration to satisfy the compiler.
 // At runtime, this correctly maps to our '@objc(DiagnosticContext)' Swift class.
 @interface DiagnosticContext : NSObject
+@property (nonatomic, readonly, nullable) NSString *currentScreen;
 + (instancetype)shared;
 - (void)updateCurrentScreen:(NSString *)screenName;
 @end
+
+NSNotificationName const DiagnosticSDKStatusBarAppearanceUpdateNotification = @"com.diagnosticsdk.statusBarAppearanceUpdate";
+static const NSTimeInterval DSDK_LoadedScreenAppearanceDelay = 0.5;
 
 static BOOL DSDK_ShouldIgnoreScreenName(NSString *name) {
     if (name == nil || name.length == 0) { return YES; }
@@ -24,35 +28,8 @@ static BOOL DSDK_ShouldIgnoreScreenName(NSString *name) {
         return YES;
     }
     
-    if ([name hasPrefix:@"UI"] ||
-        [name hasPrefix:@"_UI"] ||
-        [name isEqualToString:@"UINavigationController"] ||
-        [name isEqualToString:@"UITabBarController"] ||
-        [name hasPrefix:@"SwiftUI."] ||
-        [name containsString:@"UIHostingController"] ||
-        [name containsString:@"SwiftUI"] ||
-        [name hasPrefix:@"_TtGC7SwiftUI"]) {
-        return YES;
-    }
-    
-    NSString *lower = [name lowercaseString];
-    if ([lower containsString:@"remoteviewcontroller"]) { return YES; }
-    if ([lower rangeOfString:@"remote"].location != NSNotFound
-        && [lower rangeOfString:@"sheet"].location != NSNotFound) { return YES; }
-    if ([lower containsString:@"_uiremote"] || [lower containsString:@"sheetpresentation"] || [lower containsString:@"remotekeyboard"]) { return YES; }
-    if ([name hasPrefix:@"SH"]) { return YES; }
-    if ([lower rangeOfString:@"siri"].location != NSNotFound || [lower rangeOfString:@"carplay"].location != NSNotFound) { return YES; }
-    if ([lower hasPrefix:@"rpb"] || [lower hasPrefix:@"rpsystem"] || [name hasPrefix:@"RPScreen"] || [name hasPrefix:@"RPSystem"]) { return YES; }
-    
-    static NSString * const prefixes[] = {
-        @"DOC", @"DPU", @"QL", @"PUP", @"SFS", @"SFAuthentication",
-        @"SLCompose", @"PK", @"MF", @"SKStore", @"INUI", @"CNC", @"EK", @"CPS",
-    };
-    static const size_t nPrefixes = sizeof(prefixes) / sizeof(prefixes[0]);
-    for (size_t i = 0; i < nPrefixes; i++) {
-        if ([name hasPrefix:prefixes[i]]) { return YES; }
-    }
-    
+    if ([name containsString:@"UIHostingController"] || [name containsString:@"SwiftUI"]) { return YES; }
+
     if ([name hasPrefix:@"_"] && ![name hasPrefix:@"_TtC"]) { return YES; }
     
     return NO;
@@ -93,6 +70,46 @@ static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NS
     return shouldIgnore;
 }
 
+static NSString *DSDK_TrackedScreenName(UIViewController *viewController) {
+    NSString *screenName = NSStringFromClass([viewController class]);
+    return DSDK_ShouldIgnoreViewController(viewController, screenName) ? nil : screenName;
+}
+
+static NSPointerArray *DSDK_VisibleViewControllers(void) {
+    static NSPointerArray *visibleViewControllers;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        visibleViewControllers = [NSPointerArray weakObjectsPointerArray];
+    });
+    return visibleViewControllers;
+}
+
+static BOOL DSDK_IsVisible(UIViewController *viewController) {
+    return [DSDK_VisibleViewControllers().allObjects containsObject:viewController];
+}
+
+static void DSDK_RemoveVisibleViewController(UIViewController *viewController) {
+    NSPointerArray *visibleViewControllers = DSDK_VisibleViewControllers();
+    for (NSUInteger index = visibleViewControllers.count; index > 0; index--) {
+        id visibleViewController = (__bridge id)[visibleViewControllers pointerAtIndex:index - 1];
+        if (visibleViewController == nil || visibleViewController == viewController) {
+            [visibleViewControllers removePointerAtIndex:index - 1];
+        }
+    }
+}
+
+static void DSDK_AddVisibleViewController(UIViewController *viewController) {
+    DSDK_RemoveVisibleViewController(viewController);
+    [DSDK_VisibleViewControllers() addPointer:(__bridge void *)viewController];
+}
+
+static void DSDK_RestoreVisibleScreenAfterLeaving(NSString *screenName) {
+    DiagnosticContext *context = [DiagnosticContext shared];
+    UIViewController *visibleViewController = DSDK_VisibleViewControllers().allObjects.lastObject;
+    if (visibleViewController == nil || ![context.currentScreen isEqualToString:screenName]) { return; }
+    [context updateCurrentScreen:NSStringFromClass([visibleViewController class])];
+}
+
 @implementation UIViewController (DiagnosticSDK)
 
 + (void)diagnosticSDK_swizzleLifecycle {
@@ -115,6 +132,12 @@ static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NS
         SEL swizzledAppear = @selector(diagnosticSDK_viewWillAppear:);
         method_exchangeImplementations(class_getInstanceMethod(class, originalAppear),
                                        class_getInstanceMethod(class, swizzledAppear));
+
+        method_exchangeImplementations(class_getInstanceMethod(class, @selector(viewDidDisappear:)),
+                                       class_getInstanceMethod(class, @selector(diagnosticSDK_viewDidDisappear:)));
+
+        method_exchangeImplementations(class_getInstanceMethod(class, @selector(setNeedsStatusBarAppearanceUpdate)),
+                                       class_getInstanceMethod(class, @selector(diagnosticSDK_setNeedsStatusBarAppearanceUpdate)));
     });
 }
 
@@ -123,7 +146,8 @@ static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NS
 - (void)diagnosticSDK_viewDidLoad {
     // Pre-register the screen in our SDK before the host app executes its logic.
     [self diagnosticSDK_updateScreenContext];
-    
+    [self diagnosticSDK_leaveScreenUnlessItAppears];
+
     // Resume the normal host app execution
     [self diagnosticSDK_viewDidLoad];
 }
@@ -131,20 +155,48 @@ static BOOL DSDK_ShouldIgnoreViewController(UIViewController *viewController, NS
 - (void)diagnosticSDK_viewWillAppear:(BOOL)animated {
     // Update the screen context to handle back-navigation
     [self diagnosticSDK_updateScreenContext];
-    
+    if (DSDK_TrackedScreenName(self) != nil) {
+        DSDK_AddVisibleViewController(self);
+    }
+
     // Resume the normal host app execution
     [self diagnosticSDK_viewWillAppear:animated];
+}
+
+- (void)diagnosticSDK_viewDidDisappear:(BOOL)animated {
+    [self diagnosticSDK_viewDidDisappear:animated];
+
+    NSString *screenName = DSDK_TrackedScreenName(self);
+    if (screenName == nil) { return; }
+    DSDK_RemoveVisibleViewController(self);
+    DSDK_RestoreVisibleScreenAfterLeaving(screenName);
+}
+
+- (void)diagnosticSDK_setNeedsStatusBarAppearanceUpdate {
+    [self diagnosticSDK_setNeedsStatusBarAppearanceUpdate];
+    [NSNotificationCenter.defaultCenter postNotificationName:DiagnosticSDKStatusBarAppearanceUpdateNotification object:self];
 }
 
 #pragma mark - Context Management
 
 /// I extract the screen name and forward it to our Swift singleton.
 - (void)diagnosticSDK_updateScreenContext {
-    NSString *screenName = NSStringFromClass([self class]);
-    if (screenName.length == 0 || DSDK_ShouldIgnoreViewController(self, screenName)) { return; }
+    NSString *screenName = DSDK_TrackedScreenName(self);
+    if (screenName == nil) { return; }
     // Dynamically invoke the Swift singleton
     DiagnosticContext *context = [DiagnosticContext shared];
     [context updateCurrentScreen:screenName];
+}
+
+- (void)diagnosticSDK_leaveScreenUnlessItAppears {
+    NSString *screenName = DSDK_TrackedScreenName(self);
+    if (screenName == nil) { return; }
+    __weak UIViewController *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(DSDK_LoadedScreenAppearanceDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIViewController *loadedViewController = weakSelf;
+        if (loadedViewController != nil && DSDK_IsVisible(loadedViewController)) { return; }
+        DSDK_RestoreVisibleScreenAfterLeaving(screenName);
+    });
 }
 
 @end

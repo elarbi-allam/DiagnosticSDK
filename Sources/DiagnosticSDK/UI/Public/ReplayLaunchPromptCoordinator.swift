@@ -38,7 +38,7 @@ final class ReplayLaunchPromptCoordinator {
             return false
         }
 
-        let hostingController = UIHostingController(rootView: ReplayLaunchPromptView(viewModel: pendingPrompt))
+        let hostingController = DiagnosticOverlayHostingController(rootView: ReplayLaunchPromptView(viewModel: pendingPrompt))
         hostingController.view.backgroundColor = .clear
         window.backgroundColor = .clear
         window.windowLevel = .alert + 2000

@@ -277,7 +277,7 @@ final class DiagnosticFloatingButtonWindow: UIWindow, DiagnosticOverlayWindow {
 
 // MARK: - Button
 
-private final class DiagnosticFloatingButtonViewController: UIViewController {
+private final class DiagnosticFloatingButtonViewController: UIViewController, StatusBarFollowingController {
 
     private enum Metrics {
         static let margin: CGFloat = 16
@@ -300,6 +300,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
     private var hasPositionedButton = false
     private var isReplaySessionRunning = false
     private var dragStartCenter: CGPoint?
+    private var hostStatusBarSubscription: AnyCancellable?
     private let hideTarget = DiagnosticFloatingButtonHideTargetView(frame: .zero)
     private let hideTargetFeedback = UIImpactFeedbackGenerator(style: .medium)
 
@@ -389,6 +390,14 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
         fatalError("init(coder:) is not supported")
     }
 
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        HostStatusBarAppearance.style(behind: self)
+    }
+
+    override var prefersStatusBarHidden: Bool {
+        HostStatusBarAppearance.isHidden(behind: self)
+    }
+
     override func loadView() {
         let container = UIView()
         container.backgroundColor = .clear
@@ -397,6 +406,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        hostStatusBarSubscription = followHostStatusBarUpdates()
         view.addSubview(hideTarget)
         view.addSubview(button)
         button.insertSubview(replayPulse, at: 0)
