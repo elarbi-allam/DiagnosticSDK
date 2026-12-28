@@ -170,5 +170,5 @@ extension DiagnosticConfiguration {
 
 enum DiagnosticSDKVersion {
     /// The released version, shown in the text report. Change it with every release tag.
-    static let current = "2.0.1"
+    static let current = "2.0.2"
 }
