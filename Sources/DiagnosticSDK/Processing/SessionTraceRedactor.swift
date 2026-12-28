@@ -105,8 +105,23 @@ struct SessionTraceRedactor {
     }
 
     private func redactingBody(_ storedValue: String?, encoding: CapturedBodyEncoding?, headers: [String: String]?) -> String? {
-        guard encoding == .text, let storedValue, !storedValue.isEmpty else { return storedValue }
-        return invalidatingTokenSignatures(in: redactingFields(of: storedValue, headers: headers))
+        guard let storedValue, !storedValue.isEmpty else { return storedValue }
+        switch encoding {
+        case .text:
+            return invalidatingTokenSignatures(in: redactingFields(of: storedValue, headers: headers))
+        case .base64:
+            return redactingBase64Body(storedValue)
+        case nil:
+            return storedValue
+        }
+    }
+
+    private func redactingBase64Body(_ encodedBody: String) -> String {
+        guard let bodyData = Data(base64Encoded: encodedBody),
+              let bodyText = String(data: bodyData, encoding: .isoLatin1) else { return encodedBody }
+        let invalidatedText = invalidatingTokenSignatures(in: bodyText)
+        guard invalidatedText != bodyText else { return encodedBody }
+        return invalidatedText.data(using: .isoLatin1)?.base64EncodedString() ?? encodedBody
     }
 
     private func redactingFields(of body: String, headers: [String: String]?) -> String {
