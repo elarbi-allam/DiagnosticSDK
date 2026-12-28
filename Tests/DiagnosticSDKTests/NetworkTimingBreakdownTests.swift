@@ -55,6 +55,14 @@ final class NetworkTimingBreakdownTests: XCTestCase {
         ])
     }
 
+    func testExtremeDurationsOfAnImportedSessionAreBounded() {
+        let breakdown = NetworkTimingBreakdown(timing: makeTiming(serverWaitMs: .max, networkDurationMs: 1))
+
+        XCTAssertGreaterThan(breakdown.scaleDurationMs, 0)
+        XCTAssertLessThan(breakdown.scaleDurationMs, .max)
+        XCTAssertNotNil(NetworkTimingBreakdown(timing: makeTiming(networkDurationMs: .min)).waitingDurationMs)
+    }
+
     private func makeTiming(serverWaitMs: Int = 56, networkDurationMs: Int = 124) -> NetworkTiming {
         NetworkTiming(
             source: .systemMetrics,

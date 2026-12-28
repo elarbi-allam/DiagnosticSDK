@@ -2,10 +2,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+FOUNDATION_EXPORT NSNotificationName const DiagnosticSDKStatusBarAppearanceUpdateNotification;
+
 @interface UIViewController (DiagnosticSDK)
 
-/// Injects screen tracking into the view controller lifecycle.
-/// Swizzles `viewDidLoad` and `viewWillAppear:` to keep screen context up to date.
 + (void)diagnosticSDK_swizzleLifecycle;
 
 @end

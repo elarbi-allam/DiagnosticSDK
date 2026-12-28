@@ -178,6 +178,98 @@ final class SessionTraceRedactorTests: XCTestCase {
         XCTAssertEqual(SignedTokenInvalidator.invalidatingSignatures(in: invalidatedOnce), invalidatedOnce)
     }
 
+    func testPercentEncodedTokensAreInvalidated() {
+        let invalidatedToken = Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature)
+
+        XCTAssertEqual(
+            SignedTokenInvalidator.invalidatingSignatures(in: "auth=Bearer%20\(Self.signedToken())%3B"),
+            "auth=Bearer%20\(invalidatedToken)%3B"
+        )
+    }
+
+    func testReportSummaryOfFailedRequestsCarriesNoValidToken() throws {
+        let token = Self.signedToken()
+        var rejectedRequest = makeInteraction(url: "https://api.example.com/reset/\(token)")
+        rejectedRequest.response = makeResponse(status: 401)
+        var unreachableRequest = makeInteraction()
+        unreachableRequest.response = makeResponse(status: 0, errorDescription: "Rejected \(token)")
+        var session = SessionTrace()
+        let screen = ScreenNode(name: "Login")
+        screen.networkInteractions = [rejectedRequest, unreachableRequest]
+        session.screens = [screen]
+        let sharingRedactor = SessionTraceRedactor(redaction: .disabled, invalidatesTokenSignatures: true)
+
+        let summary = SessionReportSummary(session: session, redactor: sharingRedactor)
+
+        XCTAssertEqual(summary.failedRequests.count, 2)
+        XCTAssertFalse(summary.failedRequests.contains { $0.path.contains(token) || $0.reason.contains(token) })
+        XCTAssertEqual(
+            sharingRedactor.redacting(unreachableRequest).response?.errorDescription,
+            "Rejected \(Self.signedToken(signature: SignedTokenInvalidator.invalidatedSignature))"
+        )
+    }
+
+    func testAResponseBodyWithoutRecordedEncodingIsRedacted() {
+        var interaction = makeInteraction()
+        interaction.response = makeResponse(status: 200, body: #"{"token":"abc"}"#)
+
+        XCTAssertEqual(redactor.redacting(interaction).response?.bodyBase64, #"{"token":"***"}"#)
+    }
+
+    func testAJSONBodyThatCannotBeReadIsMaskedEntirely() {
+        let redacted = redactor.redacting(makeInteraction(responseBody: #"{"token":"abc","#))
+
+        XCTAssertEqual(redacted.response?.bodyBase64, "***")
+    }
+
+    func testEveryJSONLineIsMasked() {
+        let redacted = redactor.redacting(makeInteraction(
+            requestHeaders: ["Content-Type": "application/x-ndjson"],
+            requestBody: "{\"token\":\"a\"}\n{\"name\":\"Ada\"}\n"
+        ))
+
+        XCTAssertEqual(redacted.request.bodyBase64, "{\"token\":\"***\"}\n{\"name\":\"Ada\"}\n")
+    }
+
+    func testSensitiveParametersOfURLHeadersAreMasked() {
+        let redacted = redactor.redacting(makeInteraction(requestHeaders: ["Referer": "https://example.com/?page=2&access_token=abc"]))
+
+        XCTAssertEqual(redacted.request.headers?["Referer"], "https://example.com/?page=2&access_token=***")
+    }
+
+    func testADeeplyNestedBodyIsRedactedOnABackgroundQueue() {
+        let depth = DiagnosticJSONParser.maximumNestingDepth - 1
+        let body = String(repeating: "[", count: depth) + #"{"token":"abc"}"# + String(repeating: "]", count: depth)
+        let interaction = makeInteraction(responseBody: body)
+        let redacted = expectation(description: "Body redacted")
+
+        DispatchQueue(label: "redaction").async { [redactor] in
+            XCTAssertEqual(redactor.redacting(interaction).response?.bodyBase64?.contains("abc"), false)
+            redacted.fulfill()
+        }
+
+        wait(for: [redacted], timeout: 10)
+    }
+
+    func testAnUnreadableTraceIsNeverShared() throws {
+        let traceURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try Data(#"{"token":"abc""#.utf8).write(to: traceURL)
+        defer { try? FileManager.default.removeItem(at: traceURL) }
+
+        XCTAssertThrowsError(try SessionHistoryFileService.createShareableTraceFile(from: traceURL, redactor: redactor))
+        XCTAssertEqual(try SessionHistoryFileService.createShareableTraceFile(from: traceURL, redactor: .disabled), traceURL)
+    }
+
+    private func makeResponse(status: Int, body: String? = nil, errorDescription: String? = nil) -> ResponseDetails {
+        ResponseDetails(
+            status: status,
+            headers: ["Content-Type": "application/json"],
+            bodyBase64: body,
+            bodySizeBytes: body?.utf8.count ?? 0,
+            errorDescription: errorDescription
+        )
+    }
+
     private static func signedToken(signature: String = "c2lnbmF0dXJlLWJ5dGVz_x-9") -> String {
         "\(base64URL(#"{"alg":"HS256","typ":"JWT"}"#)).\(base64URL(#"{"sub":"42","name":"Ada"}"#)).\(signature)"
     }

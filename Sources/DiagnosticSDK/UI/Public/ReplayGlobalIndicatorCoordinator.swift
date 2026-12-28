@@ -48,7 +48,7 @@ final class ReplayGlobalIndicatorCoordinator {
         window.backgroundColor = .clear
         window.stackAboveHostWindows(using: .replayIndicator)
 
-        let root = UIHostingController(rootView: ReplayGlobalIndicatorView())
+        let root = DiagnosticOverlayHostingController(rootView: ReplayGlobalIndicatorView())
         root.view.backgroundColor = .clear
         window.rootViewController = root
         window.isHidden = false

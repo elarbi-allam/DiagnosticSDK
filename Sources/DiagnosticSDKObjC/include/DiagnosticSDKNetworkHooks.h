@@ -70,6 +70,9 @@ typedef NS_ENUM(NSInteger, DiagnosticSDKTaskCaptureChannel) {
 + (nullable NSString *)deliveringURLProtocolNameForTask:(NSURLSessionTask *)task
     NS_SWIFT_NAME(deliveringURLProtocolName(for:));
 
++ (nullable NSURLSessionTask *)taskOfURLProtocol:(NSURLProtocol *)protocol
+    NS_SWIFT_NAME(task(of:));
+
 - (instancetype)init NS_UNAVAILABLE;
 
 @end

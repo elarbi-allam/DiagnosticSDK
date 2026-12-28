@@ -277,12 +277,12 @@ struct HTMLSessionReportRenderer: SessionReportRendering {
     private func escapedTextContent(_ text: String) -> String {
         var escapedText = ""
         escapedText.reserveCapacity(text.utf8.count)
-        for character in text {
-            switch character {
+        for scalar in text.unicodeScalars {
+            switch scalar {
             case "&": escapedText += "&amp;"
             case "<": escapedText += "&lt;"
             case ">": escapedText += "&gt;"
-            default: escapedText.append(character)
+            default: escapedText.unicodeScalars.append(scalar)
             }
         }
         return escapedText
@@ -291,14 +291,14 @@ struct HTMLSessionReportRenderer: SessionReportRendering {
     private func escaped(_ text: String) -> String {
         var escapedText = ""
         escapedText.reserveCapacity(text.utf8.count)
-        for character in text {
-            switch character {
+        for scalar in text.unicodeScalars {
+            switch scalar {
             case "&": escapedText += "&amp;"
             case "<": escapedText += "&lt;"
             case ">": escapedText += "&gt;"
             case "\"": escapedText += "&quot;"
             case "'": escapedText += "&#39;"
-            default: escapedText.append(character)
+            default: escapedText.unicodeScalars.append(scalar)
             }
         }
         return escapedText

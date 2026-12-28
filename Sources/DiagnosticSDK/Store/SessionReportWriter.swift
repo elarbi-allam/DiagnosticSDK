@@ -22,7 +22,7 @@ enum SessionReportWriter {
         let fileHandle = try FileHandle(forWritingTo: reportURL)
         defer { try? fileHandle.close() }
 
-        try write(renderer.renderDocumentStart(SessionReportSummary(session: session)), to: fileHandle)
+        try write(renderer.renderDocumentStart(SessionReportSummary(session: session, redactor: redactor)), to: fileHandle)
         var entryNumber = 0
         for (screenIndex, screen) in session.screens.enumerated() {
             try write(renderer.renderScreenStart(SessionReportScreenHeader(number: screenIndex + 1, screen: screen)), to: fileHandle)

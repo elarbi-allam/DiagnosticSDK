@@ -163,8 +163,13 @@ enum SessionHistoryFileService {
     }
 
     static func createShareableTraceFile(from traceFileURL: URL, redactor: SessionTraceRedactor) throws -> URL {
-        guard redactor.isEnabled, let session = try? SessionTraceJSONCodec.decodeFile(at: traceFileURL) else { return traceFileURL }
-        return try RedactedTraceFileWriter.shareableFile(for: session, savedAt: traceFileURL, redactor: redactor)
+        guard redactor.isEnabled else { return traceFileURL }
+        switch try TraceSessionFileLoader.decodeTraceContent(from: traceFileURL) {
+        case .plain(let session):
+            return try RedactedTraceFileWriter.shareableFile(for: session, savedAt: traceFileURL, redactor: redactor)
+        case .encrypted:
+            return traceFileURL
+        }
     }
     
     private static func isDiagnosticTraceFileName(_ name: String) -> Bool {

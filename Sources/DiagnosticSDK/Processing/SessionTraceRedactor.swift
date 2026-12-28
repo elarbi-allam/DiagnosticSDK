@@ -13,6 +13,8 @@ struct SessionTraceRedactor {
         )
     }
 
+    private static let urlHeaderNames: Set<String> = ["location", "contentlocation", "referer"]
+
     let isEnabled: Bool
     private let invalidatesTokenSignatures: Bool
     private let headerNames: Set<String>
@@ -43,7 +45,7 @@ struct SessionTraceRedactor {
 
     private func redacting(_ request: RequestDetails) -> RequestDetails {
         RequestDetails(
-            url: invalidatingTokenSignatures(in: redactingQuery(of: request.url)),
+            url: redactingURL(request.url),
             method: request.method,
             headers: redacting(request.headers),
             bodyBase64: redactingBody(request.bodyBase64, encoding: request.bodyEncoding ?? .text, headers: request.headers),
@@ -59,23 +61,32 @@ struct SessionTraceRedactor {
         ResponseDetails(
             status: response.status,
             headers: redacting(response.headers),
-            bodyBase64: redactingBody(response.bodyBase64, encoding: response.bodyEncoding, headers: response.headers),
+            bodyBase64: redactingBody(response.bodyBase64, encoding: response.bodyEncoding ?? .text, headers: response.headers),
             bodySizeBytes: response.bodySizeBytes,
-            errorDescription: response.errorDescription,
+            errorDescription: response.errorDescription.map(invalidatingTokenSignatures),
             bodyEncoding: response.bodyEncoding,
             bodyCaptureLimitBytes: response.bodyCaptureLimitBytes,
             bodyOmission: response.bodyOmission,
             networkError: response.networkError,
-            finalURL: response.finalURL.map { invalidatingTokenSignatures(in: redactingQuery(of: $0)) }
+            finalURL: response.finalURL.map(redactingURL)
         )
+    }
+
+    func redactingURL(_ url: String) -> String {
+        invalidatingTokenSignatures(in: redactingQuery(of: url))
     }
 
     private func redacting(_ headers: [String: String]?) -> [String: String]? {
         headers.map { headers in
             headers.reduce(into: [:]) { redactedHeaders, header in
-                redactedHeaders[header.key] = headerNames.contains(Self.comparableName(header.key)) ? Self.mask : invalidatingTokenSignatures(in: header.value)
+                redactedHeaders[header.key] = redactingHeaderValue(header.value, named: Self.comparableName(header.key))
             }
         }
+    }
+
+    private func redactingHeaderValue(_ value: String, named comparableName: String) -> String {
+        guard !headerNames.contains(comparableName) else { return Self.mask }
+        return Self.urlHeaderNames.contains(comparableName) ? redactingURL(value) : invalidatingTokenSignatures(in: value)
     }
 
     private func redactingQuery(of url: String) -> String {
@@ -103,10 +114,12 @@ struct SessionTraceRedactor {
         let contentType = NetworkContentType.contentTypeHeader(in: headers)
         switch NetworkContentType.kind(ofContentType: contentType, sniffing: Data(body.utf8)) {
         case .json:
-            return redactingJSONBody(body) ?? body
+            return redactingJSONBody(body)
+        case .jsonLines:
+            return redactingJSONLinesBody(body)
         case .formURLEncoded:
             return redactingFormBody(body)
-        case .jsonLines, .xml, .html, .plainText, .multipart, .image, .binary:
+        case .xml, .html, .plainText, .multipart, .image, .binary:
             return body
         }
     }
@@ -115,10 +128,19 @@ struct SessionTraceRedactor {
         invalidatesTokenSignatures ? SignedTokenInvalidator.invalidatingSignatures(in: text) : text
     }
 
-    private func redactingJSONBody(_ body: String) -> String? {
-        guard let jsonValue = DiagnosticJSONParser.parse(Data(body.utf8)) else { return nil }
+    private func redactingJSONBody(_ body: String) -> String {
+        guard let jsonValue = DiagnosticJSONParser.parse(Data(body.utf8)) else { return Self.mask }
         let redactedValue = redacting(jsonValue)
         return redactedValue == jsonValue ? body : DiagnosticJSONPrinter.compactText(of: redactedValue)
+    }
+
+    private func redactingJSONLinesBody(_ body: String) -> String {
+        body
+            .components(separatedBy: "\n")
+            .map { line in
+                line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? line : redactingJSONBody(line)
+            }
+            .joined(separator: "\n")
     }
 
     private func redacting(_ jsonValue: DiagnosticJSONValue) -> DiagnosticJSONValue {
