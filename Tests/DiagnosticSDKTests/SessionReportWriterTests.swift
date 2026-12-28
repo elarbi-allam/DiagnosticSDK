@@ -41,7 +41,7 @@ final class SessionReportWriterTests: XCTestCase {
     }
 
     func testPlainTextReportShowsTheSDKVersionOnlyWhenOneIsSet() {
-        let summary = SessionReportSummary(session: makeSession())
+        let summary = SessionReportSummary(session: makeSession(), redactor: .disabled)
         let unversionedTitleLine = PlainTextSessionReportRenderer(sdkVersion: "")
             .renderDocumentStart(summary)
             .components(separatedBy: .newlines)
@@ -55,6 +55,38 @@ final class SessionReportWriterTests: XCTestCase {
         XCTAssertEqual(versionedTitleLine?.contains("v2.0.0"), true)
         XCTAssertEqual(unversionedTitleLine?.count, PlainTextReportLayout.lineWidth)
         XCTAssertEqual(versionedTitleLine?.count, PlainTextReportLayout.lineWidth)
+    }
+
+    func testPlainTextReportShortensLongHostsAndScreensToKeepItsTablesAligned() {
+        var session = SessionTrace()
+        let screen = ScreenNode(name: String(repeating: "Beneficiary", count: 8) + "ViewController")
+        screen.networkInteractions = [NetworkInteraction(request: RequestDetails(
+            url: "https://\(String(repeating: "a", count: 80)).example.com/orders",
+            method: "GET",
+            headers: nil,
+            bodyBase64: nil,
+            bodySizeBytes: 0
+        ))]
+        session.screens = [screen]
+
+        let lines = PlainTextSessionReportRenderer()
+            .renderDocumentStart(SessionReportSummary(session: session, redactor: .disabled))
+            .components(separatedBy: .newlines)
+
+        XCTAssertTrue(lines.allSatisfy { $0.count <= PlainTextReportLayout.lineWidth })
+        XCTAssertTrue(lines.contains { $0.contains("aaa.example.com") && $0.contains("...") })
+        XCTAssertTrue(lines.contains { $0.contains("BeneficiaryViewController") && $0.contains("...") })
+    }
+
+    func testHTMLReportEscapesMarkupFollowedByACombiningCharacter() throws {
+        let session = makeSession(additionalTokenRequestHeaders: ["X-Note": "<\u{301}img src=x onerror=alert(1)>\u{301}"])
+        let reportURL = try SessionReportWriter.writeReport(of: session, format: .html, redactor: .disabled)
+        defer { try? FileManager.default.removeItem(at: reportURL) }
+
+        let report = try String(contentsOf: reportURL, encoding: .utf8)
+
+        XCTAssertNil(report.range(of: "<\u{301}img", options: .literal))
+        XCTAssertNotNil(report.range(of: "&lt;\u{301}img", options: .literal))
     }
 
     func testHTMLReportMarksBodySyntaxForStructuredPresentation() throws {
@@ -139,6 +171,18 @@ final class SessionReportWriterTests: XCTestCase {
 }
 
 final class CurlCommandBuilderTests: XCTestCase {
+
+    func testAMethodContainingShellSyntaxStaysASingleQuotedArgument() {
+        let request = RequestDetails(
+            url: "https://example.com",
+            method: "GET; touch it's",
+            headers: nil,
+            bodyBase64: nil,
+            bodySizeBytes: 0
+        )
+
+        XCTAssertEqual(CurlCommandBuilder.command(for: request), #"curl -X 'GET; TOUCH IT'\''S' 'https://example.com'"#)
+    }
 
     func testCommandQuotesHeadersAndBody() {
         let request = RequestDetails(

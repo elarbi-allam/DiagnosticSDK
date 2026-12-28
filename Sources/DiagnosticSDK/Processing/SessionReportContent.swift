@@ -21,7 +21,7 @@ struct SessionReportSummary {
         [bundleIdentifier, "App \(appVersionText)", osVersionText, deviceName].joined(separator: " · ")
     }
 
-    init(session: SessionTrace) {
+    init(session: SessionTrace, redactor: SessionTraceRedactor) {
         let metadata = session.metadata
         let numberedInteractions = session.screens
             .flatMap(\.networkInteractions)
@@ -63,12 +63,12 @@ struct SessionReportSummary {
         failedRequests = numberedInteractions
             .filter(\.status.isFailure)
             .map { numbered in
-                SessionReportFailedRequest(
+                let url = redactor.redactingURL(numbered.interaction.request.url)
+                let errorDescription = numbered.interaction.response?.errorDescription.map(redactor.invalidatingTokenSignatures)
+                return SessionReportFailedRequest(
                     number: numbered.number,
-                    path: RequestURLParts(urlString: numbered.interaction.request.url)?.path ?? numbered.interaction.request.url,
-                    reason: numbered.status.family == .failed
-                        ? numbered.interaction.response?.errorDescription ?? numbered.status.text
-                        : numbered.status.label
+                    path: RequestURLParts(urlString: url)?.path ?? url,
+                    reason: numbered.status.family == .failed ? errorDescription ?? numbered.status.text : numbered.status.label
                 )
             }
         failedRequestCount = failedRequests.count

@@ -6,7 +6,7 @@ enum SignedTokenInvalidator {
     private static let signedTokenCandidatePrefix = "eyJ"
 
     private static let signedTokenRegularExpression = try? NSRegularExpression(
-        pattern: #"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*+\.[A-Za-z0-9_-]++\.[A-Za-z0-9_-]++(?!\.?[A-Za-z0-9_-])"#
+        pattern: #"(?:(?<![A-Za-z0-9_-])|(?<=%[0-9A-Fa-f]{2}))eyJ[A-Za-z0-9_-]*+\.[A-Za-z0-9_-]++\.[A-Za-z0-9_-]++(?!\.?[A-Za-z0-9_-])"#
     )
 
     static func invalidatingSignatures(in text: String) -> String {
