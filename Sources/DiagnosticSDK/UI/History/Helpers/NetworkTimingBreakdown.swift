@@ -80,6 +80,7 @@ struct NetworkTimingPhaseDuration: Identifiable, Equatable {
 struct NetworkTimingBreakdown: Equatable {
     static let dominantPhaseMinimumShare = 0.4
     static let noticeableWaitingMinimumMilliseconds = 20
+    private static let maximumMilliseconds = 1_000_000_000_000
 
     let isMeasuredByIOS: Bool
     let networkDurationMs: Int?
@@ -90,19 +91,24 @@ struct NetworkTimingBreakdown: Equatable {
 
     init(timing: NetworkTiming) {
         isMeasuredByIOS = timing.source == .systemMetrics
-        networkDurationMs = timing.networkDurationMs
-        appPerceivedDurationMs = timing.appPerceivedDurationMs
+        networkDurationMs = timing.networkDurationMs.map(Self.boundedDuration)
+        appPerceivedDurationMs = Self.boundedDuration(timing.appPerceivedDurationMs)
         phaseDurations = timing.phases.map { phases in
             NetworkTimingPhase.allCases.compactMap { phase in
-                phase.milliseconds(in: phases).map { NetworkTimingPhaseDuration(phase: phase, milliseconds: max($0, 0)) }
+                phase.milliseconds(in: phases).map { NetworkTimingPhaseDuration(phase: phase, milliseconds: Self.boundedDuration($0)) }
             }
         } ?? []
         connectionRows = NetworkTimingRowsBuilder.makeConnectionRows(for: timing)
         observations = Self.observations(
             timing: timing,
+            networkDurationMs: networkDurationMs,
             phaseDurations: phaseDurations,
-            waitingDurationMs: Self.waitingDuration(networkDurationMs: timing.networkDurationMs, appPerceivedDurationMs: timing.appPerceivedDurationMs)
+            waitingDurationMs: Self.waitingDuration(networkDurationMs: networkDurationMs, appPerceivedDurationMs: appPerceivedDurationMs)
         )
+    }
+
+    private static func boundedDuration(_ milliseconds: Int) -> Int {
+        min(max(milliseconds, 0), maximumMilliseconds)
     }
 
     var waitingDurationMs: Int? {
@@ -124,7 +130,8 @@ struct NetworkTimingBreakdown: Equatable {
 
     private static func observations(
         timing: NetworkTiming,
-        phaseDurations: [NetworkTimingPhaseDuration],
+        networkDurationMs: Int?,
+        phaseDurations:[NetworkTimingPhaseDuration],
         waitingDurationMs: Int?
     ) -> [String] {
         guard timing.source == .systemMetrics else {
@@ -134,7 +141,7 @@ struct NetworkTimingBreakdown: Equatable {
         if timing.isServedFromCache {
             observations.append("Served from the cache: the response did not come from the network.")
         }
-        if let networkDurationMs = timing.networkDurationMs, networkDurationMs > 0,
+        if let networkDurationMs, networkDurationMs > 0,
            let dominantPhase = phaseDurations.max(by: { $0.milliseconds < $1.milliseconds }),
            Double(dominantPhase.milliseconds) / Double(networkDurationMs) >= dominantPhaseMinimumShare {
             let percentage = Int((Double(dominantPhase.milliseconds) / Double(networkDurationMs) * 100).rounded())

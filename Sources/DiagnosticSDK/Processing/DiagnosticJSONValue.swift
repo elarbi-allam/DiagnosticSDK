@@ -69,6 +69,8 @@ struct DiagnosticJSONPath: Hashable {
 }
 
 enum DiagnosticJSONParser {
+    static let maximumNestingDepth = 128
+
     static func parse(_ data: Data) -> DiagnosticJSONValue? {
         data.withUnsafeBytes { rawBuffer in
             var scanner = DiagnosticJSONScanner(bytes: rawBuffer.bindMemory(to: UInt8.self))
@@ -78,7 +80,6 @@ enum DiagnosticJSONParser {
 }
 
 private struct DiagnosticJSONScanner {
-    private static let maximumNestingDepth = 512
     private static let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
 
     private let bytes: UnsafeBufferPointer<UInt8>
@@ -98,7 +99,7 @@ private struct DiagnosticJSONScanner {
     }
 
     private mutating func parseValue(depth: Int) -> DiagnosticJSONValue? {
-        guard depth < Self.maximumNestingDepth else { return nil }
+        guard depth < DiagnosticJSONParser.maximumNestingDepth else { return nil }
         skipWhitespace()
         guard let byte = currentByte else { return nil }
         switch byte {

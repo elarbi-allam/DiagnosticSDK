@@ -109,6 +109,10 @@ private final class DiagnosticXMLTreeBuilder: NSObject, XMLParserDelegate {
         qualifiedName: String?,
         attributes attributeDict: [String: String]
     ) {
+        guard openElements.count < DiagnosticJSONParser.maximumNestingDepth else {
+            parser.abortParsing()
+            return
+        }
         let element = DiagnosticXMLElement(name: qualifiedName ?? elementName, attributes: attributeDict)
         if let parentElement = openElements.last {
             parentElement.children.append(element)

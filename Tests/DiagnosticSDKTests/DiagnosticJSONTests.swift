@@ -31,6 +31,15 @@ final class DiagnosticJSONTests: XCTestCase {
         XCTAssertNil(DiagnosticJSONParser.parse(Data(deeplyNestedJSON.utf8)))
     }
 
+    func testXMLTreeRejectsExcessiveNesting() {
+        func nestedXML(depth: Int) -> Data {
+            Data((String(repeating: "<a>", count: depth) + String(repeating: "</a>", count: depth)).utf8)
+        }
+
+        XCTAssertNotNil(DiagnosticXMLTree.value(parsing: nestedXML(depth: DiagnosticJSONParser.maximumNestingDepth)))
+        XCTAssertNil(DiagnosticXMLTree.value(parsing: nestedXML(depth: 20_000)))
+    }
+
     func testPrinterIndentsInOriginalOrder() {
         let document = DiagnosticJSONDocument(jsonText: #"{"b":{"c":[1,"two"]},"a":{},"d":"q\"uote"}"#)
 
