@@ -162,6 +162,8 @@ enum PlainTextReportLayout {
     static let sectionIndentation = "  "
 
     private static let continuationMarker = "↳ "
+    private static let columnSeparator = "  "
+    private static let minimumTextColumnWidth = 12
     private static let preferredBreakCharacters: Set<Character> = [" ", "/", ",", "&", ";"]
 
     static func logoLines(sdkVersion: String) -> [String] {
@@ -227,24 +229,34 @@ enum PlainTextReportLayout {
     }
 
     static func table(columns: [Column], rows: [[String]]) -> [String] {
-        let columnWidths = columns.indices.map { index in
-            ([columns[index].title] + rows.map { $0[index] }).map(\.count).max() ?? 0
-        }
         let tableWidth = contentWidth - sectionIndentation.count
-        let lastColumnWidth = tableWidth - columnWidths.dropLast().reduce(0) { $0 + $1 + 2 }
+        let columnWidths = fittedColumnWidths(of: columns, rows: rows, tableWidth: tableWidth)
         func line(_ cells: [String]) -> String {
             cells.indices.map { index in
-                let width = index == cells.count - 1 ? min(columnWidths[index], max(lastColumnWidth, 0)) : columnWidths[index]
+                let width = columnWidths[index]
                 let cell = truncatedFromStart(cells[index], width: width)
                 return columns[index].isRightAligned
-                    ? String(repeating: " ", count: width - cell.count) + cell
+                    ? String(repeating: " ", count: max(width - cell.count, 0)) + cell
                     : padded(cell, toWidth: width)
             }
-            .joined(separator: "  ")
+            .joined(separator: columnSeparator)
             .replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
         }
-        let separator = columnWidths.map { String(repeating: "-", count: $0) }.joined(separator: "  ")
+        let separator = columnWidths.map { String(repeating: "-", count: $0) }.joined(separator: columnSeparator)
         return [line(columns.map(\.title)), String(separator.prefix(tableWidth))] + rows.map(line)
+    }
+
+    private static func fittedColumnWidths(of columns: [Column], rows: [[String]], tableWidth: Int) -> [Int] {
+        var columnWidths = columns.indices.map { index in
+            ([columns[index].title] + rows.map { $0[index] }).map(\.count).max() ?? 0
+        }
+        var excessWidth = columnWidths.reduce((columns.count - 1) * columnSeparator.count, +) - tableWidth
+        for index in columns.indices.reversed() where excessWidth > 0 && !columns[index].isRightAligned {
+            let reduction = min(excessWidth, max(columnWidths[index] - minimumTextColumnWidth, 0))
+            columnWidths[index] -= reduction
+            excessWidth -= reduction
+        }
+        return columnWidths
     }
 
     static func wrapped(_ text: String, continuationIndentation: String) -> [String] {
