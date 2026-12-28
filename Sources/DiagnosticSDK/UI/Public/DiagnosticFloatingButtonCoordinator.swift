@@ -277,7 +277,7 @@ final class DiagnosticFloatingButtonWindow: UIWindow, DiagnosticOverlayWindow {
 
 // MARK: - Button
 
-private final class DiagnosticFloatingButtonViewController: UIViewController, StatusBarFollowingController {
+private final class DiagnosticFloatingButtonViewController: UIViewController, HostFollowingController {
 
     private enum Metrics {
         static let margin: CGFloat = 16
@@ -301,6 +301,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController, St
     private var isReplaySessionRunning = false
     private var dragStartCenter: CGPoint?
     private var hostStatusBarSubscription: AnyCancellable?
+    private var hostOrientationSubscription: AnyCancellable?
     private let hideTarget = DiagnosticFloatingButtonHideTargetView(frame: .zero)
     private let hideTargetFeedback = UIImpactFeedbackGenerator(style: .medium)
 
@@ -398,6 +399,10 @@ private final class DiagnosticFloatingButtonViewController: UIViewController, St
         HostStatusBarAppearance.isHidden(behind: self)
     }
 
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        HostInterfaceOrientations.supported(behind: self) ?? super.supportedInterfaceOrientations
+    }
+
     override func loadView() {
         let container = UIView()
         container.backgroundColor = .clear
@@ -407,6 +412,7 @@ private final class DiagnosticFloatingButtonViewController: UIViewController, St
     override func viewDidLoad() {
         super.viewDidLoad()
         hostStatusBarSubscription = followHostStatusBarUpdates()
+        hostOrientationSubscription = followHostOrientationUpdates()
         view.addSubview(hideTarget)
         view.addSubview(button)
         button.insertSubview(replayPulse, at: 0)

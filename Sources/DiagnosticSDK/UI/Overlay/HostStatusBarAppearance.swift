@@ -1,21 +1,4 @@
-import Combine
 import UIKit
-
-#if canImport(DiagnosticSDKObjC)
-import DiagnosticSDKObjC
-#endif
-
-protocol StatusBarFollowingController: UIViewController {}
-
-extension StatusBarFollowingController {
-
-    func followHostStatusBarUpdates() -> AnyCancellable {
-        NotificationCenter.default
-            .publisher(for: .DiagnosticSDKStatusBarAppearanceUpdate)
-            .filter { !($0.object is StatusBarFollowingController) }
-            .sink { [weak self] _ in self?.setNeedsStatusBarAppearanceUpdate() }
-    }
-}
 
 @MainActor
 enum HostStatusBarAppearance {
@@ -32,12 +15,7 @@ enum HostStatusBarAppearance {
         behind overlayController: UIViewController,
         child: (UIViewController) -> UIViewController?
     ) -> UIViewController? {
-        let windowScene = overlayController.viewIfLoaded?.window?.windowScene ?? HostWindowCatalog.foregroundWindowScene()
-        let hostWindows = windowScene.map(HostWindowCatalog.hostWindows(in:)) ?? []
-        return hostWindows
-            .filter { $0.rootViewController != nil }
-            .max { $0.windowLevel < $1.windowLevel }?
-            .rootViewController
+        HostWindowCatalog.topHostRootViewController(behind: overlayController)
             .map { controllerDecidingAppearance(startingAt: $0, child: child) }
     }
 

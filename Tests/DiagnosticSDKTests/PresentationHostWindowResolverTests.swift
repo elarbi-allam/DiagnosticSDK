@@ -1,3 +1,4 @@
+import Combine
 import UIKit
 import XCTest
 @testable import DiagnosticSDK
@@ -110,6 +111,80 @@ private final class StatusBarContainerViewController: UIViewController {
     }
 
     override var childForStatusBarStyle: UIViewController? { statusBarChild }
+}
+
+@MainActor
+final class HostInterfaceOrientationsTests: XCTestCase {
+
+    override func setUp() {
+        super.setUp()
+        DiagnosticSDKBootstrapper.start()
+    }
+
+    func testAScreenCoveringTheHostDecidesTheOrientations() {
+        for presentationStyle in [UIModalPresentationStyle.fullScreen, .overFullScreen, .currentContext, .custom] {
+            let presentedController = UIViewController()
+            presentedController.modalPresentationStyle = presentationStyle
+            let host = PresentingViewController(presenting: presentedController)
+
+            XCTAssertIdentical(HostInterfaceOrientations.controllerDecidingOrientations(startingAt: host), presentedController)
+        }
+    }
+
+    func testTheHostKeepsDecidingTheOrientationsBehindASheet() {
+        for presentationStyle in [UIModalPresentationStyle.pageSheet, .formSheet, .overCurrentContext] {
+            let presentedController = UIViewController()
+            presentedController.modalPresentationStyle = presentationStyle
+            let host = PresentingViewController(presenting: presentedController)
+
+            XCTAssertIdentical(HostInterfaceOrientations.controllerDecidingOrientations(startingAt: host), host)
+        }
+    }
+
+    func testOverlaysRefreshTheirOrientationsWhenTheHostScreenChanges() throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("Orientation updates require iOS 16") }
+        let overlay = OrientationFollowingViewController()
+        let subscription = overlay.followHostOrientationUpdates()
+        let host = UIViewController()
+
+        host.setNeedsUpdateOfSupportedInterfaceOrientations()
+        XCTAssertEqual(overlay.orientationUpdateCount, 1)
+        host.viewWillAppear(false)
+        XCTAssertEqual(overlay.orientationUpdateCount, 2)
+        host.viewDidDisappear(false)
+        XCTAssertEqual(overlay.orientationUpdateCount, 3)
+        OrientationFollowingViewController().viewWillAppear(false)
+        XCTAssertEqual(overlay.orientationUpdateCount, 3)
+        subscription.cancel()
+    }
+}
+
+private final class PresentingViewController: UIViewController {
+
+    private let stubbedPresentedViewController: UIViewController
+
+    init(presenting presentedController: UIViewController) {
+        stubbedPresentedViewController = presentedController
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override var presentedViewController: UIViewController? { stubbedPresentedViewController }
+}
+
+private final class OrientationFollowingViewController: UIViewController, HostFollowingController {
+
+    private(set) var orientationUpdateCount = 0
+
+    @available(iOS 16.0, *)
+    override func setNeedsUpdateOfSupportedInterfaceOrientations() {
+        super.setNeedsUpdateOfSupportedInterfaceOrientations()
+        orientationUpdateCount += 1
+    }
 }
 
 @MainActor
