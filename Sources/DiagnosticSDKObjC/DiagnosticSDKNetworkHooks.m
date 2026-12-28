@@ -10,6 +10,7 @@ static const void *DiagnosticSDKExcludedSessionKey = &DiagnosticSDKExcludedSessi
 static const void *DiagnosticSDKProxiedSessionKey = &DiagnosticSDKProxiedSessionKey;
 static const void *DiagnosticSDKRelayOriginTaskKey = &DiagnosticSDKRelayOriginTaskKey;
 static const void *DiagnosticSDKDeliveringURLProtocolNameKey = &DiagnosticSDKDeliveringURLProtocolNameKey;
+static const void *DiagnosticSDKURLProtocolTaskKey = &DiagnosticSDKURLProtocolTaskKey;
 static NSString *const DiagnosticSDKURLProtocolLoadingTasksThreadKey = @"com.diagnosticsdk.urlprotocol.loadingTasks";
 static const NSUInteger DiagnosticSDKMaximumRelayDepth = 8;
 
@@ -122,6 +123,20 @@ static BOOL DiagnosticSDKHasFlag(id object, const void *key) {
 
 + (nullable NSString *)deliveringURLProtocolNameForTask:(NSURLSessionTask *)task {
     return objc_getAssociatedObject(task, DiagnosticSDKDeliveringURLProtocolNameKey);
+}
+
++ (void)rememberTask:(NSURLSessionTask *)task ofURLProtocol:(NSURLProtocol *)protocol {
+    DiagnosticSDKWeakTaskReference *reference = [DiagnosticSDKWeakTaskReference new];
+    reference.task = task;
+    objc_setAssociatedObject(protocol, DiagnosticSDKURLProtocolTaskKey, reference, OBJC_ASSOCIATION_RETAIN);
+}
+
++ (nullable NSURLSessionTask *)taskOfURLProtocol:(NSURLProtocol *)protocol {
+    DiagnosticSDKWeakTaskReference *reference = objc_getAssociatedObject(protocol, DiagnosticSDKURLProtocolTaskKey);
+    if (reference) {
+        return reference.task;
+    }
+    return [NSURLProtocol instancesRespondToSelector:@selector(task)] ? protocol.task : nil;
 }
 
 + (NSMutableArray *)urlProtocolLoadingTasksOfCurrentThread {

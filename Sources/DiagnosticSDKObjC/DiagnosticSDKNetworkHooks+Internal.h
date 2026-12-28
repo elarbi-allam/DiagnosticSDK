@@ -15,6 +15,7 @@ typedef void (^DiagnosticSDKTaskCompletionHandler)(id _Nullable payload,
 @interface DiagnosticSDKNetworkHooks (Internal)
 
 + (void)markTask:(NSURLSessionTask *)task asDeliveredByURLProtocolClass:(Class)protocolClass;
++ (void)rememberTask:(NSURLSessionTask *)task ofURLProtocol:(NSURLProtocol *)protocol;
 + (void)beginLoadingOfTaskByURLProtocol:(nullable NSURLSessionTask *)task;
 + (void)endLoadingOfTaskByURLProtocol;
 + (void)linkRelayTaskToLoadingURLProtocolTaskIfNeeded:(NSURLSessionTask *)task;

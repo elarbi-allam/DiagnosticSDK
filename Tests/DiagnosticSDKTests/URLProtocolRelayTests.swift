@@ -1,3 +1,4 @@
+import ObjectiveC
 import XCTest
 @testable import DiagnosticSDK
 
@@ -255,7 +256,7 @@ private class SynchronousRelayURLProtocol: URLProtocol, URLSessionDataDelegate {
 private final class ReplayMarkingBackendURLProtocol: CannedBackendURLProtocol {
 
     override func startLoading() {
-        if let task {
+        if let task = DiagnosticSDKNetworkHooks.task(of: self) {
             DiagnosticSDKNetworkHooks.markTask(task, asReplayedFromRecordingWithID: "recording")
         }
         super.startLoading()
@@ -275,3 +276,45 @@ private final class AsynchronousRelayURLProtocol: SynchronousRelayURLProtocol {
         }
     }
 }
+
+final class URLProtocolTaskAccessTests: XCTestCase {
+
+    private let request = URLRequest(url: URL(string: "https://task.invalid/")!)
+
+    override func setUp() {
+        super.setUp()
+        DiagnosticSDKNetworkHooks.installHooks()
+    }
+
+    func testProtocolCreatedWithATaskExposesIt() {
+        let task = URLSession.shared.dataTask(with: request)
+        let loader = InertURLProtocol(task: task, cachedResponse: nil, client: nil)
+
+        XCTAssertTrue(DiagnosticSDKNetworkHooks.task(of: loader) === task)
+    }
+
+    func testProtocolCreatedWithoutATaskHasNone() {
+        let loader = InertURLProtocol(request: request, cachedResponse: nil, client: nil)
+
+        XCTAssertNil(DiagnosticSDKNetworkHooks.task(of: loader))
+    }
+
+    func testForeignTaskMemberOfAProtocolIsIgnored() {
+        let selector = NSSelectorFromString("task")
+        let foreignTask: @convention(block) (AnyObject) -> NSString = { _ in "not a session task" }
+        class_addMethod(ForeignTaskURLProtocol.self, selector, imp_implementationWithBlock(foreignTask), "@@:")
+        let task = URLSession.shared.dataTask(with: request)
+        let loader = ForeignTaskURLProtocol(task: task, cachedResponse: nil, client: nil)
+
+        XCTAssertTrue(DiagnosticSDKNetworkHooks.task(of: loader) === task)
+    }
+}
+
+private class InertURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { false }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {}
+    override func stopLoading() {}
+}
+
+private final class ForeignTaskURLProtocol: InertURLProtocol {}

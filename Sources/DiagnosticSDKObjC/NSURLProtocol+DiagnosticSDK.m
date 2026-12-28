@@ -25,7 +25,7 @@ static void DiagnosticSDKHookStartLoadingOfClass(Class protocolClass) {
                                                 ofClass:protocolClass
                                        withBlockFactory:^id(IMP originalImplementation) {
         return ^(NSURLProtocol *protocol) {
-            NSURLSessionTask *deliveredTask = protocol.task;
+            NSURLSessionTask *deliveredTask = [DiagnosticSDKNetworkHooks taskOfURLProtocol:protocol];
             if (deliveredTask) {
                 [DiagnosticSDKNetworkHooks markTask:deliveredTask asDeliveredByURLProtocolClass:[protocol class]];
             }
@@ -65,7 +65,11 @@ static void DiagnosticSDKEnsureStartLoadingHooksForHierarchyOfClass(Class protoc
                                        withBlockFactory:^id(IMP originalImplementation) {
         return ^id _Nullable (NSURLProtocol *protocol, NSURLSessionTask *task, NSCachedURLResponse *_Nullable cachedResponse, id<NSURLProtocolClient> client) {
             DiagnosticSDKEnsureStartLoadingHooksForHierarchyOfClass(object_getClass(protocol));
-            return ((DiagnosticSDKURLProtocolTaskInitializer)originalImplementation)(protocol, taskInitializerSelector, task, cachedResponse, client);
+            id initializedProtocol = ((DiagnosticSDKURLProtocolTaskInitializer)originalImplementation)(protocol, taskInitializerSelector, task, cachedResponse, client);
+            if (initializedProtocol) {
+                [DiagnosticSDKNetworkHooks rememberTask:task ofURLProtocol:initializedProtocol];
+            }
+            return initializedProtocol;
         };
     }];
 

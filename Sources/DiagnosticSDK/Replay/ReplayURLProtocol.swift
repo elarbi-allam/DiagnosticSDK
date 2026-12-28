@@ -49,8 +49,8 @@ final class ReplayURLProtocol: URLProtocol {
             return
         }
 
-        if let task {
-            DiagnosticSDKNetworkHooks.markTask(task, asReplayedFromRecordingWithID: servedInteraction.id)
+        if let loadingTask {
+            DiagnosticSDKNetworkHooks.markTask(loadingTask, asReplayedFromRecordingWithID: servedInteraction.id)
         }
         switch delivery {
         case .response(let payload):
@@ -58,6 +58,10 @@ final class ReplayURLProtocol: URLProtocol {
         case .networkFailure(let error, let delay):
             deliverNetworkFailure(error, after: delay)
         }
+    }
+
+    private var loadingTask: URLSessionTask? {
+        DiagnosticSDKNetworkHooks.task(of: self)
     }
 
     override func stopLoading() {
@@ -68,11 +72,12 @@ final class ReplayURLProtocol: URLProtocol {
     }
 
     private func servedInteraction() -> NetworkInteraction? {
-        let taskMatch = task.flatMap(ReplayTaskMatchStore.match(of:))
+        let loadingTask = loadingTask
+        let taskMatch = loadingTask.flatMap(ReplayTaskMatchStore.match(of:))
         if let taskMatch, !ReplayStateMirror.current.value.matchingRules.servesMatchesInSequence {
             return keptInteraction(of: taskMatch)
         }
-        let liveDescription = taskMatch?.liveDescription ?? Self.liveDescription(of: task.flatMap(Self.appRequest(of:)) ?? request)
+        let liveDescription = taskMatch?.liveDescription ?? Self.liveDescription(of: loadingTask.flatMap(Self.appRequest(of:)) ?? request)
         return liveDescription.flatMap { liveDescription in
             ReplayServeJournal.shared.recordServing { servedCounts in
                 Self.replayedInteraction(for: liveDescription, servedCountsByInteractionID: servedCounts)
@@ -97,7 +102,7 @@ final class ReplayURLProtocol: URLProtocol {
     }
 
     private func relayToNetwork() {
-        let relayedRequest = task.flatMap(Self.appRequest(of:)) ?? request
+        let relayedRequest = loadingTask.flatMap(Self.appRequest(of:)) ?? request
         let relayTask = Self.networkRelaySession.dataTask(with: relayedRequest) { [weak self] data, response, error in
             guard let self else { return }
             if let error {
