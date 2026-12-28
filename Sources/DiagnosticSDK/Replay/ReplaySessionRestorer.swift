@@ -140,6 +140,7 @@ struct ReplayRestorationPolicy {
 @MainActor
 final class ReplaySessionRestorer {
     static let shared = ReplaySessionRestorer()
+    private static let backgroundLaunchHoldNanoseconds: UInt64 = 3_000_000_000
 
     private let replayManager: ReplayManager
     private let restorationPolicy: ReplayRestorationPolicy
@@ -150,6 +151,7 @@ final class ReplaySessionRestorer {
     private var encryptedTrace: EncryptedReplayTrace?
     private var candidatePreparation: Task<Void, Never>?
     private var isStartingWithReplay = false
+    private var backgroundLaunchRelease: Task<Void, Never>?
 
     private init(
         replayManager: ReplayManager = .shared,
@@ -177,6 +179,7 @@ final class ReplaySessionRestorer {
             restorePendingReplay()
             return
         }
+        holdTasksUntilActivation()
         var activationObserver: NSObjectProtocol?
         activationObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification,
@@ -190,12 +193,31 @@ final class ReplaySessionRestorer {
         }
     }
 
-    private func restorePendingReplay() {
-        guard launchPrompt == nil, !replayManager.isReplayActive,
-              let pendingRestoration = restorationPolicy.pendingRestoration() else { return }
+    private func holdTasksUntilActivation() {
+        guard !replayManager.isReplayActive, restorationPolicy.pendingRestoration() != nil else { return }
+        startHoldingTasks()
+        backgroundLaunchRelease = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.backgroundLaunchHoldNanoseconds)
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .background else { return }
+            self?.releaseHeldTasks()
+        }
+    }
 
+    private func startHoldingTasks() {
         taskResumeGate.startHolding()
         DiagnosticSDKNetworkHooks.taskResumeGate = taskResumeGate
+    }
+
+    private func restorePendingReplay() {
+        backgroundLaunchRelease?.cancel()
+        backgroundLaunchRelease = nil
+        guard launchPrompt == nil else { return }
+        guard !replayManager.isReplayActive, let pendingRestoration = restorationPolicy.pendingRestoration() else {
+            releaseHeldTasks()
+            return
+        }
+
+        startHoldingTasks()
 
         let launchPrompt = ReplayLaunchPromptViewModel(
             traceTitle: URL(fileURLWithPath: pendingRestoration.traceName).deletingPathExtension().lastPathComponent,
