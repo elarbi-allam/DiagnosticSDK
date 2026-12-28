@@ -22,6 +22,14 @@ enum HostWindowCatalog {
         windowScene.windows.filter { !$0.isHidden && isHostWindow($0) }
     }
 
+    static func topHostRootViewController(behind overlayController: UIViewController) -> UIViewController? {
+        let windowScene = overlayController.viewIfLoaded?.window?.windowScene ?? foregroundWindowScene()
+        return windowScene.map(hostWindows(in:))?
+            .filter { $0.rootViewController != nil }
+            .max { $0.windowLevel < $1.windowLevel }?
+            .rootViewController
+    }
+
     static func firstHostWindowWithRootViewController() -> UIWindow? {
         connectedWindowScenes()
             .flatMap(\.windows)

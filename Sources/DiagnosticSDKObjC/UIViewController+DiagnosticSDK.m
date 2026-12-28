@@ -14,6 +14,7 @@
 @end
 
 NSNotificationName const DiagnosticSDKStatusBarAppearanceUpdateNotification = @"com.diagnosticsdk.statusBarAppearanceUpdate";
+NSNotificationName const DiagnosticSDKSupportedInterfaceOrientationsMayHaveChangedNotification = @"com.diagnosticsdk.supportedInterfaceOrientationsMayHaveChanged";
 static const NSTimeInterval DSDK_LoadedScreenAppearanceDelay = 0.5;
 
 static BOOL DSDK_ShouldIgnoreScreenName(NSString *name) {
@@ -138,6 +139,11 @@ static void DSDK_RestoreVisibleScreenAfterLeaving(NSString *screenName) {
 
         method_exchangeImplementations(class_getInstanceMethod(class, @selector(setNeedsStatusBarAppearanceUpdate)),
                                        class_getInstanceMethod(class, @selector(diagnosticSDK_setNeedsStatusBarAppearanceUpdate)));
+
+        if (@available(iOS 16.0, *)) {
+            method_exchangeImplementations(class_getInstanceMethod(class, @selector(setNeedsUpdateOfSupportedInterfaceOrientations)),
+                                           class_getInstanceMethod(class, @selector(diagnosticSDK_setNeedsUpdateOfSupportedInterfaceOrientations)));
+        }
     });
 }
 
@@ -161,10 +167,12 @@ static void DSDK_RestoreVisibleScreenAfterLeaving(NSString *screenName) {
 
     // Resume the normal host app execution
     [self diagnosticSDK_viewWillAppear:animated];
+    [self diagnosticSDK_announceSupportedInterfaceOrientationsMayHaveChanged];
 }
 
 - (void)diagnosticSDK_viewDidDisappear:(BOOL)animated {
     [self diagnosticSDK_viewDidDisappear:animated];
+    [self diagnosticSDK_announceSupportedInterfaceOrientationsMayHaveChanged];
 
     NSString *screenName = DSDK_TrackedScreenName(self);
     if (screenName == nil) { return; }
@@ -175,6 +183,15 @@ static void DSDK_RestoreVisibleScreenAfterLeaving(NSString *screenName) {
 - (void)diagnosticSDK_setNeedsStatusBarAppearanceUpdate {
     [self diagnosticSDK_setNeedsStatusBarAppearanceUpdate];
     [NSNotificationCenter.defaultCenter postNotificationName:DiagnosticSDKStatusBarAppearanceUpdateNotification object:self];
+}
+
+- (void)diagnosticSDK_setNeedsUpdateOfSupportedInterfaceOrientations API_AVAILABLE(ios(16.0)) {
+    [self diagnosticSDK_setNeedsUpdateOfSupportedInterfaceOrientations];
+    [self diagnosticSDK_announceSupportedInterfaceOrientationsMayHaveChanged];
+}
+
+- (void)diagnosticSDK_announceSupportedInterfaceOrientationsMayHaveChanged {
+    [NSNotificationCenter.defaultCenter postNotificationName:DiagnosticSDKSupportedInterfaceOrientationsMayHaveChangedNotification object:self];
 }
 
 #pragma mark - Context Management
