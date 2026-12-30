@@ -40,6 +40,35 @@ final class SessionReportWriterTests: XCTestCase {
         XCTAssertTrue(wrappedToken.contains(longToken))
     }
 
+    func testLongReportsKeepEveryRequestInOrder() throws {
+        let screen = ScreenNode(name: "OrdersViewController")
+        screen.networkInteractions = (1...50).map { number in
+            NetworkInteraction(request: RequestDetails(
+                url: "https://example.com/orders/\(number)",
+                method: "GET",
+                headers: nil,
+                bodyBase64: nil,
+                bodySizeBytes: 0
+            ))
+        }
+        var session = SessionTrace()
+        session.screens = [screen]
+
+        for format in [SessionReportFormat.plainText, .html] {
+            let reportURL = try SessionReportWriter.writeReport(of: session, format: format, redactor: .disabled)
+            defer { try? FileManager.default.removeItem(at: reportURL) }
+            let renderer = format.renderer
+            let expectedReport = [
+                renderer.renderDocumentStart(SessionReportSummary(session: session, redactor: .disabled)),
+                renderer.renderScreenStart(SessionReportScreenHeader(number: 1, screen: screen))
+            ] + screen.networkInteractions.enumerated().map {
+                renderer.renderEntry(SessionReportEntry(number: $0.offset + 1, interaction: $0.element))
+            } + [renderer.renderScreenEnd(), renderer.renderDocumentEnd()]
+
+            XCTAssertEqual(try String(contentsOf: reportURL, encoding: .utf8), expectedReport.joined())
+        }
+    }
+
     func testPlainTextReportShowsTheSDKVersionOnlyWhenOneIsSet() {
         let summary = SessionReportSummary(session: makeSession(), redactor: .disabled)
         let unversionedTitleLine = PlainTextSessionReportRenderer(sdkVersion: "")

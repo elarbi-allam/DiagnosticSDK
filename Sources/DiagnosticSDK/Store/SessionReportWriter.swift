@@ -13,10 +13,16 @@ enum SessionReportFormat {
 }
 
 enum SessionReportWriter {
+    private static let entryBatchSize = ProcessInfo.processInfo.activeProcessorCount
 
-    static func writeReport(of session: SessionTrace, format: SessionReportFormat, redactor: SessionTraceRedactor) throws -> URL {
+    static func writeReport(
+        of session: SessionTrace,
+        format: SessionReportFormat,
+        redactor: SessionTraceRedactor,
+        to directory: URL = FileManager.default.temporaryDirectory
+    ) throws -> URL {
         let renderer = format.renderer
-        let reportURL = FileManager.default.temporaryDirectory
+        let reportURL = directory
             .appendingPathComponent(reportFileName(for: session, fileExtension: renderer.fileExtension))
         FileManager.default.createFile(atPath: reportURL.path, contents: nil)
         let fileHandle = try FileHandle(forWritingTo: reportURL)
@@ -26,11 +32,16 @@ enum SessionReportWriter {
         var entryNumber = 0
         for (screenIndex, screen) in session.screens.enumerated() {
             try write(renderer.renderScreenStart(SessionReportScreenHeader(number: screenIndex + 1, screen: screen)), to: fileHandle)
-            for interaction in screen.networkInteractions {
-                entryNumber += 1
+            let interactions = screen.networkInteractions
+            for batchStart in stride(from: 0, to: interactions.count, by: entryBatchSize) {
+                let batch = interactions[batchStart..<min(batchStart + entryBatchSize, interactions.count)]
                 try autoreleasepool {
-                    try write(renderer.renderEntry(SessionReportEntry(number: entryNumber, interaction: redactor.redacting(interaction))), to: fileHandle)
+                    let renderedEntries = renderEntries(of: batch, firstNumber: entryNumber + 1, renderer: renderer, redactor: redactor)
+                    for renderedEntry in renderedEntries {
+                        try write(renderedEntry, to: fileHandle)
+                    }
                 }
+                entryNumber += batch.count
             }
             try write(renderer.renderScreenEnd(), to: fileHandle)
         }
@@ -46,6 +57,25 @@ enum SessionReportWriter {
             .appendingPathComponent(requestReportFileName(for: entry, fileExtension: renderer.fileExtension))
         try Data(renderer.renderEntry(entry).utf8).write(to: reportURL, options: .atomic)
         return reportURL
+    }
+
+    private static func renderEntries(
+        of interactions: ArraySlice<NetworkInteraction>,
+        firstNumber: Int,
+        renderer: SessionReportRendering,
+        redactor: SessionTraceRedactor
+    ) -> [String] {
+        [String](unsafeUninitializedCapacity: interactions.count) { renderedEntries, renderedCount in
+            guard let firstEntry = renderedEntries.baseAddress else { return }
+            DispatchQueue.concurrentPerform(iterations: interactions.count) { offset in
+                autoreleasepool {
+                    let interaction = redactor.redacting(interactions[interactions.startIndex + offset])
+                    let renderedEntry = renderer.renderEntry(SessionReportEntry(number: firstNumber + offset, interaction: interaction))
+                    (firstEntry + offset).initialize(to: renderedEntry)
+                }
+            }
+            renderedCount = interactions.count
+        }
     }
 
     private static func write(_ text: String, to fileHandle: FileHandle) throws {
