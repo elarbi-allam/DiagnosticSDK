@@ -10,6 +10,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     
     /// The current hierarchical session trace held entirely in RAM.
     private var currentSession: SessionTrace
+    let currentSessionID: String
     
     /// A concurrent dispatch queue acting as a read-write lock to prevent race conditions.
     private let isolationQueue = DispatchQueue(label: "com.diagnosticsdk.sessionstore.isolation", attributes: .concurrent)
@@ -28,6 +29,7 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     private var discardedBodyCount = 0
     private var interactionIdsInInsertionOrder: [String] = []
     private let configuredMaximumInteractionCount: Int?
+    private let archiveWriter: SessionArchiveWriter
     
     private static let updateNotificationCoalescingInterval: TimeInterval = 0.15
     
@@ -38,8 +40,15 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
     
     // MARK: - Initialization
     
-    init(retainedBodyByteBudget: Int? = nil, maximumInteractionCount: Int? = nil) {
-        self.currentSession = SessionTrace()
+    init(
+        retainedBodyByteBudget: Int? = nil,
+        maximumInteractionCount: Int? = nil,
+        archiveWriter: SessionArchiveWriter = SessionArchiveWriter()
+    ) {
+        self.archiveWriter = archiveWriter
+        let session = SessionTrace()
+        self.currentSession = session
+        self.currentSessionID = session.sessionId
         self.configuredRetainedBodyByteBudget = retainedBodyByteBudget
         self.configuredMaximumInteractionCount = maximumInteractionCount
     }
@@ -350,6 +359,20 @@ extension DiagnosticSessionStore {
         }
     }
 
+    func exportSessionArchive(
+        _ content: SessionArchiveContent,
+        reportingTo progress: Progress,
+        completion: @escaping (URL?) -> Void
+    ) {
+        exportCurrentSession(completion: completion) { store, session in
+            guard let archiveURL = store.writeArchive(of: session, containing: content, reportingTo: progress) else { return nil }
+            if !content.documents.isEmpty {
+                _ = store.writeSessionToDocuments(session)
+            }
+            return archiveURL
+        }
+    }
+
     private func shareCurrentSession(
         completion: @escaping (URL?) -> Void,
         writing write: @escaping (DiagnosticSessionStore, SessionTrace) -> URL?
@@ -389,11 +412,11 @@ extension DiagnosticSessionStore {
 
     private func writeEncryptedSessionToTemporaryDirectory(_ session: SessionTrace, password: String) -> URL? {
         do {
-            let jsonData = try SessionTraceJSONCodec.encode(SessionTraceRedactor.sharing.redacting(session))
-            let wrapped = try TraceEncryptionService.encryptTraceJSON(jsonData, password: password)
-            let wrapperData = try JSONEncoder().encode(wrapped)
-            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeExportFileName(for: session))
-            try wrapperData.write(to: tempURL, options: .atomic)
+            let tempURL = try writeEncryptedSession(
+                SessionTraceRedactor.sharing.redacting(session),
+                password: password,
+                to: FileManager.default.temporaryDirectory
+            )
             print("✅ [DiagnosticSDK] Safe export created in temporary directory: \(tempURL.path)")
             return tempURL
         } catch {
@@ -402,6 +425,59 @@ extension DiagnosticSessionStore {
         }
     }
     
+    private func writeEncryptedSession(_ session: SessionTrace, password: String, to directory: URL) throws -> URL {
+        let jsonData = try SessionTraceJSONCodec.encode(session)
+        let wrapped = try TraceEncryptionService.encryptTraceJSON(jsonData, password: password)
+        let encryptedURL = directory.appendingPathComponent(safeExportFileName(for: session))
+        try JSONEncoder().encode(wrapped).write(to: encryptedURL, options: .atomic)
+        return encryptedURL
+    }
+
+    private func writeArchive(
+        of session: SessionTrace,
+        containing content: SessionArchiveContent,
+        reportingTo progress: Progress
+    ) -> URL? {
+        let archiveName = (exportFileName(for: session) as NSString).deletingPathExtension
+        do {
+            return try archiveWriter.writeArchive(
+                named: archiveName,
+                screenshots: content.screenshots,
+                reportingTo: progress
+            ) { directory in
+                guard !content.documents.isEmpty else { return }
+                let redactedSession = SessionTraceRedactor.sharing.redacting(session)
+                try progress.completeStep()
+                for document in content.documents {
+                    try autoreleasepool {
+                        try write(document, ofRedacted: redactedSession, to: directory)
+                    }
+                    try progress.completeStep()
+                }
+            }
+        } catch is CancellationError {
+            print("ℹ️ [DiagnosticSDK] ZIP export cancelled")
+            return nil
+        } catch {
+            print("❌ [DiagnosticSDK] ZIP export failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func write(_ document: SessionArchiveDocument, ofRedacted session: SessionTrace, to directory: URL) throws {
+        switch document {
+        case .sessionFile:
+            try SessionTraceJSONCodec.encode(session)
+                .write(to: directory.appendingPathComponent(exportFileName(for: session)), options: .atomic)
+        case .htmlReport:
+            _ = try SessionReportWriter.writeReport(of: session, format: .html, redactor: .disabled, to: directory)
+        case .textReport:
+            _ = try SessionReportWriter.writeReport(of: session, format: .plainText, redactor: .disabled, to: directory)
+        case .encryptedSession(let password):
+            _ = try writeEncryptedSession(session, password: password, to: directory)
+        }
+    }
+
     private func writeShareableSession(_ session: SessionTrace) -> URL? {
         guard let savedURL = write(session, to: FileManager.default.temporaryDirectory) else { return nil }
         do {
