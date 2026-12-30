@@ -103,6 +103,8 @@ public struct DiagnosticConfiguration {
 
     public var logsRequestPathsPublicly: Bool
 
+    public var isScreenshotCaptureEnabled: Bool
+
     public init(
         triggers: DiagnosticTrigger = .all,
         floatingButtonColor: UIColor = DiagnosticConfiguration.defaultFloatingButtonColor,
@@ -117,7 +119,8 @@ public struct DiagnosticConfiguration {
         invalidatesTokensWhenSharing: Bool = true,
         captureLimits: DiagnosticCaptureLimits = .standard,
         logsRequestsToConsole: Bool = false,
-        logsRequestPathsPublicly: Bool = false
+        logsRequestPathsPublicly: Bool = false,
+        isScreenshotCaptureEnabled: Bool = true
     ) {
         self.triggers = triggers
         self.floatingButtonColor = floatingButtonColor
@@ -133,6 +136,7 @@ public struct DiagnosticConfiguration {
         self.captureLimits = captureLimits
         self.logsRequestsToConsole = logsRequestsToConsole
         self.logsRequestPathsPublicly = logsRequestPathsPublicly
+        self.isScreenshotCaptureEnabled = isScreenshotCaptureEnabled
     }
 }
 
