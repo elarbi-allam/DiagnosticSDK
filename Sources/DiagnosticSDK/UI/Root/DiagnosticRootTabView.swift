@@ -4,6 +4,32 @@ enum DiagnosticRootTab: Hashable {
     case live
     case history
     case replay
+    case captures
+}
+
+enum DiagnosticDashboardDestination {
+    case live
+    case captures
+    case capture(ScreenshotActionRequest)
+
+    var tab: DiagnosticRootTab {
+        switch self {
+        case .live: return .live
+        case .captures, .capture: return .captures
+        }
+    }
+
+    var screenshotActionRequest: ScreenshotActionRequest? {
+        switch self {
+        case .live, .captures: return nil
+        case .capture(let request): return request
+        }
+    }
+}
+
+struct DiagnosticDashboardRoute {
+    let id = UUID()
+    let destination: DiagnosticDashboardDestination
 }
 
 struct DiagnosticRootTabSelector {
@@ -27,8 +53,14 @@ extension EnvironmentValues {
 
 struct DiagnosticRootTabView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedTab = DiagnosticRootTab.live
+    @State private var selectedTab: DiagnosticRootTab
     @ObservedObject private var comparisonSelection = InteractionComparisonSelection.shared
+    private let route: DiagnosticDashboardRoute
+
+    init(route: DiagnosticDashboardRoute) {
+        _selectedTab = State(initialValue: route.destination.tab)
+        self.route = route
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -49,9 +81,18 @@ struct DiagnosticRootTabView: View {
                     Label(verbatim: "Replay", systemImage: "play.rectangle.on.rectangle")
                 }
                 .tag(DiagnosticRootTab.replay)
+
+            if DiagnosticConfiguration.current.isScreenshotCaptureEnabled {
+                tabContent(title: "Captures") { CapturesView(actionRequest: route.destination.screenshotActionRequest) }
+                    .tabItem {
+                        Label(verbatim: "Captures", systemImage: "camera.viewfinder")
+                    }
+                    .tag(DiagnosticRootTab.captures)
+            }
         }
         .environment(\.diagnosticRootTabSelector, DiagnosticRootTabSelector { selectedTab = $0 })
         .interactionComparisonHost()
+        .onChange(of: route.id) { _ in selectedTab = route.destination.tab }
         .onAppear {
             ReplayGlobalIndicatorCoordinator.shared.start()
         }

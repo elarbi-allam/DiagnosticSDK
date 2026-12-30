@@ -19,10 +19,18 @@ public final class DiagnosticUIManager {
     /// the presentation is postponed until that transition completes instead of
     /// being forced — forcing it leaves UIKit in a broken state and freezes the app.
     public func presentDashboard() {
-        attemptPresentation(allowDeferral: true)
+        presentDashboard(at: .live)
     }
 
-    private func attemptPresentation(allowDeferral: Bool) {
+    public func captureScreenshot() {
+        ScreenshotCaptureCoordinator.shared.captureScreenshot()
+    }
+
+    func presentDashboard(at destination: DiagnosticDashboardDestination) {
+        attemptPresentation(at: destination, allowDeferral: true)
+    }
+
+    private func attemptPresentation(at destination: DiagnosticDashboardDestination, allowDeferral: Bool) {
         // Resolve a window that belongs to the *host application*.
         // The diagnostic overlay window must never be used: tapping the floating
         // button makes that window key, and presenting inside it would put the
@@ -39,7 +47,8 @@ public final class DiagnosticUIManager {
         }
         
         // Avoid duplicate stackings when the trigger fires repeatedly.
-        if isDashboardAlreadyPresented(from: rootVC) {
+        if let dashboardController = presentedDashboardController(from: rootVC) {
+            show(destination, in: dashboardController)
             return
         }
         
@@ -53,11 +62,11 @@ public final class DiagnosticUIManager {
         if topController.isBeingPresented
             || topController.isBeingDismissed
             || topController.transitionCoordinator != nil {
-            scheduleRetryIfPossible(after: topController, allowDeferral: allowDeferral)
+            scheduleRetryIfPossible(after: topController, at: destination, allowDeferral: allowDeferral)
             return
         }
         
-        let dashboardView = DiagnosticDashboardView()
+        let dashboardView = DiagnosticDashboardView(destination: destination)
         let hostingController = DiagnosticDashboardHostingController(rootView: dashboardView)
         hostingController.modalPresentationStyle = .pageSheet
         
@@ -65,7 +74,11 @@ public final class DiagnosticUIManager {
     }
 
     /// Retries once, when the in-flight transition is over.
-    private func scheduleRetryIfPossible(after controller: UIViewController, allowDeferral: Bool) {
+    private func scheduleRetryIfPossible(
+        after controller: UIViewController,
+        at destination: DiagnosticDashboardDestination,
+        allowDeferral: Bool
+    ) {
         guard allowDeferral, !isPresentationScheduled else { return }
         isPresentationScheduled = true
 
@@ -74,7 +87,7 @@ public final class DiagnosticUIManager {
             self.isPresentationScheduled = false
             // A single retry: if a transition is *still* running, we simply give up
             // rather than chase it forever.
-            self.attemptPresentation(allowDeferral: false)
+            self.attemptPresentation(at: destination, allowDeferral: false)
         }
 
         if let coordinator = controller.transitionCoordinator {
@@ -94,15 +107,30 @@ public final class DiagnosticUIManager {
             .first
     }
     
-    private func isDashboardAlreadyPresented(from root: UIViewController) -> Bool {
+    var isDashboardPresented: Bool {
+        resolveHostWindow()?.rootViewController.flatMap(presentedDashboardController) != nil
+    }
+
+    private func show(_ destination: DiagnosticDashboardDestination, in dashboardController: DiagnosticDashboardHostingController) {
+        guard destination.tab == .captures else { return }
+        guard dashboardController.presentedViewController != nil else {
+            dashboardController.rootView = DiagnosticDashboardView(destination: destination)
+            return
+        }
+        dashboardController.dismiss(animated: true) {
+            dashboardController.rootView = DiagnosticDashboardView(destination: destination)
+        }
+    }
+
+    private func presentedDashboardController(from root: UIViewController) -> DiagnosticDashboardHostingController? {
         var current: UIViewController? = root
         while let controller = current {
-            if controller is UIHostingController<DiagnosticDashboardView> {
-                return true
+            if let dashboardController = controller as? DiagnosticDashboardHostingController {
+                return dashboardController
             }
             current = controller.presentedViewController
         }
-        return false
+        return nil
     }
 }
 
@@ -122,6 +150,7 @@ final class DiagnosticDashboardHostingController: UIHostingController<Diagnostic
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         DiagnosticFloatingButtonCoordinator.shared.setSuspended(true)
+        ScreenshotCaptureCoordinator.shared.dismissPreview()
     }
 
     override func viewDidDisappear(_ animated: Bool) {

@@ -34,6 +34,11 @@ public final class NetworkInterceptor: NSObject, NetworkInterceptorProtocol {
         restorePersistedReplay()
 
         installFloatingButtonIfNeeded(configuration)
+        Task { @MainActor in ScreenshotButtonCoordinator.shared.start() }
+        Task(priority: .utility) {
+            await ScreenshotLibrary.shared.deleteEndedSessions()
+            try? SessionArchiveWriter().deleteArchives()
+        }
 
         print("✅ [DiagnosticSDK] Capture engine started (observation + replay)")
     }
@@ -46,6 +51,7 @@ public final class NetworkInterceptor: NSObject, NetworkInterceptorProtocol {
 
         Task { @MainActor in
             DiagnosticFloatingButtonCoordinator.shared.stop()
+            ScreenshotButtonCoordinator.shared.stop()
         }
     }
 
