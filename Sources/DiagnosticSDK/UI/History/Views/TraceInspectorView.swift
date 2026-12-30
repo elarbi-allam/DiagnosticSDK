@@ -111,9 +111,7 @@ struct TraceInspectorView: View {
             List {
                 TraceSessionHeaderSection(
                     sessionTitle: "Recorded trace",
-                    sessionId: snapshot.sessionId,
-                    startedAt: snapshot.startedAt,
-                    metadata: snapshot.metadata
+                    snapshot: snapshot
                 )
                 
                 let filteredScreens = viewModel.filteredScreens

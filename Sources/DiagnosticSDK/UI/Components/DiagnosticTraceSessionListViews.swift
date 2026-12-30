@@ -4,28 +4,22 @@ import SwiftUI
 
 struct TraceSessionHeaderSection: View {
     let sessionTitle: String
-    let sessionId: String
-    let startedAt: Date
-    let metadata: DiagnosticSessionSnapshot.Metadata
+    let snapshot: DiagnosticSessionSnapshot
     
     var body: some View {
         Section {
             NavigationLink {
-                TraceSessionMetadataDetailView(
-                    sessionId: sessionId,
-                    startedAt: startedAt,
-                    metadata: metadata
-                )
+                TraceSessionMetadataDetailView(snapshot: snapshot)
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(sessionTitle)
                         .font(.headline)
                     
-                    Text(verbatim: "Started \(startedAt.formatted(date: .abbreviated, time: .standard))")
+                    Text(verbatim: "Started \(snapshot.startedAt.formatted(date: .abbreviated, time: .standard))")
                         .font(.subheadline)
                         .foregroundColor(Color.secondary)
                     
-                    Text(sessionId)
+                    Text(snapshot.sessionId)
                         .font(.caption)
                         .foregroundColor(Color.secondary)
                         .textSelection(.enabled)
@@ -38,24 +32,16 @@ struct TraceSessionHeaderSection: View {
 }
 
 struct TraceSessionMetadataDetailView: View {
-    let sessionId: String
-    let startedAt: Date
-    let metadata: DiagnosticSessionSnapshot.Metadata
+    let snapshot: DiagnosticSessionSnapshot
     
     var body: some View {
         Form {
-            Section(verbatim: "Session") {
-                metadataRow("Session ID", sessionId)
-                metadataRow("Started", startedAt.formatted(date: .abbreviated, time: .standard))
-            }
-            
-            Section(verbatim: "Environment") {
-                metadataRow("App Version", metadata.appVersion)
-                metadataRow("Build", metadata.appBuild)
-                metadataRow("Bundle ID", metadata.bundleIdentifier)
-                metadataRow("OS Version", metadata.osVersion)
-                metadataRow("Device", metadata.deviceName)
-                metadataRow("Hardware identifier", metadata.deviceModel)
+            ForEach(SessionDetailsContent(snapshot: snapshot).groups) { group in
+                Section(verbatim: group.title) {
+                    ForEach(group.rows) { row in
+                        metadataRow(row.title, row.value)
+                    }
+                }
             }
         }
         .navigationBarTitle(verbatim: "Session Details", displayMode: .inline)
