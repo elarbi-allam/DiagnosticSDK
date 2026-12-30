@@ -157,6 +157,7 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 | 🔑 **Sharing** | `invalidatesTokensWhenSharing`, `exportRedaction` | tokens invalidated, nothing masked |
 | 📦 **Capture limits** | `captureLimits` | 2 MiB per body, 48 MiB per session, 5,000 requests |
 | 📸 **Screenshots** | `isScreenshotCaptureEnabled` | on |
+| 🏷️ **Environment** | `environmentName` | none |
 | 🖥️ **Xcode console** | `logsRequestsToConsole`, `logsRequestPathsPublicly` | off |
 
 **[Every option, explained →](https://diagnostic-sdk.allamelarbi.com/docs/configuration)**
@@ -220,7 +221,15 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 
 **Session details**
 
-- Each session records the app version, build, bundle identifier, iOS version and device. A value the app does not provide is shown as `-`, never guessed.
+- Tap the session at the top of **Live** or of a recorded session to see its details by role: session, application, environment, device and DiagnosticSDK.
+- Set `environmentName` (for example `"Staging"`) to show which environment the session comes from. The Debug or Release configuration is recorded automatically.
+- Session files, encrypted files, HTML reports and text reports carry the DiagnosticSDK version that recorded them. In an encrypted file, this version is readable without the password.
+- A value the app does not provide, or that an older file does not contain, is shown as `-`, never guessed.
+
+**About**
+
+- Tap ⓘ in **Live** to see the installed version and open the documentation, the changelog or a bug report.
+- The bug report opens GitHub in the browser with the SDK version, iOS version and device filled in. It never includes your app's name or data, and the SDK itself sends nothing.
 
 </details>
 
