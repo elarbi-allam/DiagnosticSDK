@@ -57,6 +57,12 @@ public final class DiagnosticSessionStore: NetworkStoreProtocol, @unchecked Send
         configuredRetainedBodyByteBudget ?? DiagnosticConfiguration.current.captureLimits.sessionBodyByteBudget
     }
     
+    private var currentMetadata: TraceMetadata {
+        var metadata = currentSession.metadata
+        metadata.environmentName = DiagnosticConfiguration.current.environmentName
+        return metadata
+    }
+
     // MARK: - NetworkStoreProtocol Implementation
     
     /// Asynchronously stores a captured network event into the hierarchical tree.
@@ -404,6 +410,7 @@ extension DiagnosticSessionStore {
 
     private func makeCurrentSessionCopy() -> SessionTrace {
         var sessionCopy = currentSession
+        sessionCopy.metadata = currentMetadata
         sessionCopy.screens = currentSession.screens.map { screen in
             ScreenNode(copying: screen, networkInteractions: screen.networkInteractions)
         }
@@ -541,12 +548,18 @@ extension DiagnosticSessionStore {
 /// This avoids exposing mutable arrays from `ScreenNode` (a reference type) to the UI layer.
 public struct DiagnosticSessionSnapshot: Sendable, Equatable {
     public struct Metadata: Sendable, Equatable {
+        public let appName: String
         public let appVersion: String
         public let appBuild: String
         public let bundleIdentifier: String
         public let osVersion: String
         public let deviceModel: String
         public let deviceName: String
+        public let language: String
+        public let timeZone: String
+        public let buildConfiguration: String
+        public let environmentName: String
+        public let sdkVersion: String
     }
     
     public struct Screen: Identifiable, Sendable, Equatable {
@@ -633,7 +646,7 @@ extension DiagnosticSessionStore {
             return DiagnosticSessionSnapshot(
                 sessionId: currentSession.sessionId,
                 startedAt: currentSession.startedAt,
-                metadata: DiagnosticSessionSnapshot.Metadata(traceMetadata: currentSession.metadata),
+                metadata: DiagnosticSessionSnapshot.Metadata(traceMetadata: currentMetadata),
                 screens: screens,
                 discardedBodyCount: discardedBodyCount
             )

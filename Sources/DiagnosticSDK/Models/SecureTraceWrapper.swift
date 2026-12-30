@@ -8,6 +8,7 @@ public struct SecureTraceWrapper: Codable, Sendable, Equatable {
     public let keyDerivationIterations: Int?
     public let salt: String
     public let encryptedData: String
+    public let sdkVersion: String?
 
     public init(
         isEncrypted: Bool,
@@ -15,7 +16,8 @@ public struct SecureTraceWrapper: Codable, Sendable, Equatable {
         keyDerivation: String? = nil,
         keyDerivationIterations: Int? = nil,
         salt: String,
-        encryptedData: String
+        encryptedData: String,
+        sdkVersion: String? = nil
     ) {
         self.isEncrypted = isEncrypted
         self.version = version
@@ -23,5 +25,6 @@ public struct SecureTraceWrapper: Codable, Sendable, Equatable {
         self.keyDerivationIterations = keyDerivationIterations
         self.salt = salt
         self.encryptedData = encryptedData
+        self.sdkVersion = sdkVersion
     }
 }

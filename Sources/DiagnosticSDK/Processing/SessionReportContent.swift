@@ -7,6 +7,8 @@ struct SessionReportSummary {
     let appVersionText: String
     let osVersionText: String
     let deviceName: String
+    let environmentText: String
+    let recordingSDKVersion: String
     let requestCount: Int
     let failedRequestCount: Int
     let screens: [SessionReportScreenHeader]
@@ -36,6 +38,10 @@ struct SessionReportSummary {
             forHardwareIdentifier: metadata.deviceModel,
             isSimulator: metadata.isSimulator ?? false
         )
+        environmentText = [metadata.buildConfiguration, metadata.environmentName]
+            .map { $0 ?? TraceMetadata.unavailableValue }
+            .joined(separator: " · ")
+        recordingSDKVersion = metadata.sdkVersion ?? TraceMetadata.unavailableValue
         requestCount = numberedInteractions.count
         screens = session.screens.enumerated().map { index, screen in
             SessionReportScreenHeader(number: index + 1, screen: screen)

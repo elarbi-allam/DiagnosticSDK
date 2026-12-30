@@ -80,8 +80,10 @@ struct PlainTextSessionReportRenderer: SessionReportRendering {
         PlainTextReportLayout.alignedPairs([
             ("Application", summary.bundleIdentifier),
             ("Version", summary.appVersionText),
+            ("Environment", summary.environmentText),
             ("Device", summary.deviceName),
             ("OS", summary.osVersionText),
+            ("Recorded with", "DiagnosticSDK \(summary.recordingSDKVersion)"),
             ("Session ID", summary.sessionId),
             ("Started", summary.startedAtText)
         ], separator: " : ")

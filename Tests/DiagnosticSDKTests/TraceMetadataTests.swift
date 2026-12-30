@@ -4,7 +4,20 @@ import XCTest
 final class TraceMetadataTests: XCTestCase {
 
     func testMissingBuildAndBundleIdentifierAreShownAsUnavailable() {
-        let metadata = TraceMetadata(appVersion: "2.1", appBuild: nil, bundleIdentifier: nil, osVersion: "18.0", deviceModel: "iPhone17,1", isSimulator: false)
+        let metadata = TraceMetadata(
+            appName: nil,
+            appVersion: "2.1",
+            appBuild: nil,
+            bundleIdentifier: nil,
+            osVersion: "18.0",
+            deviceModel: "iPhone17,1",
+            isSimulator: false,
+            language: nil,
+            timeZone: nil,
+            buildConfiguration: nil,
+            environmentName: nil,
+            sdkVersion: nil
+        )
 
         let snapshotMetadata = DiagnosticSessionSnapshot.Metadata(traceMetadata: metadata)
 
@@ -28,5 +41,23 @@ final class TraceMetadataTests: XCTestCase {
 
         XCTAssertNil(metadata.appBuild)
         XCTAssertNil(metadata.bundleIdentifier)
+        XCTAssertNil(metadata.sdkVersion)
+        XCTAssertEqual(DiagnosticSessionSnapshot.Metadata(traceMetadata: metadata).sdkVersion, "-")
+    }
+
+    func testSessionFilesCarryTheSDKVersion() throws {
+        let decodedSession = try SessionTraceJSONCodec.decode(from: SessionTraceJSONCodec.encode(SessionTrace()))
+
+        XCTAssertEqual(decodedSession.metadata.sdkVersion, DiagnosticSDKVersion.current)
+    }
+
+    func testEnvironmentNameSetAfterTheSessionStartedIsShown() {
+        let formerConfiguration = DiagnosticConfiguration.current
+        defer { DiagnosticConfiguration.current = formerConfiguration }
+        let store = DiagnosticSessionStore()
+
+        DiagnosticConfiguration.current = DiagnosticConfiguration(environmentName: "Staging")
+
+        XCTAssertEqual(store.makeSnapshot().metadata.environmentName, "Staging")
     }
 }

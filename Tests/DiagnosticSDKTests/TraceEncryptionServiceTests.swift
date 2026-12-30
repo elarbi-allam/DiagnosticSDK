@@ -11,6 +11,7 @@ final class TraceEncryptionServiceTests: XCTestCase {
 
         XCTAssertTrue(wrapper.isEncrypted)
         XCTAssertEqual(wrapper.version, 2)
+        XCTAssertEqual(wrapper.sdkVersion, DiagnosticSDKVersion.current)
         XCTAssertEqual(wrapper.keyDerivation, "PBKDF2-SHA256")
         XCTAssertEqual(wrapper.keyDerivationIterations, 600_000)
         XCTAssertEqual(Data(base64Encoded: wrapper.salt)?.count, 16)

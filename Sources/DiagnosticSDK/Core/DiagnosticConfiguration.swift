@@ -105,6 +105,8 @@ public struct DiagnosticConfiguration {
 
     public var isScreenshotCaptureEnabled: Bool
 
+    public var environmentName: String?
+
     public init(
         triggers: DiagnosticTrigger = .all,
         floatingButtonColor: UIColor = DiagnosticConfiguration.defaultFloatingButtonColor,
@@ -120,7 +122,8 @@ public struct DiagnosticConfiguration {
         captureLimits: DiagnosticCaptureLimits = .standard,
         logsRequestsToConsole: Bool = false,
         logsRequestPathsPublicly: Bool = false,
-        isScreenshotCaptureEnabled: Bool = true
+        isScreenshotCaptureEnabled: Bool = true,
+        environmentName: String? = nil
     ) {
         self.triggers = triggers
         self.floatingButtonColor = floatingButtonColor
@@ -137,6 +140,7 @@ public struct DiagnosticConfiguration {
         self.logsRequestsToConsole = logsRequestsToConsole
         self.logsRequestPathsPublicly = logsRequestPathsPublicly
         self.isScreenshotCaptureEnabled = isScreenshotCaptureEnabled
+        self.environmentName = environmentName
     }
 }
 
@@ -173,6 +177,6 @@ extension DiagnosticConfiguration {
 }
 
 enum DiagnosticSDKVersion {
-    /// The released version, shown in the text report. Change it with every release tag.
+    /// The released version, shown in the dashboard and in shared files. Change it with every release tag.
     static let current = "2.1.0"
 }
