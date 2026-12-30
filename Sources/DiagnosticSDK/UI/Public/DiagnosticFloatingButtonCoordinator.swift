@@ -20,7 +20,7 @@ final class DiagnosticFloatingButtonCoordinator {
     static let shared = DiagnosticFloatingButtonCoordinator(replaySessionStatus: ReplayManager.shared)
 
     private let replaySessionStatus: ReplaySessionStatusProviding
-    private var window: DiagnosticFloatingButtonWindow?
+    private var window: DiagnosticPassthroughWindow?
     private var observers: [NSObjectProtocol] = []
     private var replaySessionCancellable: AnyCancellable?
     private var isStarted = false
@@ -199,13 +199,13 @@ final class DiagnosticFloatingButtonCoordinator {
         }
 
         let configuration = DiagnosticConfiguration.current
-        let overlay: DiagnosticFloatingButtonWindow
+        let overlay: DiagnosticPassthroughWindow
 
         if let scene = HostWindowCatalog.foregroundWindowScene() {
-            overlay = DiagnosticFloatingButtonWindow(windowScene: scene)
+            overlay = DiagnosticPassthroughWindow(windowScene: scene)
         } else if let hostWindow = HostWindowCatalog.firstHostWindowWithRootViewController() {
             // Application without scenes: mirror the host window's geometry.
-            overlay = DiagnosticFloatingButtonWindow(frame: hostWindow.frame)
+            overlay = DiagnosticPassthroughWindow(frame: hostWindow.frame)
         } else {
             // No window anywhere yet — a later activation will call us back.
             print("ℹ️ [DiagnosticSDK] Floating button: no window available yet, will retry")
@@ -254,24 +254,6 @@ final class DiagnosticFloatingButtonCoordinator {
 
     private func restackOverlayWindow() {
         window?.stackAboveHostWindows(using: .floatingButton)
-    }
-}
-
-// MARK: - Overlay window
-
-/// Overlay window that only captures touches inside `interactiveFrame`.
-final class DiagnosticFloatingButtonWindow: UIWindow, DiagnosticOverlayWindow {
-
-    /// Frame of the button, in window coordinates. Everything outside falls through.
-    var interactiveFrame: CGRect = .zero
-
-    override var canBecomeKey: Bool {
-        false
-    }
-
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard !isHidden, rootViewController?.view.isHidden == false, !interactiveFrame.isEmpty else { return false }
-        return interactiveFrame.contains(point)
     }
 }
 
