@@ -15,6 +15,7 @@ final class LiveSessionViewModel: ObservableObject {
     @Published private(set) var filteringResult = TraceListFilteringResult.empty
     @Published private(set) var isClearUndoAvailable = false
     @Published var shareItem: LiveSessionShareItem?
+    @Published var archiveRequest: SessionArchiveRequest?
     @Published var exportErrorMessage: String?
     @Published var historySaveResultMessage: String?
     @Published private(set) var isExporting = false
@@ -232,6 +233,11 @@ final class LiveSessionViewModel: ObservableObject {
         store.exportSessionSafely(password: password) { [weak self] exportedURL in
             self?.finishExport(sharing: exportedURL, failureMessage: "The encrypted export could not be created.")
         }
+    }
+
+    func shareArchive() {
+        commitPendingClear()
+        archiveRequest = .withEveryScreenshot
     }
 
     private func beginExport() {

@@ -118,10 +118,14 @@ struct LiveSessionView: View {
             Button(verbatim: "Readable Report (HTML)") {
                 viewModel.exportReadableReport(format: .html)
             }
+            Button(verbatim: "ZIP Archive", action: viewModel.shareArchive)
             Button(verbatim: "Cancel", role: .cancel) {}
         }
         .sheet(item: $viewModel.shareItem) { item in
             DiagnosticActivityView(activityItems: [item.url])
+        }
+        .sheet(item: $viewModel.archiveRequest) { request in
+            SessionArchiveView(request: request)
         }
         .sheet(item: $viewModel.mismatchTarget) { target in
             ReplayMismatchView(target: target)
