@@ -28,6 +28,7 @@ No proxy, no certificate.
 | 🗺️ | **Screen Map** | Requests filed under the screen that started them, in navigation order. |
 | 🗂️ | **Session History** | Save, import, share and delete sessions on the phone. Every share also keeps a copy here. |
 | ▶️ | **Replay** | Matching requests get the recorded response. Edit a response or simulate a network error. |
+| 📸 | **Captures** | Take screenshots of your app, add notes, and share them with the session in one ZIP. |
 | 🔐 | **Safe Export** | Share a session encrypted with a password (AES-256-GCM). |
 | ⏱️ | **Timing** | DNS, connection, TLS, server wait and download, explained for each request. |
 
@@ -49,7 +50,7 @@ https://github.com/elarbi-allam/DiagnosticSDK.git
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/elarbi-allam/DiagnosticSDK.git", from: "2.0.0")
+    .package(url: "https://github.com/elarbi-allam/DiagnosticSDK.git", from: "2.2.0")
 ]
 ```
 
