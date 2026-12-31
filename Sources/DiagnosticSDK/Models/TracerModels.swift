@@ -7,7 +7,7 @@ import UIKit
 public struct SessionTrace: Codable {
     public let sessionId: String
     public let startedAt: Date
-    public let metadata: TraceMetadata
+    public internal(set) var metadata: TraceMetadata
     public var screens: [ScreenNode]
     public var responseOverrides: [String: ReplayResponseOverride]?
     
@@ -25,12 +25,18 @@ public struct SessionTrace: Codable {
 public struct TraceMetadata: Codable {
     public static let unavailableValue = "-"
 
+    public let appName: String?
     public let appVersion: String
     public let appBuild: String?
     public let bundleIdentifier: String?
     public let osVersion: String
     public let deviceModel: String
     public let isSimulator: Bool?
+    public let language: String?
+    public let timeZone: String?
+    public let buildConfiguration: String?
+    public internal(set) var environmentName: String?
+    public let sdkVersion: String?
     
     /// Generates metadata based on current device and bundle information.
     public static func current() -> TraceMetadata {
@@ -46,13 +52,28 @@ public struct TraceMetadata: Codable {
         
         let simulatorModelIdentifier = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
         return TraceMetadata(
+            appName: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+                ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String,
             appVersion: appVersion,
             appBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String,
             bundleIdentifier: Bundle.main.bundleIdentifier,
             osVersion: osVersion,
             deviceModel: simulatorModelIdentifier ?? modelCode,
-            isSimulator: simulatorModelIdentifier != nil
+            isSimulator: simulatorModelIdentifier != nil,
+            language: Locale.preferredLanguages.first,
+            timeZone: TimeZone.current.identifier,
+            buildConfiguration: compiledBuildConfiguration,
+            environmentName: DiagnosticConfiguration.current.environmentName,
+            sdkVersion: DiagnosticSDKVersion.current
         )
+    }
+
+    private static var compiledBuildConfiguration: String {
+#if DEBUG
+        return "Debug"
+#else
+        return "Release"
+#endif
     }
 }
 

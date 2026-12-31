@@ -12,7 +12,7 @@ final class ScreenshotCaptureCoordinator: ObservableObject {
 
     private let library: ScreenshotLibrary
     private let activation: ScreenshotCaptureActivation
-    private let previewPresenter = ScreenshotPreviewPresenter()
+    private let feedbackPresenter = ScreenshotFeedbackPresenter()
     private var pendingSaveCount = 0 {
         didSet { isBusy = pendingSaveCount >= Self.maximumPendingSaveCount }
     }
@@ -34,61 +34,25 @@ final class ScreenshotCaptureCoordinator: ObservableObject {
             : DiagnosticContext.shared.currentScreen
 
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        previewPresenter.showCaptureFlash()
+        feedbackPresenter.showCaptureFlash()
         pendingSaveCount += 1
-        let save = Task {
-            try await library.add(image, capturedAt: capturedAt, trackedScreenName: trackedScreenName)
-        }
         Task {
-            await previewPresenter.showPreview(of: image) { [weak self] action in
-                self?.perform(action, onScreenshotSavedBy: save)
+            do {
+                _ = try await library.add(image, capturedAt: capturedAt, trackedScreenName: trackedScreenName)
+            } catch {
+                feedbackPresenter.showFailure(title: "Screenshot not saved", reason: error.localizedDescription)
             }
-            await finish(save)
+            pendingSaveCount -= 1
         }
     }
 
     func turnOff() {
-        previewPresenter.dismiss()
         Task {
             do {
                 try await activation.deactivate()
             } catch {
-                previewPresenter.showFailure(title: "Screenshots not deleted", reason: error.localizedDescription)
+                feedbackPresenter.showFailure(title: "Screenshots not deleted", reason: error.localizedDescription)
             }
-        }
-    }
-
-    func dismissPreview() {
-        previewPresenter.dismiss()
-    }
-
-    private func finish(_ save: Task<CapturedScreenshot, Error>) async {
-        do {
-            _ = try await save.value
-        } catch {
-            previewPresenter.showFailure(title: "Screenshot not saved", reason: error.localizedDescription)
-        }
-        pendingSaveCount -= 1
-    }
-
-    private func perform(_ action: ScreenshotAction, onScreenshotSavedBy save: Task<CapturedScreenshot, Error>) {
-        Task {
-            guard let screenshot = try? await save.value else { return }
-            if action == .delete {
-                await delete(screenshot)
-            } else {
-                DiagnosticUIManager.shared.presentDashboard(
-                    at: .capture(ScreenshotActionRequest(screenshotID: screenshot.id, action: action))
-                )
-            }
-        }
-    }
-
-    private func delete(_ screenshot: CapturedScreenshot) async {
-        do {
-            try await library.delete([screenshot])
-        } catch {
-            previewPresenter.showFailure(title: "Screenshot not deleted", reason: error.localizedDescription)
         }
     }
 }

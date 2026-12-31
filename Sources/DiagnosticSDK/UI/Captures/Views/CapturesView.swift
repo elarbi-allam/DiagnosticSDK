@@ -1,25 +1,13 @@
 import SwiftUI
 
 struct CapturesView: View {
-    @StateObject private var viewModel: CapturesViewModel
+    @StateObject private var viewModel = CapturesViewModel(library: .shared, activation: .shared)
 
     @State private var screenshotFrames: [CapturedScreenshot.ID: CGRect] = [:]
-
-    private let actionRequest: ScreenshotActionRequest?
-
-    init(actionRequest: ScreenshotActionRequest?) {
-        self.actionRequest = actionRequest
-        _viewModel = StateObject(wrappedValue: CapturesViewModel(
-            library: .shared,
-            activation: .shared,
-            actionRequest: actionRequest
-        ))
-    }
 
     var body: some View {
         content
             .task { await viewModel.load() }
-            .onChange(of: actionRequest, perform: viewModel.receive)
             .onDisappear(perform: viewModel.commitPendingDeletion)
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarLeading) {
@@ -112,7 +100,7 @@ struct CapturesView: View {
             DiagnosticEmptyStateView(
                 title: "Screenshots are off",
                 systemImage: "camera.viewfinder",
-                message: "Turn them on to show the camera button over your app."
+                message: "Turn them on to show the camera button over your app. They are off each time the app starts."
             )
         } else if !viewModel.visibleScreenshots.isEmpty {
             screenshotList

@@ -156,7 +156,8 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 | 🎨 **Floating button** | `floatingButtonColor`, `…TintColor`, `…Opacity`, `…SystemImageName`, `…Size`, `…InitialPosition`, `…PersistsPosition` | yellow ladybug, 52 pt |
 | 🔑 **Sharing** | `invalidatesTokensWhenSharing`, `exportRedaction` | tokens invalidated, nothing masked |
 | 📦 **Capture limits** | `captureLimits` | 2 MiB per body, 48 MiB per session, 5,000 requests |
-| 📸 **Screenshots** | `isScreenshotCaptureEnabled` | on |
+| 📸 **Screenshots** | `isScreenshotCaptureEnabled` | available, off at each launch |
+| 🏷️ **Environment** | `environmentName` | none |
 | 🖥️ **Xcode console** | `logsRequestsToConsole`, `logsRequestPathsPublicly` | off |
 
 **[Every option, explained →](https://diagnostic-sdk.allamelarbi.com/docs/configuration)**
@@ -196,19 +197,20 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 
 **Screenshots**
 
+- Screenshots are off each time the app starts. Turn them on with the switch at the top of **Captures** to show the camera button.
 - The camera button has its own place on screen, separate from the floating button. It stays visible over your app and inside the dashboard as long as screenshots are on. Drag it anywhere: it moves to the nearest side, and its place is remembered when `floatingButtonPersistsPosition` is on.
-- Touch and hold the camera button, or right-click it on iPad, to open **Captures** or turn screenshots off. The switch at the top of **Captures** turns them off too, and back on. Turning them off deletes the screenshots, after a confirmation. The choice is remembered.
+- Touch and hold the camera button, or right-click it on iPad, to open **Captures** or turn screenshots off. The switch at the top of **Captures** turns them off too. Turning them off deletes the screenshots, after a confirmation.
 - Set `isScreenshotCaptureEnabled` to `false` to remove the camera button and the **Captures** tab.
 - In **Captures**, choose **By Screen** for one card per screen, or **By Time** for every image from newest to oldest. The choice is remembered. The menu of a card selects, shares or deletes all the images of that screen.
 - **Share as ZIP**, in **Captures** or in the Live export menu, puts the current session and the screenshots you pick in one file. Choose the session formats: session file, HTML report, text report, encrypted session. Your choice of formats is remembered. The password protects the encrypted session only, not the rest of the ZIP. A large export shows its progress and can be cancelled.
 - Screenshots show your app without the SDK controls. Share or delete one, several or all of them: tap **Select**, then slide across the images to pick several at once.
-- After a capture, tap the thumbnail to open it, or touch and hold it to add a note, annotate, share or delete. The same actions are in **Captures**.
+- A flash and the number on the camera button confirm each capture. Nothing else covers your app. Open, note, annotate, share or delete the images in **Captures**.
 - Notes are added to the ZIP in `Screenshots/Notes.txt`. They are not sent with **Images Only**.
 - A green mark shows the screenshots you already shared. It goes away when you annotate the image or change its note.
 - They belong to the current session: they are kept while the app runs, never backed up, and deleted the next time the app starts. Share the ones you need before closing the app. **Clear** in Live keeps them.
 - Use **Annotate** to draw on a screenshot. Token invalidation and masking don't apply to images: cover sensitive data before sharing.
 - The system keyboard and protected content may be missing from the image.
-- To take a screenshot from your own code, call `DiagnosticUIManager.shared.captureScreenshot()`.
+- To take a screenshot from your own code, call `DiagnosticUIManager.shared.captureScreenshot()`. It does nothing while screenshots are off.
 - Accessibility identifier of the camera button: `diagnostic.screenshotButton`.
 
 **Replay**
@@ -220,7 +222,15 @@ networkInterceptor.start(configuration: DiagnosticConfiguration(
 
 **Session details**
 
-- Each session records the app version, build, bundle identifier, iOS version and device. A value the app does not provide is shown as `-`, never guessed.
+- Tap the session at the top of **Live** or of a recorded session to see its details by role, in three tabs: **Session**, **App** and **Device**. Swipe to change tab, or copy everything in one tap.
+- Set `environmentName` (for example `"Staging"`) to show which environment the session comes from. Without it, the line is not displayed. The Debug or Release configuration is recorded automatically.
+- Session files, encrypted files, HTML reports and text reports carry the DiagnosticSDK version that recorded them. Both reports show the same details, grouped by role. In an encrypted file, this version is readable without the password.
+- Any other value that is not available, for example in an older file, is shown as `-`, never guessed.
+
+**About**
+
+- Tap ⓘ in **Live** to see the installed version, open the changelog, see what the website offers (guided tour, Session Studio, Playground, documentation) and to report a bug. Open the website on a computer: it is made for a large screen.
+- The bug report opens GitHub in the browser with the SDK version, iOS version and device filled in. It never includes your app's name or data, and the SDK itself sends nothing.
 
 </details>
 

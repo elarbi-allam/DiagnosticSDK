@@ -41,6 +41,7 @@ extension DiagnosticSessionSnapshot.Interaction {
 extension DiagnosticSessionSnapshot.Metadata {
     init(traceMetadata: TraceMetadata) {
         self.init(
+            appName: traceMetadata.appName ?? TraceMetadata.unavailableValue,
             appVersion: traceMetadata.appVersion,
             appBuild: traceMetadata.appBuild ?? TraceMetadata.unavailableValue,
             bundleIdentifier: traceMetadata.bundleIdentifier ?? TraceMetadata.unavailableValue,
@@ -49,7 +50,12 @@ extension DiagnosticSessionSnapshot.Metadata {
             deviceName: DeviceModelCatalog.displayName(
                 forHardwareIdentifier: traceMetadata.deviceModel,
                 isSimulator: traceMetadata.isSimulator ?? false
-            )
+            ),
+            language: traceMetadata.language ?? TraceMetadata.unavailableValue,
+            timeZone: traceMetadata.timeZone ?? TraceMetadata.unavailableValue,
+            buildConfiguration: traceMetadata.buildConfiguration ?? TraceMetadata.unavailableValue,
+            environmentName: traceMetadata.environmentName ?? TraceMetadata.unavailableValue,
+            sdkVersion: traceMetadata.sdkVersion ?? TraceMetadata.unavailableValue
         )
     }
 }
@@ -58,7 +64,20 @@ extension DiagnosticSessionSnapshot {
     static let empty = DiagnosticSessionSnapshot(
         sessionId: "",
         startedAt: Date(timeIntervalSince1970: 0),
-        metadata: Metadata(appVersion: "", appBuild: "", bundleIdentifier: "", osVersion: "", deviceModel: "", deviceName: ""),
+        metadata: Metadata(
+            appName: "",
+            appVersion: "",
+            appBuild: "",
+            bundleIdentifier: "",
+            osVersion: "",
+            deviceModel: "",
+            deviceName: "",
+            language: "",
+            timeZone: "",
+            buildConfiguration: "",
+            environmentName: "",
+            sdkVersion: ""
+        ),
         screens: []
     )
 

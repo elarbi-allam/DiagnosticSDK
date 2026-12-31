@@ -6,6 +6,7 @@ struct LiveSessionView: View {
     @StateObject private var viewModel = LiveSessionViewModel()
     @State private var isExportOptionsPresented = false
     @State private var isSafeExportDialogPresented = false
+    @State private var isAboutPresented = false
     
     var body: some View {
         VStack(spacing: 0) {
@@ -39,9 +40,7 @@ struct LiveSessionView: View {
                     List {
                         TraceSessionHeaderSection(
                             sessionTitle: "Live session",
-                            sessionId: viewModel.snapshot.sessionId,
-                            startedAt: viewModel.snapshot.startedAt,
-                            metadata: viewModel.snapshot.metadata
+                            snapshot: viewModel.snapshot
                         )
 
                         if viewModel.isTipsCardVisible {
@@ -98,8 +97,9 @@ struct LiveSessionView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.isClearUndoAvailable)
         .onDisappear(perform: viewModel.commitPendingClear)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
+            ToolbarItemGroup(placement: .navigationBarLeading) {
                 exportButton
+                aboutButton
             }
         }
         .confirmationDialog(Text(verbatim: "Choose export type"), isPresented: $isExportOptionsPresented, titleVisibility: .visible) {
@@ -123,6 +123,9 @@ struct LiveSessionView: View {
         }
         .sheet(item: $viewModel.shareItem) { item in
             DiagnosticActivityView(activityItems: [item.url])
+        }
+        .sheet(isPresented: $isAboutPresented) {
+            AboutView()
         }
         .sheet(item: $viewModel.archiveRequest) { request in
             SessionArchiveView(request: request)
@@ -196,6 +199,15 @@ struct LiveSessionView: View {
         }
     }
     
+    private var aboutButton: some View {
+        Button {
+            isAboutPresented = true
+        } label: {
+            Image(systemName: "info.circle")
+        }
+        .accessibilityLabel(verbatim: "About DiagnosticSDK")
+    }
+
     private var liveControlsBar: some View {
         HStack(spacing: 12) {
             Label(verbatim: viewModel.requestCountTitle, systemImage: "network")

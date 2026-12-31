@@ -33,7 +33,8 @@ enum TraceEncryptionService {
             keyDerivation: passwordKeyDerivationName,
             keyDerivationIterations: passwordKeyDerivationIterations,
             salt: salt.base64EncodedString(),
-            encryptedData: combined.base64EncodedString()
+            encryptedData: combined.base64EncodedString(),
+            sdkVersion: DiagnosticSDKVersion.current
         )
     }
 

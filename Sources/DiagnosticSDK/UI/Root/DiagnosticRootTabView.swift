@@ -10,19 +10,11 @@ enum DiagnosticRootTab: Hashable {
 enum DiagnosticDashboardDestination {
     case live
     case captures
-    case capture(ScreenshotActionRequest)
 
     var tab: DiagnosticRootTab {
         switch self {
         case .live: return .live
-        case .captures, .capture: return .captures
-        }
-    }
-
-    var screenshotActionRequest: ScreenshotActionRequest? {
-        switch self {
-        case .live, .captures: return nil
-        case .capture(let request): return request
+        case .captures: return .captures
         }
     }
 }
@@ -83,7 +75,7 @@ struct DiagnosticRootTabView: View {
                 .tag(DiagnosticRootTab.replay)
 
             if DiagnosticConfiguration.current.isScreenshotCaptureEnabled {
-                tabContent(title: "Captures") { CapturesView(actionRequest: route.destination.screenshotActionRequest) }
+                tabContent(title: "Captures") { CapturesView() }
                     .tabItem {
                         Label(verbatim: "Captures", systemImage: "camera.viewfinder")
                     }

@@ -32,7 +32,7 @@ final class CapturesViewModel: ObservableObject {
     @Published private(set) var selectedIDs: Set<CapturedScreenshot.ID> = []
     @Published private(set) var expandedSectionIDs: Set<ScreenshotSection.ID> = []
     @Published private(set) var pendingDeletion: [CapturedScreenshot] = []
-    @Published private(set) var isCaptureActive = true
+    @Published private(set) var isCaptureActive = false
     @Published var isDeactivationConfirmationPresented = false
     @Published var archiveRequest: SessionArchiveRequest?
     @Published var shareItem: ScreenshotShareItem?
@@ -45,7 +45,6 @@ final class CapturesViewModel: ObservableObject {
     private let activation: ScreenshotCaptureActivation
     private let userDefaults: UserDefaults
     private var screenshotsByTime: [CapturedScreenshot] = []
-    private var actionRequest: ScreenshotActionRequest?
     private var slideSelection: ScreenshotSlideSelection?
     private var screenshotsCancellable: AnyCancellable?
     private var pendingDeletionTask: Task<Void, Never>?
@@ -53,12 +52,10 @@ final class CapturesViewModel: ObservableObject {
     init(
         library: ScreenshotLibrary,
         activation: ScreenshotCaptureActivation,
-        actionRequest: ScreenshotActionRequest? = nil,
         userDefaults: UserDefaults = .standard
     ) {
         self.library = library
         self.activation = activation
-        self.actionRequest = actionRequest
         self.userDefaults = userDefaults
         arrangement = userDefaults.string(forKey: Self.arrangementDefaultsKey)
             .flatMap(ScreenshotArrangement.init) ?? .byScreen
@@ -112,15 +109,6 @@ final class CapturesViewModel: ObservableObject {
     func load() async {
         await library.refresh()
         hasLoadedScreenshots = true
-        performRequestedAction()
-    }
-
-    func receive(_ request: ScreenshotActionRequest?) {
-        guard let request else { return }
-        actionRequest = request
-        guard hasLoadedScreenshots else { return }
-        endSelection()
-        performRequestedAction()
     }
 
     func isExpanded(_ section: ScreenshotSection) -> Bool {
@@ -317,13 +305,6 @@ final class CapturesViewModel: ObservableObject {
         let screenshots = visibleScreenshots
         guard let initialIndex = screenshots.firstIndex(where: { $0.id == screenshot.id }) else { return }
         viewerItem = ScreenshotViewerItem(screenshots: screenshots, initialIndex: initialIndex)
-    }
-
-    private func performRequestedAction() {
-        guard let request = actionRequest else { return }
-        actionRequest = nil
-        guard let requestedScreenshot = visibleScreenshots.first(where: { $0.id == request.screenshotID }) else { return }
-        perform(request.action, on: requestedScreenshot)
     }
 
     private var unsharedCountText: String? {
