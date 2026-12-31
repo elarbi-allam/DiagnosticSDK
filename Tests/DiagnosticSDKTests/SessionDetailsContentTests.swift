@@ -8,7 +8,7 @@ final class SessionDetailsContentTests: XCTestCase {
     func testDetailsAreGroupedByRole() {
         let content = SessionDetailsContent(snapshot: makeSnapshot(interactions: []))
 
-        XCTAssertEqual(content.groups.map(\.title), ["Session", "Application", "Environment", "Device", "DiagnosticSDK"])
+        XCTAssertEqual(content.groups.map(\.role), [.session, .application, .environment, .device, .sdk])
     }
 
     func testDurationEndsWithTheLastResponse() {
@@ -24,6 +24,41 @@ final class SessionDetailsContentTests: XCTestCase {
 
         XCTAssertEqual(value(of: "Duration", in: content), "-")
         XCTAssertEqual(value(of: "Recorded with", in: content), "-")
+        XCTAssertEqual(content.headline, "")
+    }
+
+    func testHeadlineSkipsTheValuesAnOlderFileDoesNotContain() throws {
+        let content = SessionDetailsContent(session: try makeOlderSession())
+
+        XCTAssertEqual(content.headline, "Version 1.0 · iPhone 14 Pro · iOS 17.0")
+    }
+
+    func testCopiedDetailsKeepTheRolesAndTheMissingValues() throws {
+        let copiedText = SessionDetailsContent(session: try makeOlderSession()).plainText
+
+        XCTAssertTrue(copiedText.contains("Application\nName: -\nVersion: 1.0"))
+        XCTAssertTrue(copiedText.contains("DiagnosticSDK\nRecorded with: -"))
+    }
+
+    func testTheEnvironmentNameIsListedOnlyWhenTheAppProvidesIt() throws {
+        var session = try makeOlderSession()
+        XCTAssertEqual(environmentRowTitles(of: session), ["Configuration"])
+
+        session.metadata.environmentName = "Staging"
+        XCTAssertEqual(environmentRowTitles(of: session), ["Name", "Configuration"])
+    }
+
+    private func environmentRowTitles(of session: SessionTrace) -> [String]? {
+        SessionDetailsContent(session: session).groups.first { $0.role == .environment }?.rows.map(\.title)
+    }
+
+    private func makeOlderSession() throws -> SessionTrace {
+        var session = SessionTrace()
+        session.metadata = try JSONDecoder().decode(
+            TraceMetadata.self,
+            from: Data(#"{"appVersion":"1.0","osVersion":"17.0","deviceModel":"iPhone15,2"}"#.utf8)
+        )
+        return session
     }
 
     private func value(of title: String, in content: SessionDetailsContent) -> String? {

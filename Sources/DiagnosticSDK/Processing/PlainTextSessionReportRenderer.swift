@@ -16,7 +16,7 @@ struct PlainTextSessionReportRenderer: SessionReportRendering {
 
     func renderDocumentStart(_ summary: SessionReportSummary) -> String {
         var lines = PlainTextReportLayout.logoLines(sdkVersion: sdkVersion)
-        lines += [""] + PlainTextReportLayout.box(title: "SESSION", rows: sessionRows(of: summary))
+        lines += [""] + detailsLines(of: summary.details)
         lines += [""] + PlainTextReportLayout.box(title: "SUMMARY", rows: summaryRows(of: summary))
         lines += [""] + PlainTextReportLayout.box(title: "HOSTS", rows: PlainTextReportLayout.table(
             columns: [.init(title: "Host"), .init(title: "Requests", isRightAligned: true), .init(title: "Failed", isRightAligned: true)],
@@ -76,17 +76,14 @@ struct PlainTextSessionReportRenderer: SessionReportRendering {
         "\n" + PlainTextReportLayout.banner("END OF REPORT") + "\n"
     }
 
-    private func sessionRows(of summary: SessionReportSummary) -> [String] {
-        PlainTextReportLayout.alignedPairs([
-            ("Application", summary.bundleIdentifier),
-            ("Version", summary.appVersionText),
-            ("Environment", summary.environmentText),
-            ("Device", summary.deviceName),
-            ("OS", summary.osVersionText),
-            ("Recorded with", "DiagnosticSDK \(summary.recordingSDKVersion)"),
-            ("Session ID", summary.sessionId),
-            ("Started", summary.startedAtText)
-        ], separator: " : ")
+    private func detailsLines(of details: SessionDetailsContent) -> [String] {
+        let keyWidth = details.groups.flatMap(\.rows).map(\.title.count).max() ?? 0
+        let groupLines = details.groups.enumerated().flatMap { index, group in
+            [PlainTextReportLayout.rule(title: group.role.rawValue.uppercased(), kind: index == 0 ? .top : .divider)]
+                + PlainTextReportLayout.alignedPairs(group.rows.map { ($0.title, $0.value) }, separator: " : ", minimumKeyWidth: keyWidth)
+                    .map(PlainTextReportLayout.framed)
+        }
+        return groupLines + [PlainTextReportLayout.rule(title: nil, kind: .bottom)]
     }
 
     private func summaryRows(of summary: SessionReportSummary) -> [String] {
@@ -222,8 +219,8 @@ enum PlainTextReportLayout {
         [rule(title: title, kind: .top)] + rows.map(framed) + [rule(title: nil, kind: .bottom)]
     }
 
-    static func alignedPairs(_ pairs: [(String, String)], separator: String) -> [String] {
-        let keyWidth = pairs.map(\.0.count).max() ?? 0
+    static func alignedPairs(_ pairs: [(String, String)], separator: String, minimumKeyWidth: Int = 0) -> [String] {
+        let keyWidth = max(pairs.map(\.0.count).max() ?? 0, minimumKeyWidth)
         return pairs.flatMap { key, value in
             let prefix = padded(key, toWidth: keyWidth) + separator
             return wrapped(prefix + value, continuationIndentation: String(repeating: " ", count: min(prefix.count, contentWidth / 2)))

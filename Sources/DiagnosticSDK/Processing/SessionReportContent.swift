@@ -1,14 +1,8 @@
 import Foundation
 
 struct SessionReportSummary {
-    let sessionId: String
+    let details: SessionDetailsContent
     let startedAtText: String
-    let bundleIdentifier: String
-    let appVersionText: String
-    let osVersionText: String
-    let deviceName: String
-    let environmentText: String
-    let recordingSDKVersion: String
     let requestCount: Int
     let failedRequestCount: Int
     let screens: [SessionReportScreenHeader]
@@ -19,29 +13,13 @@ struct SessionReportSummary {
 
     private static let slowestRequestLimit = 3
 
-    var applicationText: String {
-        [bundleIdentifier, "App \(appVersionText)", osVersionText, deviceName].joined(separator: " · ")
-    }
-
     init(session: SessionTrace, redactor: SessionTraceRedactor) {
-        let metadata = session.metadata
         let numberedInteractions = session.screens
             .flatMap(\.networkInteractions)
             .enumerated()
             .map { (number: $0.offset + 1, interaction: $0.element, status: SessionReportStatus(response: $0.element.response)) }
-        sessionId = session.sessionId
+        details = SessionDetailsContent(session: session)
         startedAtText = SessionReportDateFormatting.dateTimeText(of: session.startedAt)
-        bundleIdentifier = metadata.bundleIdentifier ?? TraceMetadata.unavailableValue
-        appVersionText = "\(metadata.appVersion) (\(metadata.appBuild ?? TraceMetadata.unavailableValue))"
-        osVersionText = "iOS \(metadata.osVersion)"
-        deviceName = DeviceModelCatalog.displayName(
-            forHardwareIdentifier: metadata.deviceModel,
-            isSimulator: metadata.isSimulator ?? false
-        )
-        environmentText = [metadata.buildConfiguration, metadata.environmentName]
-            .map { $0 ?? TraceMetadata.unavailableValue }
-            .joined(separator: " · ")
-        recordingSDKVersion = metadata.sdkVersion ?? TraceMetadata.unavailableValue
         requestCount = numberedInteractions.count
         screens = session.screens.enumerated().map { index, screen in
             SessionReportScreenHeader(number: index + 1, screen: screen)

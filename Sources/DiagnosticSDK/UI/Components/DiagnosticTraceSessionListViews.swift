@@ -9,7 +9,7 @@ struct TraceSessionHeaderSection: View {
     var body: some View {
         Section {
             NavigationLink {
-                TraceSessionMetadataDetailView(snapshot: snapshot)
+                SessionDetailsView(snapshot: snapshot)
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(sessionTitle)
@@ -27,36 +27,6 @@ struct TraceSessionHeaderSection: View {
                 }
             }
             .padding(.vertical, 4)
-        }
-    }
-}
-
-struct TraceSessionMetadataDetailView: View {
-    let snapshot: DiagnosticSessionSnapshot
-    
-    var body: some View {
-        Form {
-            ForEach(SessionDetailsContent(snapshot: snapshot).groups) { group in
-                Section(verbatim: group.title) {
-                    ForEach(group.rows) { row in
-                        metadataRow(row.title, row.value)
-                    }
-                }
-            }
-        }
-        .navigationBarTitle(verbatim: "Session Details", displayMode: .inline)
-    }
-    
-    private func metadataRow(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.secondary)
-                .frame(width: 110, alignment: .leading)
-            Text(value)
-                .font(.body.weight(.medium))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

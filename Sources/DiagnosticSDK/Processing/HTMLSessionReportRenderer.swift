@@ -52,7 +52,7 @@ struct HTMLSessionReportRenderer: SessionReportRendering {
         \(overviewMarkup(value: summary.screens.count, label: SessionReportCountFormatting.noun("screen", count: summary.screens.count)))
         \(overviewMarkup(value: summary.hosts.count, label: SessionReportCountFormatting.noun("host", count: summary.hosts.count)))
         </p>
-        <details class="session-info"><summary>Session details</summary><p>\(escaped(summary.applicationText))</p><p>Environment: \(escaped(summary.environmentText))</p><p>Recorded with DiagnosticSDK \(escaped(summary.recordingSDKVersion))</p><p class="session-id">\(escaped(summary.sessionId))</p></details>
+        \(detailsMarkup(of: summary.details))
         </header>
         <div class="toolbar js-only">
         <input id="search" type="search" placeholder="Search path, host, method, status…" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -126,6 +126,17 @@ struct HTMLSessionReportRenderer: SessionReportRendering {
         </html>
 
         """
+    }
+
+    private func detailsMarkup(of details: SessionDetailsContent) -> String {
+        let headline = details.headline.isEmpty ? "" : "<p class=\"session-headline\">\(escaped(details.headline))</p>"
+        let groups = details.groups.map { group in
+            let rows = group.rows.map { row in
+                "<div><dt>\(escaped(row.title))</dt><dd\(classAttribute(row.isMissing ? "is-missing" : nil))>\(escaped(row.value))</dd></div>"
+            }.joined()
+            return "<section class=\"info-group\"><h2>\(escaped(group.role.rawValue))</h2><dl>\(rows)</dl></section>"
+        }.joined()
+        return "\(headline)<details class=\"session-info\"><summary>Session details</summary><div class=\"info-groups\">\(groups)</div></details>"
     }
 
     private func overviewMarkup(value: Int, label: String, isAlert: Bool = false) -> String {
@@ -323,8 +334,18 @@ struct HTMLSessionReportRenderer: SessionReportRendering {
     .session-info{margin-top:6px;font-size:13px;color:var(--muted)}
     .session-info>summary{cursor:pointer;color:var(--accent);font-weight:600;list-style:none}
     .session-info>summary::-webkit-details-marker{display:none}
-    .session-info p{margin:4px 0 0;overflow-wrap:anywhere}
-    .session-id{font:12px var(--mono)}
+    .session-info>summary::after{content:" ▾"}
+    .session-info[open]>summary::after{content:" ▴"}
+    .session-headline{margin:6px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+    .info-groups{columns:2 260px;column-gap:10px;margin-top:10px}
+    .info-group{break-inside:avoid;margin:0 0 10px;padding:10px 12px;border-radius:var(--radius);background:var(--surface)}
+    .info-group h2{margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+    .info-group dl{margin:0}
+    .info-group dl>div{display:flex;justify-content:space-between;gap:14px;padding:5px 0}
+    .info-group dl>div+div{border-top:.5px solid var(--separator)}
+    .info-group dt{flex:none;color:var(--muted)}
+    .info-group dd{margin:0;min-width:0;font-weight:600;color:var(--text);text-align:right;overflow-wrap:anywhere}
+    .info-group dd.is-missing{font-weight:400;color:var(--muted)}
     .toolbar{position:sticky;top:0;z-index:5;margin:10px -12px 0;padding:8px 12px 6px;background:color-mix(in srgb,var(--bg) 85%,transparent);-webkit-backdrop-filter:saturate(180%) blur(16px);backdrop-filter:saturate(180%) blur(16px);border-bottom:.5px solid var(--separator)}
     #search{width:100%;height:36px;padding:0 12px;border-radius:10px;border:none;background:var(--neutral-bg);color:var(--text);font:15px var(--sans);-webkit-appearance:none;appearance:none}
     #search:focus{outline:2px solid var(--accent);outline-offset:-1px}
