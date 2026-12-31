@@ -25,7 +25,7 @@ labels: bug
 
 | | |
 |---|---|
-| DiagnosticSDK version | <!-- e.g. 2.0.0 --> |
+| DiagnosticSDK version | <!-- e.g. 2.2.0 --> |
 | iOS version | <!-- e.g. 18.2 --> |
 | Device or simulator | <!-- e.g. iPhone 16 Pro, simulator --> |
 | Xcode version | <!-- e.g. 16.2 --> |
