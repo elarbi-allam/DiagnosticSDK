@@ -14,6 +14,7 @@ final class CapturesViewModelTests: XCTestCase {
         library = ScreenshotLibrary(fileStore: ScreenshotFileStore(rootDirectory: directory, sessionID: "current"))
         userDefaults = UserDefaults(suiteName: directory.lastPathComponent)
         activation = makeActivation()
+        activation.activate()
         for day in 1...3 {
             _ = try await library.add(
                 ScreenshotLibraryTests.image,
@@ -157,20 +158,6 @@ final class CapturesViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.summary.hasSuffix("3 not shared yet"))
     }
 
-    func testAnActionRequestedFromTheThumbnailStartsOnceLoaded() async {
-        let requested = library.screenshots[1]
-        let viewModel = CapturesViewModel(
-            library: library,
-            activation: activation,
-            actionRequest: ScreenshotActionRequest(screenshotID: requested.id, action: .editNote)
-        )
-
-        await viewModel.load()
-
-        XCTAssertEqual(viewModel.noteTarget, requested)
-        XCTAssertNil(viewModel.viewerItem)
-    }
-
     func testTappingWhileSelectingTogglesTheSelectionInsteadOfOpening() {
         let viewModel = CapturesViewModel(library: library, activation: activation, userDefaults: userDefaults)
         let screenshot = library.screenshots[1]
@@ -248,14 +235,15 @@ final class CapturesViewModelTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.fileURL.path))
     }
 
-    func testScreenshotsAreActiveUntilTurnedOffAndTheChoiceIsRemembered() async throws {
-        XCTAssertTrue(activation.isActive)
-
-        try await activation.deactivate()
+    func testScreenshotsAreOffAtEveryLaunchUntilTurnedOn() {
         XCTAssertFalse(makeActivation().isActive)
 
-        activation.activate()
-        XCTAssertTrue(makeActivation().isActive)
+        let viewModel = CapturesViewModel(library: library, activation: makeActivation(), userDefaults: userDefaults)
+        XCTAssertFalse(viewModel.isCaptureActive)
+
+        viewModel.setCaptureActive(true)
+        XCTAssertTrue(viewModel.isCaptureActive)
+        XCTAssertFalse(makeActivation().isActive)
     }
 
     func testTurningOffAsksBeforeDeletingScreenshots() async {
@@ -299,36 +287,6 @@ final class CapturesViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.archiveRequest?.selectedScreenshotIDs, [library.screenshots[1].id])
     }
 
-    func testTheRequestedScreenshotOpensOnceLoaded() async {
-        let requested = library.screenshots[1]
-        let viewModel = CapturesViewModel(
-            library: library,
-            activation: activation,
-            actionRequest: ScreenshotActionRequest(screenshotID: requested.id, action: .open)
-        )
-
-        await viewModel.load()
-        XCTAssertEqual(viewModel.viewerItem?.initialIndex, 1)
-
-        viewModel.viewerItem = nil
-        await viewModel.load()
-        XCTAssertNil(viewModel.viewerItem)
-    }
-
-    func testARequestReceivedWhileOpenIsPerformedEachTime() async {
-        let viewModel = CapturesViewModel(library: library, activation: activation, userDefaults: userDefaults)
-        await viewModel.load()
-        let requested = viewModel.visibleScreenshots[1]
-        viewModel.beginSelection()
-
-        for _ in 1...2 {
-            viewModel.receive(ScreenshotActionRequest(screenshotID: requested.id, action: .editNote))
-            XCTAssertEqual(viewModel.noteTarget, requested)
-            XCTAssertFalse(viewModel.isSelecting)
-            viewModel.noteTarget = nil
-        }
-    }
-
     private func addScreenshot(ofScreenNamed screenName: String) async throws -> CapturedScreenshot {
         try await library.add(
             ScreenshotLibraryTests.image,
@@ -340,8 +298,7 @@ final class CapturesViewModelTests: XCTestCase {
     private func makeActivation() -> ScreenshotCaptureActivation {
         ScreenshotCaptureActivation(
             library: library,
-            archiveWriter: SessionArchiveWriter(archivesDirectory: directory.appendingPathComponent("Archives", isDirectory: true)),
-            userDefaults: userDefaults
+            archiveWriter: SessionArchiveWriter(archivesDirectory: directory.appendingPathComponent("Archives", isDirectory: true))
         )
     }
 }

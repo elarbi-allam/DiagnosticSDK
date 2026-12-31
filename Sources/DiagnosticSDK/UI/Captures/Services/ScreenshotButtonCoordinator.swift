@@ -26,10 +26,6 @@ final class ScreenshotButtonCoordinator {
         window?.rootViewController as? ScreenshotButtonViewController
     }
 
-    var buttonEdge: DiagnosticScreenshotButtonPosition.Edge? {
-        buttonController?.position.edge
-    }
-
     func start() {
         guard cancellables.isEmpty, DiagnosticConfiguration.current.isScreenshotCaptureEnabled else { return }
         hostWindowStackObserver.start()

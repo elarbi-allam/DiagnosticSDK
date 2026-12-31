@@ -150,7 +150,6 @@ final class DiagnosticDashboardHostingController: UIHostingController<Diagnostic
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         DiagnosticFloatingButtonCoordinator.shared.setSuspended(true)
-        ScreenshotCaptureCoordinator.shared.dismissPreview()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
