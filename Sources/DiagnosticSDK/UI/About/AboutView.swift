@@ -16,11 +16,16 @@ struct AboutView: View {
                             .textSelection(.enabled)
                     }
                     .accessibilityElement(children: .combine)
+                    linkRow("Changelog", systemImage: "list.bullet.rectangle", url: viewModel.changelogURL)
                 }
 
                 Section {
-                    linkRow("Documentation", systemImage: "book", url: SupportLinks.documentation)
-                    linkRow("Changelog", systemImage: "list.bullet.rectangle", url: SupportLinks.changelog)
+                    ForEach(viewModel.websiteTools, content: WebsiteToolRow.init)
+                    websiteAddressRow
+                } header: {
+                    Text(verbatim: "On the website")
+                } footer: {
+                    Text(verbatim: "Open this address on a computer. The website is made for a large screen, so a phone is not recommended.")
                 }
 
                 Section {
@@ -43,6 +48,17 @@ struct AboutView: View {
         .navigationViewStyle(StackNavigationViewStyle())
     }
 
+    private var websiteAddressRow: some View {
+        HStack(spacing: 12) {
+            Text(viewModel.websiteAddress)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            DiagnosticCopyButton(text: viewModel.websiteAddress)
+        }
+    }
+
     @ViewBuilder
     private func linkRow(_ title: String, systemImage: String, url: URL?) -> some View {
         if let url {
@@ -57,5 +73,28 @@ struct AboutView: View {
                 }
             }
         }
+    }
+}
+
+private struct WebsiteToolRow: View {
+    let tool: WebsiteTool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: tool.symbolName)
+                .font(.body.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tool.title)
+                    .font(.subheadline.weight(.semibold))
+                Text(tool.explanation)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 }

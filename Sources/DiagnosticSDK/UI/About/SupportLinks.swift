@@ -1,8 +1,8 @@
 import Foundation
 
 enum SupportLinks {
-    static let documentation = URL(string: "https://diagnostic-sdk.allamelarbi.com/docs")
-    static let changelog = URL(string: "https://diagnostic-sdk.allamelarbi.com/changelog")
+    static let websiteAddress = "diagnostic-sdk.allamelarbi.com"
+    static let changelog = URL(string: "https://\(websiteAddress)/changelog")
 
     private static let newIssueAddress = "https://github.com/elarbi-allam/DiagnosticSDK/issues/new"
 
